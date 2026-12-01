@@ -21,6 +21,7 @@
   --tint-r: rgba(191,91,37,.08);
   --warn-bg: #f6e7c8;
   --warn-ink: #5a4310;
+  --k-deep: #6a4ce2; --k-contact: #ee7fac; --k-near: #f2a600; --k-shallow: #00b894; --k-mid: #a3aca8;
   --font-body: "Zen Kaku Gothic New", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
   --font-num: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
 }
@@ -30,6 +31,7 @@
     --left: #5cb9d6; --right: #ee9358; --on: #e7ede9; --on-ink: #0f1514;
     --tint-l: rgba(92,185,214,.10); --tint-r: rgba(238,147,88,.10);
     --warn-bg: #3b3317; --warn-ink: #ecdca4; color-scheme: dark;
+    --k-deep: #9887ef; --k-contact: #e24d8b; --k-near: #d28e05; --k-shallow: #00a888; --k-mid: #5f6d68;
   }
 }
 :root[data-theme="dark"] {
@@ -37,6 +39,7 @@
   --left: #5cb9d6; --right: #ee9358; --on: #e7ede9; --on-ink: #0f1514;
   --tint-l: rgba(92,185,214,.10); --tint-r: rgba(238,147,88,.10);
   --warn-bg: #3b3317; --warn-ink: #ecdca4; color-scheme: dark;
+  --k-deep: #9887ef; --k-contact: #e24d8b; --k-near: #d28e05; --k-shallow: #00a888; --k-mid: #5f6d68;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; }
@@ -153,6 +156,32 @@ textarea { width: 100%; min-height: 110px; resize: vertical; background: var(--b
 .flt { list-style: none; margin: 4px 0 8px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; font-size: 12px; }
 .flt li { border: 1px solid var(--line); border-radius: 8px; padding: 3px 8px; font-family: var(--font-num); display: flex; justify-content: space-between; gap: 6px; }
 details summary { cursor: pointer; font-weight: 700; padding: 8px 0; }
+.fld { display: block; font-size: 12px; color: var(--muted); }
+.fld .srch { margin: 4px 0 8px; color: var(--ink); }
+.rep { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+.rep .rh { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.rep .rh b { font-size: 15px; overflow-wrap: anywhere; min-width: 0; }
+#repStrip { display: block; width: 100%; height: 66px; margin-top: 8px; touch-action: pan-y; cursor: crosshair; }
+.hov { min-height: 2.6em; }
+.share { display: flex; gap: 2px; height: 14px; margin: 10px 0 6px; }
+.share span { min-width: 2px; }
+.share span:first-child { border-radius: 4px 0 0 4px; }
+.share span:last-child { border-radius: 0 4px 4px 0; }
+.share span:only-child { border-radius: 4px; }
+.klg { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 0; margin: 0; font-size: 13px; }
+.klg i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.klg b { font-family: var(--font-num); font-weight: 500; margin-left: 4px; }
+.stats { display: grid; grid-template-columns: minmax(0, 1fr) auto; margin: 10px 0 0; border-top: 1px solid var(--line); }
+.stats dt, .stats dd { margin: 0; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.stats dt { color: var(--muted); padding-right: 10px; }
+.stats dd { font-family: var(--font-num); font-variant-numeric: tabular-nums; text-align: right; }
+.stats dt small { display: block; font-size: 11px; margin-top: 1px; }
+.stats dd { white-space: nowrap; }
+.runs { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.runs li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px 6px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.runs .nm { overflow-wrap: anywhere; font-size: 14px; }
+.runs .nm small { display: block; color: var(--muted); font-family: var(--font-num); font-size: 11px; }
+.runs .share { grid-column: 1 / -1; height: 8px; margin: 0; }
 </style>
 
 <div class="app">
@@ -217,6 +246,40 @@ details summary { cursor: pointer; font-weight: 700; padding: 8px 0; }
       <span>上が左耳、下が右耳。点線は ±20 dB</span>
     </div>
     <div class="hint">低域の左右差 20 dB 以上は耳の表面からおよそ 2 cm 以内、10 dB 以上はおよそ 9 cm 以内の目安です (横から鳴る音のとき)。その中で、高域も 15 dB 以上片耳なら「奥」、高域が弱ければ「接触」です。低域の差がなく高域だけ片耳なら「浅い」です。表示は 0.5 秒続いてから切り替わります。</div>
+  </section>
+
+  <section class="group" aria-label="区間の測定">
+    <h2>区間の測定</h2>
+    <div class="hint">始めてから止めるまで、メーターの値を 0.1 秒ごとに記録してまとめます。音そのものは保存しません。一時停止している間は数えません。測定中の「触られ感の記録」は、まとめの中にも印として入ります。</div>
+    <label class="fld">測定の名前<input class="srch" id="runName" type="text" maxlength="80" placeholder="空欄なら曲名を使います" autocomplete="off"></label>
+    <div class="row"><button class="btn" id="runStart">測定を始める</button><button class="btn" id="runStop" hidden>止めてまとめる</button></div>
+    <div class="msg num" id="runMsg" role="status" hidden></div>
+    <div class="rep" id="runRep" hidden>
+      <div class="rh"><b id="repName"></b><span class="sub num" id="repMeta"></span></div>
+      <canvas id="repStrip" aria-label="測定区間の状態の移り変わり (横が経過時間、上の印が触られ感の記録)"></canvas>
+      <div class="sub num hov" id="repHover">帯の上をなぞると、その時点の値が出ます。</div>
+      <div class="share" id="repShare" aria-hidden="true"></div>
+      <ul class="klg" id="repLegend" aria-label="音がある時間に占める各状態の割合"></ul>
+      <div class="hint" id="repMid"></div>
+      <dl class="stats" id="repStats"></dl>
+      <ul class="notes" id="repNotes"></ul>
+      <div class="row" style="margin-top:10px">
+        <button class="btn small" id="repCopy">まとめをコピー</button>
+        <button class="btn small dlb" id="repSave">まとめを保存 (.csv)</button>
+        <button class="btn small dlb" id="repSaveRows">0.1 秒ごとの値を保存 (.csv)</button>
+      </div>
+      <div class="msg" id="repMsg" role="status" hidden></div>
+    </div>
+    <details id="runSaved">
+      <summary>保存した測定 (<span id="runCount" class="num">0</span>)</summary>
+      <ul class="runs" id="runList"></ul>
+      <div class="row" style="margin-top:8px">
+        <button class="btn small" id="runsCopy">すべてのまとめをコピー</button>
+        <button class="btn small dlb" id="runsSave">すべてのまとめを保存 (.csv)</button>
+      </div>
+      <div class="msg" id="runsMsg" role="status" hidden></div>
+    </details>
+    <textarea id="runOut" readonly hidden aria-label="コピー用のテキスト"></textarea>
   </section>
 
   <section class="group" aria-label="触られ感の記録">
@@ -463,8 +526,11 @@ const DB = {
   open() {
     if (this.db) return Promise.resolve(this.db);
     return new Promise((res, rej) => {
-      let r; try { r = indexedDB.open('exospace-asmr', 1); } catch (e) { return rej(e); }
-      r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('meta', { keyPath: 'id', autoIncrement: true }); d.createObjectStore('blob'); d.createObjectStore('notes', { keyPath: 'id', autoIncrement: true }); };
+      let r; try { r = indexedDB.open('exospace-asmr', 2); } catch (e) { return rej(e); }
+      r.onupgradeneeded = () => {
+        const d = r.result, mk = (n, o) => { if (!d.objectStoreNames.contains(n)) d.createObjectStore(n, o); };
+        mk('meta', { keyPath: 'id', autoIncrement: true }); mk('blob'); mk('notes', { keyPath: 'id', autoIncrement: true }); mk('runs', { keyPath: 'id', autoIncrement: true });
+      };
       r.onsuccess = () => { this.db = r.result; res(this.db); };
       r.onerror = () => rej(r.error);
     });
@@ -611,6 +677,7 @@ function sendGain() {
 }
 let saveAt = 0;
 async function onBlock(e) {
+  if (run && live()) run.lb.push(e);
   if (!cur || !live()) { subs = []; return; }
   subs.push(e); if (subs.length > 4) subs.shift();
   if (subs.length < 4) return;
@@ -685,6 +752,7 @@ function analyse() {
   snap = { ildLo: uLo, ildHi: uHi, iacc, thick, k: dispK, raw, loV, hiV, active, side: side > 0 ? 'L' : side < 0 ? 'R' : null, lvl };
   HIST.push({ lo: active ? uLo : null, hi: active ? uHi : null, ia: active ? iacc : null });
   if (HIST.length > HN) HIST.shift();
+  runTick(snap);
   showMeter(); drawHist();
 }
 const NAMES = { silent: '無音', deep: '奥 (低域も高域も片耳)', contact: '接触 (低域だけ片耳)', near: '近い (低域 10〜20 dB)', shallow: '浅い (高域だけ片耳)', mid: '中間 (近接の手がかりなし)', center: '正面・中央', both: '両耳で別々', idle: '再生すると動きます' };
@@ -893,6 +961,7 @@ $('noteAdd').addEventListener('click', async () => {
   const n = { trackId: cur.id, trackName: cur.name, folder: cur.folder || '', t: nowT(), rating, place, state: s.k || '', raw: s.raw || '', loV: s.loV ?? null, hiV: s.hiV ?? null, ildLo: s.ildLo ?? null, ildHi: s.ildHi ?? null, iacc: s.iacc ?? null, thick: s.thick ?? null, mon: S.mon, at: Date.now() };
   try { n.id = await DB.put('notes', n); } catch (e) { n.id = 'tmp' + Math.random(); }
   notes.push(n); renderNotes();
+  if (run) run.marks.push({ i: run.rows.length, t: n.t, rating, place });
   showMsg($('noteMsg'), `${fmtT(n.t)} に ${rating} (${place}) を記録しました。`);
 });
 function renderNotes() {
@@ -919,6 +988,287 @@ $('noteCopy').addEventListener('click', () => {
   navigator.clipboard.writeText(t.value).then(() => { $('noteCopy').textContent = 'コピーしました'; setTimeout(() => { $('noteCopy').textContent = 'コピー'; }, 1500); })
     .catch(() => { t.focus(); t.select(); $('noteCopy').textContent = '選択しました'; });
 });
+
+/* ---------------- span measurement ----------------
+   Rows every 0.1 s while playing: [playPos s, shown state, instant state, side(+1 L/-1 R/0),
+   low ILD, high ILD, IACC, near-ear low-high, level dBFS]. Audio is never stored. */
+const KC = ['silent', 'deep', 'contact', 'near', 'shallow', 'mid'];
+const KI = { silent: 0, deep: 1, contact: 2, near: 3, shallow: 4, mid: 5 };
+const KLAB = { deep: '奥', contact: '接触', near: '近い', shallow: '浅い', mid: '中間', silent: '無音' };
+const KORD = ['deep', 'contact', 'near', 'shallow', 'mid'];
+const RUN_MAX = 72000; // 2 h
+let run = null, runs = [], repRun = null, hovI = null;
+const rd1 = (v) => (v == null ? null : Math.round(v * 10) / 10);
+const rd2 = (v) => (v == null ? null : Math.round(v * 100) / 100);
+const pc = (a, b) => (b ? (100 * a / b).toFixed(0) + '%' : '—');
+const pcN = (a, b) => (b ? Math.round(1000 * a / b) / 10 : '');
+function quant(arr, q) {
+  if (!arr.length) return null;
+  const s = arr.slice().sort((a, b) => a - b), i = (s.length - 1) * q, lo = Math.floor(i), hi = Math.ceil(i);
+  return s[lo] + (s[hi] - s[lo]) * (i - lo);
+}
+function runTick(s) {
+  if (!run || !s) return;
+  if (cur && cur.id !== run.trackId) run.changed = true;
+  run.rows.push([rd1(nowT()), KI[s.k] ?? 0, KI[s.raw] ?? 0, s.side === 'L' ? 1 : s.side === 'R' ? -1 : 0, rd1(s.ildLo), rd1(s.ildHi), rd2(s.iacc), rd1(s.thick), rd1(s.lvl)]);
+  if (run.rows.length % 10 === 0) showRunLive();
+  if (run.rows.length >= RUN_MAX) stopRun();
+}
+function showRunLive() {
+  if (!run) return;
+  const n = run.rows.length, act = run.rows.reduce((a, x) => a + (x[2] !== 0 ? 1 : 0), 0);
+  showMsg($('runMsg'), n ? `測定中 ${fmtT(n / 10)} (音あり ${fmtT(act / 10)}) · 触られ感 ${run.marks.length} 件` : '測定を始めました。再生すると記録が進みます。');
+}
+function spanLufs(lb) { const b = []; for (let i = 3; i < lb.length; i++) b.push((lb[i - 3] + lb[i - 2] + lb[i - 1] + lb[i]) / 4); return integrated(b); }
+function summarize(r) {
+  if (r._sum) return r._sum;
+  const R = r.rows, N = R.length, act = R.filter((x) => x[2] !== 0);
+  const cnt = [0, 0, 0, 0, 0, 0]; for (const x of R) cnt[x[1]]++;
+  const shown = N - cnt[0];
+  const lo = act.filter((x) => x[4] != null), hi = act.filter((x) => x[5] != null);
+  const aLo = lo.map((x) => Math.abs(x[4])), aHi = hi.map((x) => Math.abs(x[5]));
+  const ia = act.filter((x) => x[6] != null).map((x) => x[6]);
+  const th = act.filter((x) => x[7] != null).map((x) => x[7]);
+  let env = 0, front = 0;
+  for (const x of R) {
+    if (x[1] !== KI.mid || x[6] == null) continue;
+    const l = x[4] == null ? 0 : Math.abs(x[4]), h = x[5] == null ? 0 : Math.abs(x[5]);
+    if (x[6] < 0.35 && l < 10 && h < 10) env++; else if (x[6] >= 0.5 && l < 8 && h < 8) front++;
+  }
+  let sL = 0, sR = 0; for (const x of R) if (x[1] >= 1 && x[1] <= 4) { if (x[3] > 0) sL++; else if (x[3] < 0) sR++; }
+  const sd1 = (col) => {
+    const out = [];
+    for (let i = 0; i + 10 <= N; i += 10) {
+      const v = []; for (let j = i; j < i + 10; j++) if (R[j][2] !== 0 && R[j][col] != null) v.push(R[j][col]);
+      if (v.length >= 5) { const m = v.reduce((a, b) => a + b, 0) / v.length; out.push(Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / (v.length - 1))); }
+    }
+    return quant(out, 0.5);
+  };
+  const rt = r.marks.map((m) => m.rating);
+  r._sum = {
+    N, act: act.length, cnt, shown,
+    loN: lo.length, hiN: hi.length,
+    lo20: aLo.filter((v) => v >= 20).length, lo10: aLo.filter((v) => v >= 10).length,
+    hi15: aHi.filter((v) => v >= 15).length, hi20: aHi.filter((v) => v >= 20).length,
+    loMed: quant(aLo, 0.5), hiMed: quant(aHi, 0.5),
+    iaMed: quant(ia, 0.5), ia10: quant(ia, 0.1), ia90: quant(ia, 0.9),
+    sdLo: sd1(4), sdHi: sd1(5), thMed: quant(th, 0.5),
+    env, front, sL, sR, lufs: spanLufs(r.lb || []),
+    nMarks: rt.length, meanRt: rt.length ? rt.reduce((a, b) => a + b, 0) / rt.length : null,
+  };
+  return r._sum;
+}
+const f0 = (v) => (v == null ? '—' : v.toFixed(0));
+const f1 = (v) => (v == null ? '—' : v.toFixed(1));
+const f2 = (v) => (v == null ? '—' : v.toFixed(2));
+function shareBar(el, sm) {
+  el.textContent = '';
+  for (const k of KORD) {
+    const c = sm.cnt[KI[k]]; if (!c) continue;
+    const sp = document.createElement('span');
+    sp.style.flex = `${c} 1 0`; sp.style.background = `var(--k-${k})`;
+    sp.title = `${KLAB[k]} ${pc(c, sm.shown)}`;
+    el.append(sp);
+  }
+}
+function renderReport() {
+  const r = repRun; $('runRep').hidden = !r; if (!r) return;
+  const sm = summarize(r);
+  $('repName').textContent = r.name;
+  $('repMeta').textContent = `${new Date(r.startedAt).toLocaleString('ja-JP')} · ${fmtT(sm.N / 10)}${r.trackName && r.trackName !== r.name ? ' · ' + r.trackName : ''}${r.changed ? ' · 途中で曲が変わりました' : ''}`;
+  shareBar($('repShare'), sm);
+  const lg = $('repLegend'); lg.textContent = '';
+  for (const k of KORD) {
+    const li = document.createElement('li'), i = document.createElement('i'), b = document.createElement('b');
+    i.style.background = `var(--k-${k})`; b.textContent = pc(sm.cnt[KI[k]], sm.shown);
+    li.append(i, document.createTextNode(KLAB[k]), b); lg.append(li);
+  }
+  const mid = sm.cnt[KI.mid];
+  $('repMid').textContent = mid
+    ? `割合は、メーターが無音以外を表示していた時間に対してです。中間のうち、両耳で別々の音に包まれていた時間 (IACC 0.35 未満・左右差 10 dB 未満) は ${pc(sm.env, mid)}、正面・中央寄り (IACC 0.5 以上・左右差 8 dB 未満) は ${pc(sm.front, mid)} です。`
+    : '割合は、メーターが無音以外を表示していた時間に対してです。';
+  const st = [
+    ['測った長さ', `${fmtT(sm.N / 10)}`, `音があった時間 ${pc(sm.act, sm.N)}`],
+    ['区間の音量 (元の音源)', sm.lufs == null ? '—' : `${sm.lufs.toFixed(1)} LUFS`, 'BS.1770 の積分ラウドネス'],
+    ['低域の左右差 20 dB 以上', pc(sm.lo20, sm.loN), `耳から約 2 cm 以内の目安 · 低域が測れた時間 ${pc(sm.loN, sm.act)}`],
+    ['低域の左右差 10 dB 以上', pc(sm.lo10, sm.loN), '耳から約 9 cm 以内の目安'],
+    ['高域の左右差 15 dB 以上', pc(sm.hi15, sm.hiN), `20 dB 以上は ${pc(sm.hi20, sm.hiN)} · 高域が測れた時間 ${pc(sm.hiN, sm.act)}`],
+    ['左右差の中央値', `低域 ${f0(sm.loMed)} · 高域 ${f0(sm.hiMed)} dB`, '向きは数えず大きさだけ'],
+    ['片耳に寄っていた向き', sm.sL + sm.sR ? `左 ${pc(sm.sL, sm.sL + sm.sR)} · 右 ${pc(sm.sR, sm.sL + sm.sR)}` : '—', '奥・接触・近い・浅いの時間のうち'],
+    ['IACC', `中央値 ${f2(sm.iaMed)}`, `10〜90% の範囲 ${f2(sm.ia10)}〜${f2(sm.ia90)}`],
+    ['1 秒の中での左右差のゆれ', `低域 ${f1(sm.sdLo)} · 高域 ${f1(sm.sdHi)} dB`, '1 秒ごとの標準偏差の中央値。大きいほど動きが細かい'],
+    ['近い耳の低域 − 高域', sm.thMed == null ? '—' : `${sm.thMed >= 0 ? '+' : ''}${sm.thMed.toFixed(0)} dB`, '中央値。プラスほど低域が厚い'],
+    ['触られ感の記録', sm.nMarks ? `${sm.nMarks} 件 · 平均 ${sm.meanRt.toFixed(1)}` : '0 件', ''],
+  ];
+  const dl = $('repStats'); dl.textContent = '';
+  for (const [k, v, n] of st) {
+    const dt = document.createElement('dt'), dd = document.createElement('dd');
+    dt.textContent = k; dd.textContent = v;
+    if (n) { const sm2 = document.createElement('small'); sm2.textContent = n; dt.append(sm2); }
+    dl.append(dt, dd);
+  }
+  const ul = $('repNotes'); ul.textContent = '';
+  for (const m of r.marks) {
+    const x = r.rows[Math.min(m.i, r.rows.length - 1)] || [];
+    const li = document.createElement('li');
+    const tm = document.createElement('span'); tm.className = 'tm'; tm.textContent = fmtT(m.i / 10);
+    const sc = document.createElement('span'); sc.className = 'sc'; sc.textContent = `${m.rating} · ${m.place}`;
+    const sp = document.createElement('span');
+    const de = document.createElement('span'); de.className = 'de';
+    de.textContent = `再生位置 ${fmtT(m.t)} · ${KLAB[KC[x[1]]] || '—'} · 低域 ${ildTxt(x[4])} · 高域 ${ildTxt(x[5])} · IACC ${x[6] == null ? '—' : x[6].toFixed(2)}`;
+    li.append(tm, sc, sp, de); ul.append(li);
+  }
+  hovI = null; drawStrip(); showHover();
+}
+function drawStrip() {
+  const r = repRun, cv = $('repStrip');
+  if (!r || $('runRep').hidden) return;
+  const [c, W, H] = fitCanvas(cv);
+  c.clearRect(0, 0, W, H);
+  const N = r.rows.length; if (!N) return;
+  const tkH = 10, top = tkH + 3, sH = 32, pw = W;
+  const col = {}; for (const k of KORD) col[KI[k]] = css('--k-' + k);
+  const px = Math.max(1, Math.floor(pw));
+  for (let p = 0; p < px; p++) {
+    const a = Math.floor(p * N / px), b = Math.max(a + 1, Math.floor((p + 1) * N / px));
+    const ct = [0, 0, 0, 0, 0, 0]; for (let i = a; i < b && i < N; i++) ct[r.rows[i][1]]++;
+    let best = 0; for (let k = 1; k < 6; k++) if (ct[k] > ct[best]) best = k;
+    if (best === 0) continue;
+    c.fillStyle = col[best]; c.fillRect(p, top, 1.05, sH);
+  }
+  const line = css('--line'), muted = css('--muted'), ink = css('--ink');
+  c.strokeStyle = line; c.lineWidth = 1; c.strokeRect(0.5, top + 0.5, W - 1, sH - 1);
+  c.fillStyle = ink;
+  for (const m of r.marks) { const x = Math.round((m.i + 0.5) / N * pw); c.fillRect(Math.min(W - 2, Math.max(0, x - 1)), 0, 2, tkH); }
+  c.font = '11px ' + css('--font-num'); c.fillStyle = muted; c.textBaseline = 'alphabetic';
+  c.textAlign = 'left'; c.fillText('0:00', 0, H - 3);
+  c.textAlign = 'right'; c.fillText(fmtT(N / 10), W, H - 3);
+  if (W > 260) { c.textAlign = 'center'; c.fillText(fmtT(N / 20), W / 2, H - 3); }
+  if (hovI != null) { const x = Math.round((hovI + 0.5) / N * pw); c.fillStyle = ink; c.fillRect(Math.min(W - 1, Math.max(0, x)), top - 2, 1, sH + 4); }
+}
+function showHover() {
+  const r = repRun; if (!r) return;
+  if (hovI == null) { $('repHover').textContent = '帯の上をなぞると、その時点の値が出ます。上の黒い印は触られ感の記録です。'; return; }
+  const x = r.rows[hovI]; if (!x) return;
+  const k = KC[x[1]], side = x[1] >= 1 && x[1] <= 4 ? (x[3] > 0 ? '・左' : x[3] < 0 ? '・右' : '') : '';
+  $('repHover').textContent = `経過 ${fmtT(hovI / 10)} · 再生位置 ${fmtT(x[0])} · ${KLAB[k]}${side} · 低域 ${ildTxt(x[4])} · 高域 ${ildTxt(x[5])} · IACC ${x[6] == null ? '—' : x[6].toFixed(2)}`;
+}
+function stripPick(ev) {
+  const r = repRun; if (!r || !r.rows.length) return;
+  const b = $('repStrip').getBoundingClientRect();
+  hovI = clamp(Math.floor((ev.clientX - b.left) / b.width * r.rows.length), 0, r.rows.length - 1);
+  drawStrip(); showHover();
+}
+$('repStrip').addEventListener('pointermove', stripPick);
+$('repStrip').addEventListener('pointerdown', stripPick);
+$('repStrip').addEventListener('pointerleave', (ev) => { if (ev.pointerType === 'mouse') { hovI = null; drawStrip(); showHover(); } });
+
+/* summary table: one row per measurement, so several runs line up in a spreadsheet */
+const SUM_HEAD = ['名前', 'トラック', '開始日時', '長さ(秒)', '音あり(%)', 'LUFS', '奥(%)', '接触(%)', '近い(%)', '浅い(%)', '中間(%)', '中間のうち包まれ(%)', '中間のうち正面寄り(%)', '低域が測れた(%)', '低域|ILD|>=20dB(%)', '低域|ILD|>=10dB(%)', '高域が測れた(%)', '高域|ILD|>=15dB(%)', '高域|ILD|>=20dB(%)', '低域|ILD|中央値(dB)', '高域|ILD|中央値(dB)', '左に寄った(%)', '右に寄った(%)', 'IACC中央値', 'IACC 10%', 'IACC 90%', '低域ILD 1秒SD中央値(dB)', '高域ILD 1秒SD中央値(dB)', '近い耳の低域-高域 中央値(dB)', '触られ感の記録数', '平均の強さ', '聴く耳', '途中で曲が変わった'];
+const nz = (v, d) => (v == null ? '' : Number(v.toFixed(d)));
+function sumRow(r) {
+  const s = summarize(r), sh = s.shown, sd = s.sL + s.sR;
+  return [r.name, r.trackName || '', new Date(r.startedAt).toLocaleString('ja-JP'), (s.N / 10).toFixed(1), pcN(s.act, s.N), nz(s.lufs, 1),
+    ...KORD.map((k) => pcN(s.cnt[KI[k]], sh)), pcN(s.env, s.cnt[KI.mid]), pcN(s.front, s.cnt[KI.mid]),
+    pcN(s.loN, s.act), pcN(s.lo20, s.loN), pcN(s.lo10, s.loN), pcN(s.hiN, s.act), pcN(s.hi15, s.hiN), pcN(s.hi20, s.hiN),
+    nz(s.loMed, 1), nz(s.hiMed, 1), pcN(s.sL, sd), pcN(s.sR, sd), nz(s.iaMed, 2), nz(s.ia10, 2), nz(s.ia90, 2),
+    nz(s.sdLo, 1), nz(s.sdHi, 1), nz(s.thMed, 1), s.nMarks, nz(s.meanRt, 1), r.mon || '', r.changed ? 1 : 0];
+}
+const ROW_HEAD = ['経過(秒)', '再生位置(秒)', '状態(表示)', '状態(その瞬間)', '寄った側', '低域ILD(dB,正=左)', '高域ILD(dB,正=左)', 'IACC', '近い耳の低域-高域(dB)', 'レベル(dBFS)', '触られ感'];
+function rowsTable(r) {
+  const mk = new Map(); for (const m of r.marks) mk.set(m.i, `${m.rating} ${m.place}`);
+  return [ROW_HEAD, ...r.rows.map((x, i) => [(i / 10).toFixed(1), x[0] ?? '', KLAB[KC[x[1]]], KLAB[KC[x[2]]], x[3] > 0 ? '左' : x[3] < 0 ? '右' : '', x[4] ?? '', x[5] ?? '', x[6] ?? '', x[7] ?? '', x[8] ?? '', mk.get(i) || ''])];
+}
+const csvCell = (v) => { const t = String(v); return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+const toCsv = (rows) => rows.map((r) => r.map(csvCell).join(',')).join('\r\n');
+const toTsv = (rows) => rows.map((r) => r.map((v) => String(v).replace(/[\t\n\r]/g, ' ')).join('\t')).join('\n');
+const fileBase = (r) => (r.name || '測定').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 60);
+
+let dlNs; // undefined: not asked yet; 'anchor': plain page (GitHub Pages); null: no saving here
+function getDl() {
+  if (dlNs !== undefined) return Promise.resolve(dlNs);
+  if (!(window.claude && typeof window.claude.use === 'function')) { dlNs = 'anchor'; return Promise.resolve(dlNs); }
+  return window.claude.use('downloads').then((d) => (dlNs = d || null), () => (dlNs = null));
+}
+function saveFile(name, text, msgEl) {
+  const data = '﻿' + text;
+  const go = (d) => {
+    if (d === 'anchor') {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'text/csv;charset=utf-8' })); a.download = name;
+      document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+      showMsg(msgEl, `${name} を保存しました。`); return;
+    }
+    if (!d) { showMsg(msgEl, 'この画面ではファイルを保存できません。コピーを使ってください。', true); return; }
+    d.save({ filename: name, data }).then(() => showMsg(msgEl, `${name} を保存しました。`), (e) => {
+      const c = e && e.code;
+      showMsg(msgEl, c === 'declined' ? '保存を取り消しました。'
+        : c === 'rate_limited' ? '少し待ってから、もう一度押してください。'
+        : c === 'host_unavailable' ? 'このアプリでは保存できません。ブラウザかパソコンで開いてください。'
+        : '保存できませんでした。コピーを使ってください。', c !== 'declined');
+    });
+  };
+  if (dlNs !== undefined) go(dlNs); else getDl().then(go);
+}
+function copyText(text, btn) {
+  const old = btn.textContent;
+  navigator.clipboard.writeText(text).then(() => { btn.textContent = 'コピーしました'; setTimeout(() => { btn.textContent = old; }, 1500); })
+    .catch(() => { const t = $('runOut'); t.value = text; t.hidden = false; t.focus(); t.select(); btn.textContent = '下の欄で選択しました'; setTimeout(() => { btn.textContent = old; }, 3000); });
+}
+$('repCopy').addEventListener('click', (ev) => { if (repRun) copyText(toTsv([SUM_HEAD, sumRow(repRun)]), ev.currentTarget); });
+$('repSave').addEventListener('click', () => { if (repRun) saveFile(`${fileBase(repRun)}_まとめ.csv`, toCsv([SUM_HEAD, sumRow(repRun)]), $('repMsg')); });
+$('repSaveRows').addEventListener('click', () => { if (repRun) saveFile(`${fileBase(repRun)}_0.1秒ごと.csv`, toCsv(rowsTable(repRun)), $('repMsg')); });
+const allSum = () => [SUM_HEAD, ...runs.slice().sort((a, b) => a.startedAt - b.startedAt).map(sumRow)];
+$('runsCopy').addEventListener('click', (ev) => { if (runs.length) copyText(toTsv(allSum()), ev.currentTarget); });
+$('runsSave').addEventListener('click', () => { if (runs.length) saveFile('ExoSpace_ASMR_測定まとめ.csv', toCsv(allSum()), $('runsMsg')); });
+
+function renderRuns() {
+  $('runCount').textContent = String(runs.length);
+  const ul = $('runList'); ul.textContent = '';
+  if (!runs.length) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = 'まだありません。'; ul.append(li); return; }
+  for (const r of runs.slice().sort((a, b) => b.startedAt - a.startedAt)) {
+    const s = summarize(r), li = document.createElement('li');
+    const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = r.name;
+    const sm = document.createElement('small');
+    sm.textContent = `${new Date(r.startedAt).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} · ${fmtT(s.N / 10)} · 低域20dB+ ${pc(s.lo20, s.loN)} · IACC ${f2(s.iaMed)}`;
+    nm.append(sm);
+    const show = document.createElement('button'); show.className = 'btn small'; show.textContent = r === repRun ? '表示中' : '表示';
+    show.addEventListener('click', () => { repRun = r; renderReport(); renderRuns(); $('runRep').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
+    const del = document.createElement('button'); del.className = 'btn small'; del.textContent = '消す';
+    del.setAttribute('aria-label', r.name + ' を消す');
+    let armed = 0;
+    del.addEventListener('click', async () => {
+      if (!armed) { armed = setTimeout(() => { armed = 0; del.textContent = '消す'; }, 3000); del.textContent = '本当に消す'; return; }
+      clearTimeout(armed);
+      try { if (typeof r.id === 'number') await DB.del('runs', r.id); } catch (e) { /* ignore */ }
+      runs = runs.filter((y) => y !== r); if (repRun === r) { repRun = null; renderReport(); } renderRuns();
+    });
+    const bar = document.createElement('div'); bar.className = 'share'; bar.setAttribute('aria-hidden', 'true'); shareBar(bar, s);
+    li.append(nm, show, del, bar); ul.append(li);
+  }
+}
+async function loadRuns() { try { runs = await DB.all('runs'); } catch (e) { runs = []; } renderRuns(); }
+
+$('runStart').addEventListener('click', () => {
+  const nm = $('runName').value.trim() || (cur ? cur.name : '') || '測定';
+  run = { name: nm, trackId: cur ? cur.id : null, trackName: cur ? cur.name : '', folder: cur ? cur.folder || '' : '', startedAt: Date.now(), rows: [], lb: [], marks: [], mon: S.mon, changed: false };
+  $('runStart').hidden = true; $('runStop').hidden = false; $('runName').disabled = true;
+  showRunLive();
+  if (!live()) showMsg($('runMsg'), '測定を始めました。再生すると記録が進みます。');
+});
+async function stopRun() {
+  const r = run; if (!r) return;
+  run = null;
+  $('runStart').hidden = false; $('runStop').hidden = true; $('runName').disabled = false;
+  if (r.rows.length < 10) { showMsg($('runMsg'), '1 秒分の記録がないため、まとめは作りませんでした。', true); return; }
+  if (r.trackId == null && cur) { r.trackId = cur.id; r.trackName = cur.name; }
+  r.endedAt = Date.now();
+  const save = Object.assign({}, r); delete save._sum;
+  try { r.id = await DB.put('runs', save); } catch (e) { r.id = 'tmp' + Math.random(); }
+  runs.push(r); repRun = r; $('runName').value = '';
+  showMsg($('runMsg'), `${fmtT(r.rows.length / 10)} の測定をまとめました${typeof r.id === 'number' ? '' : ' (この端末には保存できませんでした)'}。`, typeof r.id !== 'number');
+  renderReport(); renderRuns();
+}
+$('runStop').addEventListener('click', stopRun);
 
 /* ---------------- loudness / limiter controls ---------------- */
 function setTog(id, on) { $(id).setAttribute('aria-pressed', String(on)); }
@@ -1028,11 +1378,12 @@ setMon(S.mon);
 applyEqText(S.eqText, false);
 drawHist();
 let rT = 0;
-window.addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(() => { drawHist(); drawEq(); }, 100); });
-try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { drawHist(); drawEq(); }); } catch (e) { /* ignore */ }
-try { new MutationObserver(() => { drawHist(); drawEq(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); } catch (e) { /* ignore */ }
+window.addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(() => { drawHist(); drawEq(); drawStrip(); }, 100); });
+try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { drawHist(); drawEq(); drawStrip(); }); } catch (e) { /* ignore */ }
+try { new MutationObserver(() => { drawHist(); drawEq(); drawStrip(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); } catch (e) { /* ignore */ }
 loadLib();
+loadRuns();
+getDl().then((d) => { if (!d) for (const b of document.querySelectorAll('.dlb')) b.hidden = true; });
 })();
 </script>
-
 </body></html>
