@@ -1,0 +1,1038 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style></head><body>
+<title>ExoSpace ASMR</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap">
+<style>
+/* Layout: one column like ExoSpace Mobile. Player, then the proximity meter (what the source carries),
+   then the touch log, library, loudness, headphone EQ. Nothing here adds space: it protects the near-field cues. */
+:root {
+  --bg: #eceee9;
+  --surface: #f8f9f6;
+  --ink: #17201d;
+  --muted: #5d6a65;
+  --line: #cfd5cf;
+  --left: #1d6a86;
+  --right: #bf5b25;
+  --on: #17201d;
+  --on-ink: #f8f9f6;
+  --tint-l: rgba(29,106,134,.08);
+  --tint-r: rgba(191,91,37,.08);
+  --warn-bg: #f6e7c8;
+  --warn-ink: #5a4310;
+  --font-body: "Zen Kaku Gothic New", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
+  --font-num: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1514; --surface: #172120; --ink: #e7ede9; --muted: #92a19a; --line: #2b3a37;
+    --left: #5cb9d6; --right: #ee9358; --on: #e7ede9; --on-ink: #0f1514;
+    --tint-l: rgba(92,185,214,.10); --tint-r: rgba(238,147,88,.10);
+    --warn-bg: #3b3317; --warn-ink: #ecdca4; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1514; --surface: #172120; --ink: #e7ede9; --muted: #92a19a; --line: #2b3a37;
+  --left: #5cb9d6; --right: #ee9358; --on: #e7ede9; --on-ink: #0f1514;
+  --tint-l: rgba(92,185,214,.10); --tint-r: rgba(238,147,88,.10);
+  --warn-bg: #3b3317; --warn-ink: #ecdca4; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.55;
+  padding-block: 16px 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
+}
+.app { max-width: 560px; margin: 0 auto; display: grid; gap: 22px; }
+.num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--left); outline-offset: 2px; }
+
+header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: .02em; }
+.status { color: var(--muted); font-size: 12px; }
+h2 { margin: 0 0 10px; font-size: 12px; font-weight: 700; letter-spacing: .12em; color: var(--muted); }
+
+.group, .player { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+.player { padding: 16px; display: grid; gap: 12px; }
+.title { font-size: 17px; font-weight: 700; min-width: 0; overflow-wrap: anywhere; }
+.sub { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.seek { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; font-size: 12px; color: var(--muted); }
+input[type=range] { width: 100%; min-width: 0; accent-color: var(--left); height: 28px; margin: 0; }
+.transport { display: flex; align-items: center; justify-content: center; gap: 14px; }
+.btn { border: 1px solid var(--line); background: transparent; border-radius: 10px; padding: 9px 14px; min-height: 44px; }
+.btn.round { width: 44px; padding: 0; border-radius: 50%; }
+.btn.play { width: 60px; height: 60px; border-radius: 50%; background: var(--on); color: var(--on-ink); border-color: var(--on); font-size: 20px; padding: 0; }
+.btn.small { min-height: 36px; padding: 5px 12px; font-size: 13px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+.row .btn { flex: 1 1 auto; }
+
+.seg { display: grid; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.seg.five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.seg button { border: 0; background: transparent; min-height: 44px; font-weight: 700; font-size: 13px; padding: 0 2px; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed=true] { background: var(--on); color: var(--on-ink); }
+
+.sw { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.sw.first { border-top: 0; }
+.sw .t { min-width: 0; }
+.sw .t b { display: block; font-weight: 700; }
+.sw .t span { color: var(--muted); font-size: 12px; }
+.tog { flex: none; width: 52px; height: 30px; border-radius: 15px; border: 1px solid var(--line); background: var(--bg); position: relative; padding: 0; }
+.tog::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: var(--muted); transition: transform .15s; }
+.tog[aria-pressed=true] { background: var(--left); border-color: var(--left); }
+.tog[aria-pressed=true]::after { transform: translateX(22px); background: var(--on-ink); }
+@media (prefers-reduced-motion: reduce) { .tog::after { transition: none; } }
+
+.ctl { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; align-items: baseline; padding: 6px 0; }
+.ctl label { font-weight: 500; min-width: 0; }
+.ctl output { font-family: var(--font-num); font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ctl input, .ctl select { grid-column: 1 / -1; }
+select { width: 100%; min-height: 44px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 0 10px; }
+.hint { color: var(--muted); font-size: 12px; margin: 2px 0 4px; }
+.msg { font-size: 13px; overflow-wrap: anywhere; }
+.err { color: var(--right); font-size: 13px; }
+.notice { background: var(--warn-bg); color: var(--warn-ink); border-radius: 12px; padding: 10px 12px; font-size: 13px; }
+.foot { color: var(--muted); font-size: 12px; margin: 0; }
+
+/* proximity meter */
+.state { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.pill { display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; padding: 6px 14px; font-weight: 700; font-size: 14px; border: 1px solid var(--line); color: var(--muted); }
+.pill[data-k=deep] { background: var(--on); color: var(--on-ink); border-color: var(--on); }
+.pill[data-k=shallow] { border-color: var(--left); color: var(--ink); }
+.pill[data-k=contact] { border-color: var(--ink); color: var(--ink); border-width: 2px; }
+.pill[data-k=near] { border-color: var(--right); color: var(--ink); }
+.pill[data-k=both], .pill[data-k=center], .pill[data-k=mid] { color: var(--ink); }
+.pill .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--line); }
+.pill[data-side=L] .dot { background: var(--left); }
+.pill[data-side=R] .dot { background: var(--right); }
+.pill[data-k=deep][data-side] .dot { box-shadow: 0 0 0 2px var(--on-ink); }
+.reads { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.rd { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; min-width: 0; background: var(--bg); }
+.rd .k { font-size: 11px; color: var(--muted); letter-spacing: .04em; }
+.rd .v { font-family: var(--font-num); font-size: 18px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rd .v small { font-size: 12px; color: var(--muted); margin-left: 4px; }
+canvas { display: block; width: 100%; }
+#hist { height: 170px; margin-top: 10px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); }
+#eqCv { height: 120px; margin: 6px 0; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); margin-top: 6px; }
+.legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: 3px; background: var(--ink); }
+.legend i.thin { height: 1.5px; background: var(--muted); }
+.legend i.iacc { height: 8px; width: 10px; vertical-align: 0; background: var(--line); }
+
+/* touch log */
+.rate { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 4px; margin: 6px 0 10px; }
+.rate button { min-height: 40px; border: 1px solid var(--line); border-radius: 8px; background: transparent; font-family: var(--font-num); font-size: 13px; padding: 0; }
+.rate button[aria-pressed=true] { background: var(--on); color: var(--on-ink); border-color: var(--on); }
+.places { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.places button { border: 1px solid var(--line); border-radius: 999px; background: transparent; min-height: 36px; padding: 4px 12px; font-size: 13px; }
+.places button[aria-pressed=true] { background: var(--on); color: var(--on-ink); border-color: var(--on); }
+.notes { list-style: none; margin: 10px 0 0; padding: 0; border-top: 1px solid var(--line); }
+.notes li { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 10px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.notes .tm { font-family: var(--font-num); color: var(--muted); }
+.notes .sc { font-family: var(--font-num); font-weight: 500; }
+.notes .de { grid-column: 2 / 3; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; min-width: 0; }
+.notes .x { border: 0; background: transparent; color: var(--muted); min-height: 36px; width: 36px; font-size: 16px; }
+textarea { width: 100%; min-height: 110px; resize: vertical; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-family: var(--font-num); font-size: 12px; line-height: 1.5; }
+
+/* library */
+.srch { width: 100%; min-height: 44px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; margin: 8px 0; }
+.lib { margin: 8px 0; max-height: 60vh; overflow-y: auto; border-top: 1px solid var(--line); }
+.lib .fh { position: sticky; top: 0; background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 700; padding: 8px 2px 4px; overflow-wrap: anywhere; }
+.lib .tr { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; border-bottom: 1px solid var(--line); }
+.lib .go { text-align: left; border: 0; background: transparent; padding: 10px 2px; min-height: 48px; min-width: 0; }
+.lib .tt { display: block; overflow-wrap: anywhere; font-weight: 500; }
+.lib .ts { display: block; font-size: 12px; color: var(--muted); font-family: var(--font-num); }
+.lib .tr.now .tt { color: var(--left); font-weight: 700; }
+.lib .del { border: 0; background: transparent; color: var(--muted); width: 40px; min-height: 44px; font-size: 18px; }
+.empty { color: var(--muted); font-size: 13px; padding: 14px 2px; }
+.flt { list-style: none; margin: 4px 0 8px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; font-size: 12px; }
+.flt li { border: 1px solid var(--line); border-radius: 8px; padding: 3px 8px; font-family: var(--font-num); display: flex; justify-content: space-between; gap: 6px; }
+details summary { cursor: pointer; font-weight: 700; padding: 8px 0; }
+</style>
+
+<div class="app">
+  <header>
+    <h1>ExoSpace ASMR</h1>
+    <div class="status num" id="status">未起動</div>
+  </header>
+
+  <section class="player" aria-label="再生">
+    <div>
+      <div class="title" id="trackTitle">音源が選ばれていません</div>
+      <div class="sub" id="trackSub">下のライブラリから選ぶか、デモ音で試せます。</div>
+    </div>
+    <div class="seek">
+      <span class="num" id="tCur">0:00</span>
+      <input type="range" id="seek" min="0" max="1000" value="0" step="1" aria-label="再生位置" disabled>
+      <span class="num" id="tDur">0:00</span>
+    </div>
+    <div class="transport">
+      <button class="btn round" id="prev" aria-label="前のトラック">⏮</button>
+      <button class="btn play" id="play" aria-label="再生">▶</button>
+      <button class="btn round" id="next" aria-label="次のトラック">⏭</button>
+    </div>
+    <div>
+      <h2 style="margin-bottom:6px">聴く耳</h2>
+      <div class="seg five" role="group" aria-label="聴く耳">
+        <button id="m_st" aria-pressed="true">通常</button>
+        <button id="m_l" aria-pressed="false">左だけ</button>
+        <button id="m_r" aria-pressed="false">右だけ</button>
+        <button id="m_mono" aria-pressed="false">モノ</button>
+        <button id="m_sw" aria-pressed="false">入替</button>
+      </div>
+      <div class="hint" id="monHint">片方だけにすると、反対の耳にどれだけ音が漏れているかを確かめられます。</div>
+    </div>
+    <div class="err" id="err" role="status" hidden></div>
+  </section>
+
+  <section class="group" aria-label="タブの音" id="capSec" hidden>
+    <h2>タブの音 (YouTube など)</h2>
+    <div class="hint" id="capTxt">YouTube などを開いたタブを選ぶと、その音をここから鳴らし、近接メーターと音量そろえを掛けます (パソコンの Chrome / Edge)。押したあと、出てくる画面で「タブ」を選び、「タブの音声も共有」にチェックを入れてください。</div>
+    <div class="row"><button class="btn" id="capStart">タブの音を取り込む</button><button class="btn" id="capStop" hidden>取り込みをやめる</button></div>
+    <div class="msg" id="capMsg" role="status" hidden></div>
+  </section>
+
+  <section class="group" aria-label="近接メーター">
+    <h2>近接メーター</h2>
+    <div class="state">
+      <span class="pill" id="pill" data-k="idle"><span class="dot"></span><span id="pillTxt">再生すると動きます</span></span>
+      <span class="sub num" id="meterSrc">音源そのものを測っています</span>
+    </div>
+    <div class="reads">
+      <div class="rd"><div class="k">低域の左右差 60–400 Hz</div><div class="v" id="v_lo">—</div></div>
+      <div class="rd"><div class="k">高域の左右差 2 kHz〜</div><div class="v" id="v_hi">—</div></div>
+      <div class="rd"><div class="k">IACC 1秒</div><div class="v" id="v_iacc">—</div></div>
+      <div class="rd"><div class="k">近い耳の低域 − 高域</div><div class="v" id="v_th">—</div></div>
+    </div>
+    <canvas id="hist" aria-label="直近20秒の左右差とIACC"></canvas>
+    <div class="legend">
+      <span><i></i>低域の左右差</span>
+      <span><i class="thin"></i>高域の左右差</span>
+      <span><i class="iacc"></i>IACC (下の帯)</span>
+      <span>上が左耳、下が右耳。点線は ±20 dB</span>
+    </div>
+    <div class="hint">低域の左右差 20 dB 以上は耳の表面からおよそ 2 cm 以内、10 dB 以上はおよそ 9 cm 以内の目安です (横から鳴る音のとき)。その中で、高域も 15 dB 以上片耳なら「奥」、高域が弱ければ「接触」です。低域の差がなく高域だけ片耳なら「浅い」です。表示は 0.5 秒続いてから切り替わります。</div>
+  </section>
+
+  <section class="group" aria-label="触られ感の記録">
+    <h2>触られ感の記録</h2>
+    <div class="hint">感じた瞬間に強さと場所を選んで記録すると、その時刻のメーターの値と一緒に保存されます。</div>
+    <div class="rate" id="rate" role="group" aria-label="触られ感の強さ 0から10"></div>
+    <div class="places" id="places" role="group" aria-label="感じた場所"></div>
+    <div class="row">
+      <button class="btn" id="noteAdd">いまの時刻で記録</button>
+    </div>
+    <div class="msg" id="noteMsg" role="status" hidden></div>
+    <ul class="notes" id="noteList"></ul>
+    <details>
+      <summary>すべての記録をテキストで書き出す</summary>
+      <div class="hint">表計算に貼り付けられる、タブ区切りのテキストです。</div>
+      <textarea id="noteOut" readonly></textarea>
+      <div class="row"><button class="btn small" id="noteCopy">コピー</button></div>
+    </details>
+  </section>
+
+  <section class="group" aria-label="ライブラリ">
+    <h2>ライブラリ <span class="num" id="libCount"></span></h2>
+    <div class="hint">取り込んだ音源はこの端末だけに保存され、外へは送られません。音量は、一度再生すると測った値が残ります。</div>
+    <div class="row">
+      <button class="btn" id="addDir">フォルダーを取り込む</button>
+      <button class="btn" id="addFiles">ファイルを追加</button>
+      <button class="btn" id="demo">デモ音</button>
+    </div>
+    <input type="file" id="dirIn" webkitdirectory directory multiple hidden>
+    <input type="file" id="fileIn" accept="audio/*,.flac,.m4a,.mp3,.wav,.aac,.ogg,.opus" multiple hidden>
+    <div class="msg" id="libMsg" role="status" hidden></div>
+    <input type="search" id="libQ" class="srch" placeholder="トラック名・フォルダーで探す" aria-label="ライブラリを検索" autocomplete="off">
+    <div id="libList" class="lib" role="list"></div>
+    <button class="btn" id="libMore" hidden>もっと表示</button>
+    <div class="sw">
+      <div class="t"><b>続けて再生</b><span>終わったら、同じ並びの次のトラックへ進みます。</span></div>
+      <button class="tog" id="autoNext" aria-pressed="true" aria-label="続けて再生"></button>
+    </div>
+    <details>
+      <summary>ライブラリの管理</summary>
+      <div class="hint" id="libStore"></div>
+      <button class="btn" id="libClear">取り込んだ音源をすべて消す</button>
+      <div class="notice" id="libClearAsk" hidden>取り込んだ音源と、その音量の測定値を消します。記録と元のファイルは残ります。
+        <div class="row" style="margin-top:8px"><button class="btn small" id="libClearYes">消す</button><button class="btn small" id="libClearNo">やめる</button></div></div>
+    </details>
+  </section>
+
+  <section class="group" aria-label="音量">
+    <h2>音量</h2>
+    <div class="sw first">
+      <div class="t"><b>音量をそろえる</b><span>作品ごとのラウドネスを測り、目標の大きさに合わせます。左右に同じゲインを掛けるので、左右差は変わりません。</span></div>
+      <button class="tog" id="normOn" aria-pressed="true" aria-label="音量をそろえる"></button>
+    </div>
+    <div class="ctl"><label for="target">目標の大きさ</label><span></span>
+      <select id="target">
+        <option value="-24">-24 LUFS (大きめ)</option>
+        <option value="-27">-27 LUFS</option>
+        <option value="-30">-30 LUFS (おすすめ)</option>
+        <option value="-33">-33 LUFS</option>
+        <option value="-36">-36 LUFS (小さめ)</option>
+      </select></div>
+    <div class="ctl"><label for="trim">微調整</label><output id="o_trim"></output>
+      <input type="range" id="trim" min="-12" max="12" step="0.5"></div>
+    <div class="sw">
+      <div class="t"><b>リミッター</b><span>声などで急に大きくなる所だけを -1 dBFS で抑えます。左右連動なので、左右差は崩しません。</span></div>
+      <button class="tog" id="limOn" aria-pressed="true" aria-label="リミッター"></button>
+    </div>
+    <div class="notice" id="limWarn" hidden>リミッターを切ったまま大きく持ち上げると、音割れすることがあります。</div>
+  </section>
+
+  <section class="group" aria-label="ヘッドホンEQ">
+    <h2>ヘッドホンEQ</h2>
+    <div class="sw first">
+      <div class="t"><b>EQ</b><span id="eqMsg">まだ読み込んでいません。</span></div>
+      <button class="tog" id="eqOn" aria-pressed="false" aria-label="EQ"></button>
+    </div>
+    <div class="row">
+      <button class="btn" id="eqPick">EQファイルを選ぶ</button>
+      <button class="btn" id="eqClear">外す</button>
+    </div>
+    <input type="file" id="eqFile" accept=".txt,text/plain" hidden>
+    <canvas id="eqCv" aria-label="EQの周波数特性"></canvas>
+    <ul class="flt" id="eqFlt"></ul>
+    <div class="notice" id="eqWarn" hidden></div>
+    <details>
+      <summary>EQのテキストを貼り付けて読み込む</summary>
+      <textarea id="eqText" spellcheck="false" placeholder="Preamp: -4.0 dB&#10;Filter 1: ON LSC Fc 105 Hz Gain 3.0 dB Q 0.70&#10;Filter 2: ON PK Fc 3000 Hz Gain -2.5 dB Q 2.0"></textarea>
+      <button class="btn small" id="eqPaste">貼り付けた内容を読み込む</button>
+    </details>
+    <div class="hint">Equalizer APO / AutoEq の「Preamp」と「Filter」の行を読み込みます (PK・LSC・HSC・LP・HP)。GraphicEQ の行は、この版では使えません。左右には同じEQを掛けます。</div>
+  </section>
+
+  <p class="foot">この版は、クロスフィード・部屋の反射・残響・EXエキサイター・HRTF補正を通しません。どれも、頭のすぐそばの手がかり (低域の極端な左右差) を弱めるためです。メーターは処理の前の音源を測っています。</p>
+</div>
+
+<audio id="audio" preload="auto" playsinline></audio>
+
+<script type="text/plain" id="wk">
+function bq(type, f, q, g, fs) {
+  const w = 2 * Math.PI * Math.min(f, 0.45 * fs) / fs, c = Math.cos(w), al = Math.sin(w) / (2 * q), A = Math.pow(10, g / 40), sa = 2 * Math.sqrt(A) * al;
+  let b0, b1, b2, a0, a1, a2;
+  if (type === 'hp') { b0 = (1 + c) / 2; b1 = -(1 + c); b2 = (1 + c) / 2; a0 = 1 + al; a1 = -2 * c; a2 = 1 - al; }
+  else if (type === 'lp') { b0 = (1 - c) / 2; b1 = 1 - c; b2 = (1 - c) / 2; a0 = 1 + al; a1 = -2 * c; a2 = 1 - al; }
+  else if (type === 'hs') { b0 = A * ((A + 1) + (A - 1) * c + sa); b1 = -2 * A * ((A - 1) + (A + 1) * c); b2 = A * ((A + 1) + (A - 1) * c - sa); a0 = (A + 1) - (A - 1) * c + sa; a1 = 2 * ((A - 1) - (A + 1) * c); a2 = (A + 1) - (A - 1) * c - sa; }
+  return [b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0];
+}
+function kweight(fs) {
+  const f1 = 1681.974450955533, G = 3.999843853973347, Q1 = 0.7071752369554196, f2 = 38.13547087602444, Q2 = 0.5003270373238773;
+  let K = Math.tan(Math.PI * f1 / fs), a0 = 1 + K / Q1 + K * K;
+  const Vh = Math.pow(10, G / 20), Vb = Math.pow(Vh, 0.4996667741545416);
+  const s1 = [(Vh + Vb * K / Q1 + K * K) / a0, 2 * (K * K - Vh) / a0, (Vh - Vb * K / Q1 + K * K) / a0, 2 * (K * K - 1) / a0, (1 - K / Q1 + K * K) / a0];
+  K = Math.tan(Math.PI * f2 / fs); a0 = 1 + K / Q2 + K * K;
+  const s2 = [1, -2, 1, 2 * (K * K - 1) / a0, (1 - K / Q2 + K * K) / a0];
+  return [s1, s2];
+}
+class Chain {
+  constructor(coefs) { this.set(coefs); }
+  set(coefs) { this.c = coefs.map((r) => Float64Array.from(r)); this.z = coefs.map(() => new Float64Array(2)); }
+  tick(x) {
+    const c = this.c, z = this.z;
+    for (let i = 0; i < c.length; i++) {
+      const k = c[i], s = z[i], y = k[0] * x + s[0];
+      s[0] = k[1] * x - k[3] * y + s[1];
+      s[1] = k[2] * x - k[4] * y;
+      x = y;
+    }
+    return x;
+  }
+}
+class AsmrProc extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    const fs = sampleRate;
+    const kw = kweight(fs);
+    this.kL = new Chain(kw); this.kR = new Chain(kw);
+    this.blkN = Math.round(0.1 * fs); this.blkC = 0; this.blkE = 0;
+    const lo = [bq('hp', 60, 0.7071, 0, fs), bq('lp', 400, 0.7071, 0, fs)];
+    const hi = [bq('hp', 2000, 0.7071, 0, fs), bq('hp', 2000, 0.7071, 0, fs)];
+    const ia = [bq('hp', 200, 0.7071, 0, fs), bq('lp', 4000, 0.7071, 0, fs)];
+    this.loL = new Chain(lo); this.loR = new Chain(lo); this.hiL = new Chain(hi); this.hiR = new Chain(hi);
+    this.iaL = new Chain(ia); this.iaR = new Chain(ia);
+    this.frN = Math.round(0.05 * fs); this.frC = 0;
+    this.s = new Float64Array(8);
+    this.K = Math.max(1, Math.round(0.001 * fs / 2));
+    this.acc = new Float64Array(2 * this.K + 1);
+    this.rl = new Float64Array(128); this.rr = new Float64Array(128); this.rp = 0;
+    this.dl = 0; this.dr = 0; this.dPh = 0;
+    this.g = 1; this.gt = 1; this.gk = 1 - Math.exp(-1 / (0.3 * fs));
+    this.mon = 'st';
+    this.eqOn = false; this.pre = 1; this.eL = new Chain([]); this.eR = new Chain([]);
+    this.limOn = true; this.ceil = Math.pow(10, -1 / 20);
+    this.la = Math.round(0.005 * fs); this.bufL = new Float64Array(this.la + 1); this.bufR = new Float64Array(this.la + 1); this.bp = 0;
+    this.hold = 0; this.holdC = 0; this.hDec = Math.exp(-1 / (0.15 * fs)); this.lg = 1;
+    this.att = 1 - Math.exp(-1 / (0.001 * fs)); this.rel = 1 - Math.exp(-1 / (0.15 * fs));
+    this.port.onmessage = (e) => {
+      const m = e.data;
+      if (m.type === 'gain') this.gt = m.lin;
+      else if (m.type === 'mon') this.mon = m.mode;
+      else if (m.type === 'lim') this.limOn = m.on;
+      else if (m.type === 'eq') { this.eqOn = m.on; this.pre = m.pre; this.eL.set(m.sos); this.eR.set(m.sos); }
+    };
+  }
+  process(inputs, outputs) {
+    const out = outputs[0];
+    if (!out || !out[0]) return true;
+    const oL = out[0], oR = out[1] || out[0], n = oL.length;
+    const inp = inputs[0], i0 = inp && inp[0], i1 = inp && (inp[1] || inp[0]);
+    const s = this.s, K = this.K, acc = this.acc, rl = this.rl, rr = this.rr;
+    for (let i = 0; i < n; i++) {
+      const xl = i0 ? i0[i] : 0, xr = i1 ? i1[i] : 0;
+      const kl = this.kL.tick(xl), kr = this.kR.tick(xr);
+      this.blkE += kl * kl + kr * kr;
+      if (++this.blkC >= this.blkN) { this.port.postMessage({ type: 'lb', e: this.blkE / this.blkN }); this.blkC = 0; this.blkE = 0; }
+      const a = this.loL.tick(xl), b = this.loR.tick(xr), c = this.hiL.tick(xl), d = this.hiR.tick(xr);
+      s[0] += a * a; s[1] += b * b; s[2] += c * c; s[3] += d * d; s[4] += xl * xl; s[5] += xr * xr;
+      this.dl += this.iaL.tick(xl); this.dr += this.iaR.tick(xr);
+      if (++this.dPh === 2) {
+        const p = this.rp, l0 = this.dl * 0.5, r0 = this.dr * 0.5;
+        rl[p] = l0; rr[p] = r0;
+        s[6] += l0 * l0; s[7] += r0 * r0;
+        for (let k = 0; k <= K; k++) {
+          const q = (p - k) & 127;
+          acc[K + k] += rl[q] * r0;
+          if (k) acc[K - k] += l0 * rr[q];
+        }
+        this.rp = (p + 1) & 127; this.dl = 0; this.dr = 0; this.dPh = 0;
+      }
+      if (++this.frC >= this.frN) {
+        this.port.postMessage({ type: 'fr', n: this.frN, s: Array.from(s), acc: Array.from(acc) });
+        s.fill(0); acc.fill(0); this.frC = 0;
+      }
+      let yl = xl, yr = xr;
+      if (this.eqOn) { yl = this.eL.tick(yl * this.pre); yr = this.eR.tick(yr * this.pre); }
+      this.g += (this.gt - this.g) * this.gk;
+      yl *= this.g; yr *= this.g;
+      const m = this.mon;
+      if (m === 'l') yr = 0;
+      else if (m === 'r') yl = 0;
+      else if (m === 'mono') { const v = 0.5 * (yl + yr); yl = v; yr = v; }
+      else if (m === 'sw') { const t = yl; yl = yr; yr = t; }
+      if (this.limOn) {
+        const pk = Math.max(Math.abs(yl), Math.abs(yr));
+        if (pk >= this.hold) { this.hold = pk; this.holdC = this.la; }
+        else if (this.holdC > 0) this.holdC--;
+        else this.hold = Math.max(pk, this.hold * this.hDec);
+        const tgt = this.hold > this.ceil ? this.ceil / this.hold : 1;
+        this.lg += (tgt - this.lg) * (tgt < this.lg ? this.att : this.rel);
+        const bp = this.bp, L = this.la + 1;
+        const dlv = this.bufL[(bp + 1) % L], drv = this.bufR[(bp + 1) % L];
+        this.bufL[bp] = yl; this.bufR[bp] = yr; this.bp = (bp + 1) % L;
+        let gg = this.lg; const pd = Math.max(Math.abs(dlv), Math.abs(drv));
+        if (pd * gg > this.ceil) gg = this.ceil / pd;
+        yl = dlv * gg; yr = drv * gg;
+      }
+      oL[i] = yl; if (oR !== oL) oR[i] = yr;
+    }
+    return true;
+  }
+}
+registerProcessor('asmr-proc', AsmrProc);
+</script>
+
+<script>
+(() => {
+'use strict';
+const $ = (id) => document.getElementById(id);
+const audio = $('audio');
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('exoasmr.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('exoasmr.' + k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } },
+};
+const S = {
+  target: store.get('target', -30), norm: store.get('norm', true), lim: store.get('lim', true), trim: store.get('trim', 0),
+  mon: store.get('mon', 'st'), eqOn: store.get('eqOn', false), eqText: store.get('eqText', ''), autoNext: store.get('autoNext', true),
+};
+const fmtT = (t) => { if (!isFinite(t)) return '0:00'; t = Math.max(0, Math.floor(t)); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0'); };
+const db10 = (x) => 10 * Math.log10(Math.max(x, 1e-20));
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const showMsg = (el, text, isErr) => { el.textContent = text; el.hidden = !text; el.classList.toggle('err', !!isErr); };
+
+/* ---------------- library storage (IndexedDB) ---------------- */
+const DB = {
+  db: null,
+  open() {
+    if (this.db) return Promise.resolve(this.db);
+    return new Promise((res, rej) => {
+      let r; try { r = indexedDB.open('exospace-asmr', 1); } catch (e) { return rej(e); }
+      r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('meta', { keyPath: 'id', autoIncrement: true }); d.createObjectStore('blob'); d.createObjectStore('notes', { keyPath: 'id', autoIncrement: true }); };
+      r.onsuccess = () => { this.db = r.result; res(this.db); };
+      r.onerror = () => rej(r.error);
+    });
+  },
+  async run(name, mode, fn) {
+    const d = await this.open();
+    return new Promise((res, rej) => {
+      const tx = d.transaction(name, mode), st = tx.objectStore(name);
+      const rq = fn(st);
+      tx.oncomplete = () => res(rq ? rq.result : undefined);
+      tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error);
+    });
+  },
+  all(name) { return this.run(name, 'readonly', (s) => s.getAll()); },
+  put(name, v, key) { return this.run(name, 'readwrite', (s) => (key === undefined ? s.put(v) : s.put(v, key))); },
+  get(name, key) { return this.run(name, 'readonly', (s) => s.get(key)); },
+  del(name, key) { return this.run(name, 'readwrite', (s) => s.delete(key)); },
+  clear(name) { return this.run(name, 'readwrite', (s) => s.clear()); },
+};
+
+let lib = [], view = [], shown = 200, cur = null, curUrl = null, notes = [];
+
+const natural = new Intl.Collator('ja', { numeric: true, sensitivity: 'base' });
+function sortLib() { lib.sort((a, b) => natural.compare(a.folder, b.folder) || natural.compare(a.name, b.name)); }
+
+async function loadLib() {
+  try { lib = await DB.all('meta'); notes = await DB.all('notes'); }
+  catch (e) { lib = []; notes = []; showMsg($('libMsg'), 'この端末では音源を保存できません (プライベートブラウズなど)。ファイルを選べば、保存せずに再生はできます。', true); }
+  sortLib(); renderLib(); renderNotes(); updateStore();
+}
+
+function renderLib() {
+  const q = $('libQ').value.trim().toLowerCase();
+  view = lib.filter((m) => !q || (m.name + ' ' + m.folder).toLowerCase().includes(q));
+  $('libCount').textContent = lib.length ? lib.length + ' トラック' : '';
+  const box = $('libList'); box.textContent = '';
+  if (!lib.length) {
+    const e = document.createElement('div'); e.className = 'empty';
+    e.textContent = 'まだ音源がありません。「フォルダーを取り込む」で作品のフォルダーをまとめて入れるか、「デモ音」でメーターの動きを試せます。';
+    box.append(e); $('libMore').hidden = true; return;
+  }
+  let lastF = null;
+  view.slice(0, shown).forEach((m) => {
+    if (m.folder !== lastF) { lastF = m.folder; const h = document.createElement('div'); h.className = 'fh'; h.textContent = m.folder; box.append(h); }
+    const tr = document.createElement('div'); tr.className = 'tr' + (cur && cur.id === m.id ? ' now' : ''); tr.setAttribute('role', 'listitem');
+    const go = document.createElement('button'); go.className = 'go';
+    const tt = document.createElement('span'); tt.className = 'tt'; tt.textContent = m.name;
+    const ts = document.createElement('span'); ts.className = 'ts';
+    ts.textContent = (m.dur ? fmtT(m.dur) + '  ' : '') + (m.lufs != null && m.lufsSec >= 60 ? m.lufs.toFixed(1) + ' LUFS' : '音量 未測定');
+    go.append(tt, ts); go.addEventListener('click', () => playTrack(m));
+    const del = document.createElement('button'); del.className = 'del'; del.textContent = '×'; del.setAttribute('aria-label', m.name + ' をライブラリから外す');
+    del.addEventListener('click', async () => { try { await DB.del('meta', m.id); await DB.del('blob', m.id); } catch (e) { /* ignore */ } lib = lib.filter((x) => x.id !== m.id); renderLib(); updateStore(); });
+    tr.append(go, del); box.append(tr);
+  });
+  if (!view.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = '見つかりません。'; box.append(e); }
+  $('libMore').hidden = view.length <= shown;
+}
+
+async function updateStore() {
+  const tot = lib.reduce((a, m) => a + (m.size || 0), 0); let q = '';
+  try { if (navigator.storage && navigator.storage.estimate) { const e = await navigator.storage.estimate(); q = `。この端末で使える容量の目安: 約 ${(e.quota / 1e9).toFixed(1)} GB`; } } catch (e) { /* ignore */ }
+  $('libStore').textContent = `取り込み済み ${lib.length} トラック、合計 約 ${(tot / 1e6).toFixed(0)} MB${q}`;
+}
+
+const AUDIO_RE = /\.(flac|m4a|mp3|wav|aac|ogg|opus|aiff?|alac|webm)$/i;
+async function importFiles(fl) {
+  const have = new Set(lib.map((m) => m.key)); let added = 0, skipped = 0, failed = 0, unsaved = 0;
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* ignore */ }
+  const list = Array.from(fl).filter((f) => AUDIO_RE.test(f.name) || (f.type || '').startsWith('audio/'));
+  for (let i = 0; i < list.length; i++) {
+    const f = list[i], rel = f.webkitRelativePath || '', parts = rel ? rel.split('/') : [];
+    const folder = parts.length > 1 ? parts.slice(0, -1).join(' / ') : '(フォルダーなし)';
+    const key = f.name + '|' + f.size + '|' + f.lastModified;
+    if (have.has(key)) { skipped++; continue; }
+    showMsg($('libMsg'), `取り込み中 ${i + 1} / ${list.length}: ${f.name}`);
+    const m = { key, name: f.name.replace(/\.[^.]+$/, ''), folder, size: f.size, added: Date.now(), lufs: null, lufsSec: 0, dur: null };
+    try { m.id = await DB.put('meta', m); await DB.put('blob', f, m.id); added++; have.add(key); lib.push(m); }
+    catch (e) { if (m.id != null) { try { await DB.del('meta', m.id); } catch (e2) { /* ignore */ } } m.id = 'tmp' + Math.random(); m.file = f; lib.push(m); unsaved++; failed++; }
+  }
+  sortLib(); renderLib(); updateStore();
+  const parts = [];
+  if (added) parts.push(`${added} トラックを取り込みました`);
+  if (skipped) parts.push(`${skipped} トラックは取り込み済みでした`);
+  if (unsaved) parts.push(`${unsaved} トラックは容量不足などで保存できず、このページを開いている間だけ使えます`);
+  if (!list.length) parts.push('音声ファイルが見つかりませんでした');
+  showMsg($('libMsg'), parts.join('。') + '。', failed > 0 || !list.length);
+}
+
+/* ---------------- audio graph ---------------- */
+let ctx = null, node = null, srcNode = null, workletOk = false;
+async function ensureAudio() {
+  if (ctx) { if (ctx.state === 'suspended') try { await ctx.resume(); } catch (e) { /* ignore */ } return; }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) { showMsg($('err'), 'このブラウザでは音声処理を使えません。音源はそのまま再生されます。', true); return; }
+  ctx = new AC({ latencyHint: 'playback' });
+  srcNode = ctx.createMediaElementSource(audio);
+  try {
+    const url = URL.createObjectURL(new Blob([$('wk').textContent], { type: 'application/javascript' }));
+    await ctx.audioWorklet.addModule(url);
+    node = new AudioWorkletNode(ctx, 'asmr-proc', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] });
+    srcNode.connect(node); node.connect(ctx.destination);
+    node.port.onmessage = onWorklet; workletOk = true;
+    sendAll();
+  } catch (e) {
+    srcNode.connect(ctx.destination);
+    showMsg($('err'), 'このブラウザでは処理を組み込めませんでした。音源はそのまま鳴り、メーターと音量そろえは動きません。', true);
+  }
+  $('status').textContent = workletOk ? `${(ctx.sampleRate / 1000).toFixed(1)} kHz で処理中` : '処理なしで再生中';
+  if (ctx.state === 'suspended') try { await ctx.resume(); } catch (e) { /* ignore */ }
+}
+function post(m) { if (node) node.port.postMessage(m); }
+function sendAll() { sendGain(); post({ type: 'mon', mode: S.mon }); post({ type: 'lim', on: S.lim }); sendEq(); }
+
+/* ---------------- loudness ---------------- */
+let blocks = [], subs = [], curGainDb = 0;
+function integrated(arr) {
+  const g1 = arr.filter((e) => -0.691 + db10(e) > -70);
+  if (!g1.length) return null;
+  const rel = -0.691 + db10(g1.reduce((a, b) => a + b, 0) / g1.length) - 10;
+  const g2 = g1.filter((e) => -0.691 + db10(e) > rel);
+  if (!g2.length) return null;
+  return -0.691 + db10(g2.reduce((a, b) => a + b, 0) / g2.length);
+}
+let gainInfo = '';
+function sendGain() {
+  let lin = Math.pow(10, S.trim / 20), meas = null, state = '';
+  if (cur) {
+    const sess = integrated(blocks), sessSec = blocks.length * 0.1;
+    if (cur.lufs != null && cur.lufsSec >= 60 && cur.lufsSec >= sessSec) { meas = cur.lufs; state = 'done'; }
+    else if (sess != null && sessSec >= 10) { meas = sess; state = sessSec >= 60 ? 'done' : 'partial'; }
+    else if (cur.lufs != null) { meas = cur.lufs; state = 'partial'; }
+  }
+  let gDb = 0;
+  if (S.norm && meas != null) gDb = clamp(S.target - meas, -20, 24);
+  lin *= Math.pow(10, gDb / 20);
+  curGainDb = gDb + S.trim;
+  post({ type: 'gain', lin });
+  if (!cur) { gainInfo = ''; }
+  else if (!S.norm) gainInfo = meas != null ? `${meas.toFixed(1)} LUFS (音量そろえは切)` : '音量そろえは切';
+  else if (meas == null) gainInfo = '音量を測っています…';
+  else gainInfo = `${meas.toFixed(1)} LUFS → ${gDb >= 0 ? '+' : ''}${gDb.toFixed(1)} dB で再生${state === 'partial' ? ' (測定中)' : ''}`;
+  updateSub();
+  $('limWarn').hidden = S.lim || gDb + S.trim < 6;
+}
+let saveAt = 0;
+async function onBlock(e) {
+  if (!cur || !live()) { subs = []; return; }
+  subs.push(e); if (subs.length > 4) subs.shift();
+  if (subs.length < 4) return;
+  blocks.push((subs[0] + subs[1] + subs[2] + subs[3]) / 4);
+  const sec = blocks.length * 0.1;
+  if (blocks.length % 20 === 0) sendGain();
+  if (sec - saveAt >= 30 && sec > (cur.lufsSec || 0)) {
+    const v = integrated(blocks);
+    if (v != null && !cur.demo) {
+      saveAt = sec; cur.lufs = v; cur.lufsSec = sec;
+      if (typeof cur.id === 'number') { try { const m = Object.assign({}, cur); delete m.file; await DB.put('meta', m); } catch (e2) { /* ignore */ } }
+      renderLib();
+    }
+  }
+}
+
+/* ---------------- meter ---------------- */
+// v4 display state: candidate must hold 0.5 s (5 updates); silence shorter than 0.8 s keeps the label;
+// thresholds relax by 2 dB when leaving the displayed class (hysteresis keyed on the displayed label).
+const HOLD_N = 5, SIL_N = 8, HY = 2;
+let dispK = null, candK = null, candN = 0, silN = 0;
+const FR = []; const HIST = []; const HN = 200; let frCount = 0; let snap = null;
+function onWorklet(ev) {
+  const m = ev.data;
+  if (m.type === 'lb') onBlock(m.e);
+  else if (m.type === 'fr') {
+    if (!live()) return;
+    FR.push(m); if (FR.length > 20) FR.shift();
+    if (++frCount % 2 === 0) { analyse(); }
+  }
+}
+function rawClass(active, aLo, aHi) {
+  if (!active) return 'silent';
+  const d = dispK;
+  const t20 = 20 - (d === 'deep' || d === 'contact' ? HY : 0);
+  const t10 = 10 - (d === 'near' ? HY : 0);
+  const t15 = 15 - (d === 'deep' || d === 'shallow' ? HY : 0) + (d === 'contact' ? HY : 0);
+  if (aLo >= t20) return aHi >= t15 ? 'deep' : 'contact';
+  if (aLo >= t10) return 'near';
+  if (aHi >= t15) return 'shallow';
+  return 'mid';
+}
+function analyse() {
+  const w = FR.slice(-6), n = w.reduce((a, f) => a + f.n, 0);
+  const sum = (i, arr) => arr.reduce((a, f) => a + f.s[i], 0);
+  const loL = sum(0, w) / n, loR = sum(1, w) / n, hiL = sum(2, w) / n, hiR = sum(3, w) / n, fL = sum(4, w) / n, fR = sum(5, w) / n;
+  const lvl = db10(Math.max(fL, fR));
+  const ildLo = clamp(db10(loL) - db10(loR), -40, 40), ildHi = clamp(db10(hiL) - db10(hiR), -40, 40);
+  const off = curGainDb, loM = db10(Math.max(loL, loR)), hiM = db10(Math.max(hiL, hiR));
+  const active = lvl + off >= -70 && lvl >= -95;
+  const loV = loM + off > -85 && loM > -100 && loM >= lvl - 25;
+  const hiV = hiM + off > -90 && hiM > -105 && hiM >= lvl - 30;
+  let iacc = null;
+  { const eL = sum(6, FR), eR = sum(7, FR), K = FR[0].acc.length; let mx = 0;
+    if (eL > 1e-14 && eR > 1e-14) { for (let k = 0; k < K; k++) { let a = 0; for (const f of FR) a += f.acc[k]; mx = Math.max(mx, Math.abs(a)); } iacc = clamp(mx / Math.sqrt(eL * eR), 0, 1); } }
+  const uLo = loV ? ildLo : null, uHi = hiV ? ildHi : null;
+  let side = null;
+  if (uLo != null && uHi != null) side = Math.abs(uLo) > Math.abs(uHi) ? Math.sign(uLo) : Math.sign(uHi);
+  else if (uHi != null) side = Math.sign(uHi); else if (uLo != null) side = Math.sign(uLo);
+  const near = side >= 0 ? [loL, hiL] : [loR, hiR];
+  const thick = loV && hiV ? db10(near[0]) - db10(near[1]) : null;
+  const raw = rawClass(active, uLo == null ? 0 : Math.abs(uLo), uHi == null ? 0 : Math.abs(uHi));
+  if (raw === 'silent') { candK = null; candN = 0; if (++silN >= SIL_N || dispK === null) dispK = 'silent'; }
+  else {
+    silN = 0;
+    if (raw === dispK) { candK = null; candN = 0; }
+    else {
+      if (raw === candK) candN++; else { candK = raw; candN = 1; }
+      if (candN >= HOLD_N || dispK === null || dispK === 'silent' && candN >= 2) { dispK = raw; candK = null; candN = 0; }
+    }
+  }
+  snap = { ildLo: uLo, ildHi: uHi, iacc, thick, k: dispK, raw, loV, hiV, active, side: side > 0 ? 'L' : side < 0 ? 'R' : null, lvl };
+  HIST.push({ lo: active ? uLo : null, hi: active ? uHi : null, ia: active ? iacc : null });
+  if (HIST.length > HN) HIST.shift();
+  showMeter(); drawHist();
+}
+const NAMES = { silent: '無音', deep: '奥 (低域も高域も片耳)', contact: '接触 (低域だけ片耳)', near: '近い (低域 10〜20 dB)', shallow: '浅い (高域だけ片耳)', mid: '中間 (近接の手がかりなし)', center: '正面・中央', both: '両耳で別々', idle: '再生すると動きます' };
+const SIDED = new Set(['deep', 'contact', 'near', 'shallow']);
+const sideTxt = (v) => (v == null ? '' : v > 0.5 ? ' 左' : v < -0.5 ? ' 右' : '');
+function showMeter() {
+  const s = snap; if (!s) return;
+  const p = $('pill'); p.dataset.k = s.k;
+  if (SIDED.has(s.k) && s.side) p.dataset.side = s.side; else delete p.dataset.side;
+  $('pillTxt').textContent = NAMES[s.k] + (SIDED.has(s.k) && s.side ? (s.side === 'L' ? '・左' : '・右') : '');
+  const fmt = (v) => (v == null ? '—' : `${Math.abs(v).toFixed(0)}<small>dB${sideTxt(v)}</small>`);
+  $('v_lo').innerHTML = !s.active ? '—' : fmt(s.ildLo);
+  $('v_hi').innerHTML = !s.active ? '—' : fmt(s.ildHi);
+  $('v_iacc').textContent = !s.active || s.iacc == null ? '—' : s.iacc.toFixed(2);
+  $('v_th').innerHTML = !s.active || s.thick == null ? '—' : `${s.thick >= 0 ? '+' : ''}${s.thick.toFixed(0)}<small>dB</small>`;
+}
+function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+function fitCanvas(cv) {
+  const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); return [c, r.width, r.height];
+}
+function drawHist() {
+  const [c, W, H] = fitCanvas($('hist'));
+  const ink = css('--ink'), muted = css('--muted'), line = css('--line'), tl = css('--tint-l'), tr = css('--tint-r'), cl = css('--left'), cr = css('--right');
+  c.clearRect(0, 0, W, H);
+  const padL = 34, padR = 8, top = 8, iaH = 22, gap = 6, bot = H - 6, ildB = bot - iaH - gap;
+  const pw = W - padL - padR, y = (v) => top + (40 - v) / 80 * (ildB - top), x = (i) => padL + i / (HN - 1) * pw;
+  c.fillStyle = tl; c.fillRect(padL, top, pw, y(0) - top);
+  c.fillStyle = tr; c.fillRect(padL, y(0), pw, ildB - y(0));
+  c.font = '11px ' + css('--font-num'); c.textBaseline = 'middle'; c.textAlign = 'right';
+  c.strokeStyle = line; c.lineWidth = 1;
+  for (const v of [40, 20, 0, -20, -40]) {
+    c.beginPath(); c.setLineDash(Math.abs(v) === 20 ? [4, 4] : []); c.moveTo(padL, y(v)); c.lineTo(W - padR, y(v)); c.stroke();
+    c.fillStyle = muted; c.fillText(String(Math.abs(v)), padL - 6, y(v));
+  }
+  c.setLineDash([]);
+  c.textAlign = 'left'; c.fillStyle = cl; c.fillText('左', padL + 4, top + 9); c.fillStyle = cr; c.fillText('右', padL + 4, ildB - 9);
+  const iaTop = ildB + gap;
+  c.fillStyle = muted; c.textAlign = 'right'; c.fillText('IACC', padL - 6, iaTop + iaH / 2);
+  c.strokeStyle = line; c.strokeRect(padL + 0.5, iaTop + 0.5, pw - 1, iaH - 1);
+  const off = HN - HIST.length;
+  c.fillStyle = line;
+  HIST.forEach((h, i) => { if (h.ia != null) { const hh = h.ia * (iaH - 2); c.fillRect(x(i + off) - pw / HN / 2, iaTop + iaH - 1 - hh, Math.max(1, pw / HN), hh); } });
+  const lineOf = (key, color, wdt) => {
+    c.strokeStyle = color; c.lineWidth = wdt; c.lineJoin = 'round'; c.beginPath(); let pen = false;
+    HIST.forEach((h, i) => { const v = h[key]; if (v == null) { pen = false; return; } const px = x(i + off), py = y(v); if (pen) c.lineTo(px, py); else { c.moveTo(px, py); pen = true; } });
+    c.stroke();
+  };
+  lineOf('hi', muted, 1.25); lineOf('lo', ink, 2.5);
+}
+
+/* ---------------- player ---------------- */
+function updateSub() {
+  if (!cur) return;
+  const bits = [];
+  if (cur.folder && !cur.demo) bits.push(cur.folder);
+  if (gainInfo) bits.push(gainInfo);
+  $('trackSub').textContent = bits.join(' · ');
+}
+async function playTrack(m) {
+  if (capStream) stopCapture(true);
+  await ensureAudio();
+  let blob = m.file || m.blob;
+  if (!blob && typeof m.id === 'number') { try { blob = await DB.get('blob', m.id); } catch (e) { blob = null; } }
+  if (!blob) { showMsg($('err'), 'この音源のデータを読み出せませんでした。もう一度取り込んでください。', true); return; }
+  showMsg($('err'), '');
+  if (curUrl) URL.revokeObjectURL(curUrl);
+  curUrl = URL.createObjectURL(blob);
+  cur = m; blocks = []; subs = []; saveAt = cur.lufsSec || 0; FR.length = 0; HIST.length = 0; snap = null;
+  $('trackTitle').textContent = m.name;
+  audio.src = curUrl; sendGain(); renderLib(); renderNotes(); drawHist();
+  $('seek').disabled = false;
+  try { await audio.play(); } catch (e) { showMsg($('err'), '再生を始められませんでした。▶ を押してください。', true); }
+  try { if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: m.name, album: m.demo ? 'デモ' : m.folder }); } catch (e) { /* ignore */ }
+}
+function step(dir) {
+  if (!cur || cur.demo || !view.length) return;
+  const i = view.findIndex((m) => m.id === cur.id);
+  const j = i < 0 ? 0 : i + dir;
+  if (j >= 0 && j < view.length) playTrack(view[j]);
+}
+$('play').addEventListener('click', async () => {
+  if (cur && cur.tab) { if (capStream) return stopCapture(false); cur = null; }
+  if (!cur) { if (view.length) return playTrack(view[0]); return playDemo(); }
+  await ensureAudio();
+  if (audio.paused) { try { await audio.play(); } catch (e) { /* ignore */ } } else audio.pause();
+});
+$('prev').addEventListener('click', () => { if (audio.currentTime > 3) audio.currentTime = 0; else step(-1); });
+$('next').addEventListener('click', () => step(1));
+audio.addEventListener('play', () => { $('play').textContent = '❚❚'; $('play').setAttribute('aria-label', '一時停止'); });
+audio.addEventListener('pause', () => { $('play').textContent = '▶'; $('play').setAttribute('aria-label', '再生'); });
+audio.addEventListener('loadedmetadata', async () => {
+  $('tDur').textContent = fmtT(audio.duration);
+  if (cur && !cur.demo && !cur.dur && isFinite(audio.duration)) { cur.dur = audio.duration; if (typeof cur.id === 'number') { try { const m = Object.assign({}, cur); delete m.file; await DB.put('meta', m); } catch (e) { /* ignore */ } } renderLib(); }
+});
+let seeking = false;
+audio.addEventListener('timeupdate', () => { $('tCur').textContent = fmtT(audio.currentTime); if (!seeking && audio.duration) $('seek').value = Math.round(audio.currentTime / audio.duration * 1000); });
+$('seek').addEventListener('input', () => { seeking = true; if (audio.duration) $('tCur').textContent = fmtT($('seek').value / 1000 * audio.duration); });
+$('seek').addEventListener('change', () => { if (audio.duration) audio.currentTime = $('seek').value / 1000 * audio.duration; seeking = false; });
+audio.addEventListener('ended', () => { if (S.autoNext) step(1); });
+try { if ('mediaSession' in navigator) { navigator.mediaSession.setActionHandler('nexttrack', () => step(1)); navigator.mediaSession.setActionHandler('previoustrack', () => step(-1)); } } catch (e) { /* ignore */ }
+
+const MON = { st: 'm_st', l: 'm_l', r: 'm_r', mono: 'm_mono', sw: 'm_sw' };
+const MON_HINT = {
+  st: '片方だけにすると、反対の耳にどれだけ音が漏れているかを確かめられます。',
+  l: '左のマイクの音だけを、左耳で聴いています。右耳は無音です。',
+  r: '右のマイクの音だけを、右耳で聴いています。左耳は無音です。',
+  mono: '左右を混ぜています。片耳の手がかりがなくなった音です。',
+  sw: '左右を入れ替えています。耳の左右の感じ方の違いを確かめるときに使います。',
+};
+function setMon(mode) {
+  S.mon = mode; store.set('mon', mode);
+  for (const [k, id] of Object.entries(MON)) $(id).setAttribute('aria-pressed', String(k === mode));
+  $('monHint').textContent = MON_HINT[mode]; post({ type: 'mon', mode });
+}
+for (const [k, id] of Object.entries(MON)) $(id).addEventListener('click', () => setMon(k));
+
+/* ---------------- tab capture (Chrome / Edge on a computer) ---------------- */
+let capStream = null, capSrc = null, capT0 = 0;
+const CAN_SHARE = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) && !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+const live = () => !!capStream || !audio.paused;
+const nowT = () => (capStream && ctx ? ctx.currentTime - capT0 : audio.currentTime);
+function capUi(running) { $('capStart').hidden = running; $('capStop').hidden = !running; }
+async function startShare() {
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: { suppressLocalAudioPlayback: true, echoCancellation: false, noiseSuppression: false, autoGainControl: false }, selfBrowserSurface: 'exclude', systemAudio: 'exclude', preferCurrentTab: false });
+  } catch (e) {
+    showMsg($('capMsg'), e && e.name === 'NotAllowedError'
+      ? '取り込めませんでした。タブが選ばれなかったか、このページでは画面共有が許可されていません。claude.ai の中では許可されないので、自分で公開したページ (GitHub Pages など) から開いてください。'
+      : '取り込めませんでした: ' + (e && e.message ? e.message : e), true);
+    return;
+  }
+  const at = stream.getAudioTracks();
+  if (!at.length) { for (const t of stream.getTracks()) t.stop(); showMsg($('capMsg'), '音が含まれていませんでした。もう一度押して、「タブの音声も共有」にチェックを入れてください。', true); return; }
+  for (const t of stream.getVideoTracks()) t.stop();
+  await ensureAudio();
+  if (!ctx) { for (const t of at) t.stop(); return; }
+  stopCapture(true);
+  audio.pause();
+  capStream = stream; capSrc = ctx.createMediaStreamSource(new MediaStream(at));
+  capSrc.connect(node || ctx.destination);
+  capT0 = ctx.currentTime;
+  at[0].onended = () => stopCapture(false);
+  const label = at[0].label || 'タブの音';
+  cur = { id: 'tab', tab: true, demo: true, name: 'タブの音: ' + label, folder: '', lufs: null, lufsSec: 0 };
+  blocks = []; subs = []; saveAt = 0; FR.length = 0; HIST.length = 0; snap = null;
+  $('trackTitle').textContent = cur.name; $('seek').disabled = true; $('tCur').textContent = '0:00'; $('tDur').textContent = 'ライブ';
+  sendGain(); renderLib(); renderNotes(); drawHist(); capUi(true);
+  showMsg($('capMsg'), '取り込み中です。音量は聴きながら測り、数十秒かけて合わせていきます。');
+}
+function stopCapture(silent) {
+  if (capSrc) { try { capSrc.disconnect(); } catch (e) { /* ignore */ } capSrc = null; }
+  if (capStream) { for (const t of capStream.getTracks()) { t.onended = null; t.stop(); } capStream = null; }
+  capUi(false);
+  if (!silent) { showMsg($('capMsg'), '取り込みをやめました。タブの音は元に戻ります。'); if (cur && cur.tab) { $('tDur').textContent = '0:00'; } }
+}
+if (CAN_SHARE) { $('capSec').hidden = false; $('capStart').addEventListener('click', startShare); $('capStop').addEventListener('click', () => stopCapture(false)); }
+
+/* ---------------- demo (synthetic) ---------------- */
+function makeDemo() {
+  const fs = 48000, T = 20, N = fs * T, L = new Float32Array(N), R = new Float32Array(N);
+  let seed = 12345; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296 * 2 - 1; };
+  const filt = (coef) => { const z = [0, 0]; return (x) => { const y = coef[0] * x + z[0]; z[0] = coef[1] * x - coef[3] * y + z[1]; z[1] = coef[2] * x - coef[4] * y; return y; }; };
+  const des = (type, f, q) => { const w = 2 * Math.PI * f / fs, c = Math.cos(w), al = Math.sin(w) / (2 * q); let b; if (type === 'hp') b = [(1 + c) / 2, -(1 + c), (1 + c) / 2]; else if (type === 'bp') b = [al, 0, -al]; else b = [(1 - c) / 2, 1 - c, (1 - c) / 2]; const a0 = 1 + al; return [b[0] / a0, b[1] / a0, b[2] / a0, -2 * c / a0, (1 - al) / a0]; };
+  const hp1 = filt(des('hp', 1800, 0.7)), hp2 = filt(des('hp', 1800, 0.7)), hp3 = filt(des('hp', 1800, 0.7));
+  const lp1 = filt(des('lp', 220, 0.7)), lp2 = filt(des('lp', 220, 0.7));
+  const bp1 = filt(des('bp', 700, 0.8)), bp2 = filt(des('bp', 1400, 1.2));
+  const env = (t, rate, ph) => { const v = Math.sin(2 * Math.PI * rate * t + ph); return v > 0.2 ? Math.pow((v - 0.2) / 0.8, 1.5) : 0; };
+  for (let i = 0; i < N; i++) {
+    const t = i / fs; let l = 0, r = 0;
+    const scratch = hp1(rnd()) * (0.6 + 0.4 * Math.abs(rnd()));
+    if (t < 6) { const e = env(t, 3.1, 0) * 0.35; l += scratch * e; r += scratch * e * 0.03; }
+    else if (t < 12) { const e = env(t, 2.3, 1) * 0.3, rum = lp2(lp1(rnd())) * 5 * e; l += scratch * e + rum; r += scratch * e * 0.03 + rum * 0.008; }
+    else if (t < 16) { const s2 = hp2(rnd()), s3 = hp3(rnd()); l += s2 * env(t, 3.7, 0) * 0.3; r += s3 * env(t, 2.9, 2) * 0.3; }
+    else { const v = (bp1(rnd()) * 0.9 + bp2(rnd()) * 0.5) * (0.5 + 0.5 * Math.sin(2 * Math.PI * 4.5 * t)) * 0.4; l += v; r += v * 0.95; }
+    const fade = Math.min(1, t / 0.05, (T - t) / 0.05);
+    L[i] = (l + rnd() * 1e-4) * fade; R[i] = (r + rnd() * 1e-4) * fade;
+  }
+  const buf = new ArrayBuffer(44 + N * 4), v = new DataView(buf); let o = 0;
+  const ws = (s) => { for (let i = 0; i < s.length; i++) v.setUint8(o++, s.charCodeAt(i)); };
+  ws('RIFF'); v.setUint32(o, 36 + N * 4, true); o += 4; ws('WAVEfmt '); v.setUint32(o, 16, true); o += 4; v.setUint16(o, 1, true); o += 2; v.setUint16(o, 2, true); o += 2;
+  v.setUint32(o, fs, true); o += 4; v.setUint32(o, fs * 4, true); o += 4; v.setUint16(o, 4, true); o += 2; v.setUint16(o, 16, true); o += 2; ws('data'); v.setUint32(o, N * 4, true); o += 4;
+  for (let i = 0; i < N; i++) { v.setInt16(o, clamp(L[i], -1, 1) * 32767, true); o += 2; v.setInt16(o, clamp(R[i], -1, 1) * 32767, true); o += 2; }
+  return new Blob([buf], { type: 'audio/wav' });
+}
+let demoBlob = null;
+function playDemo() {
+  if (!demoBlob) demoBlob = makeDemo();
+  playTrack({ id: 'demo', demo: true, name: 'デモ音 (合成: 浅い → 奥 → 両耳 → 正面)', folder: '', blob: demoBlob, lufs: null, lufsSec: 0 });
+}
+$('demo').addEventListener('click', playDemo);
+
+/* ---------------- touch log ---------------- */
+let rating = 5, place = '入口';
+const PLACES = ['耳介', '入口', '奥', '頭のまわり', '感じない'];
+for (let i = 0; i <= 10; i++) { const b = document.createElement('button'); b.textContent = i; b.setAttribute('aria-pressed', String(i === rating)); b.addEventListener('click', () => { rating = i; for (const x of $('rate').children) x.setAttribute('aria-pressed', String(Number(x.textContent) === i)); }); $('rate').append(b); }
+for (const p of PLACES) { const b = document.createElement('button'); b.textContent = p; b.setAttribute('aria-pressed', String(p === place)); b.addEventListener('click', () => { place = p; for (const x of $('places').children) x.setAttribute('aria-pressed', String(x.textContent === p)); }); $('places').append(b); }
+const r1 = (v) => (v == null ? '' : v.toFixed(1)), r2 = (v) => (v == null ? '' : v.toFixed(2));
+const ildTxt = (v) => (v == null ? '—' : `${Math.abs(v).toFixed(0)} dB${sideTxt(v)}`);
+$('noteAdd').addEventListener('click', async () => {
+  if (!cur) { showMsg($('noteMsg'), '音源を再生してから記録してください。', true); return; }
+  const s = snap || {};
+  const n = { trackId: cur.id, trackName: cur.name, folder: cur.folder || '', t: nowT(), rating, place, state: s.k || '', raw: s.raw || '', loV: s.loV ?? null, hiV: s.hiV ?? null, ildLo: s.ildLo ?? null, ildHi: s.ildHi ?? null, iacc: s.iacc ?? null, thick: s.thick ?? null, mon: S.mon, at: Date.now() };
+  try { n.id = await DB.put('notes', n); } catch (e) { n.id = 'tmp' + Math.random(); }
+  notes.push(n); renderNotes();
+  showMsg($('noteMsg'), `${fmtT(n.t)} に ${rating} (${place}) を記録しました。`);
+});
+function renderNotes() {
+  const ul = $('noteList'); ul.textContent = '';
+  const mine = cur ? notes.filter((n) => n.trackId === cur.id).sort((a, b) => a.t - b.t) : [];
+  for (const n of mine) {
+    const li = document.createElement('li');
+    const tm = document.createElement('span'); tm.className = 'tm'; tm.textContent = fmtT(n.t);
+    const sc = document.createElement('span'); sc.className = 'sc'; sc.textContent = `${n.rating} · ${n.place}`;
+    const x = document.createElement('button'); x.className = 'x'; x.textContent = '×'; x.setAttribute('aria-label', fmtT(n.t) + ' の記録を消す');
+    x.addEventListener('click', async () => { try { if (typeof n.id === 'number') await DB.del('notes', n.id); } catch (e) { /* ignore */ } notes = notes.filter((y) => y !== n); renderNotes(); });
+    const de = document.createElement('span'); de.className = 'de';
+    de.textContent = `${NAMES[n.state] || '—'} · 低域 ${ildTxt(n.ildLo)} · 高域 ${ildTxt(n.ildHi)} · IACC ${n.iacc == null ? '—' : n.iacc.toFixed(2)}`;
+    tm.addEventListener('click', () => { if (cur && !cur.tab && cur.id === n.trackId) audio.currentTime = Math.max(0, n.t - 3); });
+    tm.style.cursor = 'pointer'; tm.title = '3秒前から聴き直す';
+    li.append(tm, sc, x, de); ul.append(li);
+  }
+  const head = ['トラック', 'フォルダー', '時刻(秒)', '強さ', '場所', '状態(表示)', '状態(その瞬間)', '低域有効', '高域有効', '低域ILD(dB,正=左)', '高域ILD(dB,正=左)', 'IACC', '近い耳の低域-高域(dB)', '聴く耳', '記録日時'];
+  const rows = notes.slice().sort((a, b) => a.at - b.at).map((n) => [n.trackName, n.folder, n.t.toFixed(1), n.rating, n.place, NAMES[n.state] || '', NAMES[n.raw] || '', n.loV == null ? '' : n.loV ? 1 : 0, n.hiV == null ? '' : n.hiV ? 1 : 0, r1(n.ildLo), r1(n.ildHi), r2(n.iacc), r1(n.thick), n.mon, new Date(n.at).toLocaleString('ja-JP')].join('\t'));
+  $('noteOut').value = [head.join('\t'), ...rows].join('\n');
+}
+$('noteCopy').addEventListener('click', () => {
+  const t = $('noteOut');
+  navigator.clipboard.writeText(t.value).then(() => { $('noteCopy').textContent = 'コピーしました'; setTimeout(() => { $('noteCopy').textContent = 'コピー'; }, 1500); })
+    .catch(() => { t.focus(); t.select(); $('noteCopy').textContent = '選択しました'; });
+});
+
+/* ---------------- loudness / limiter controls ---------------- */
+function setTog(id, on) { $(id).setAttribute('aria-pressed', String(on)); }
+$('target').value = String(S.target);
+$('target').addEventListener('change', () => { S.target = Number($('target').value); store.set('target', S.target); sendGain(); });
+$('trim').value = S.trim; $('o_trim').textContent = `${S.trim >= 0 ? '+' : ''}${Number(S.trim).toFixed(1)} dB`;
+$('trim').addEventListener('input', () => { S.trim = Number($('trim').value); store.set('trim', S.trim); $('o_trim').textContent = `${S.trim >= 0 ? '+' : ''}${S.trim.toFixed(1)} dB`; sendGain(); });
+setTog('normOn', S.norm); $('normOn').addEventListener('click', () => { S.norm = !S.norm; store.set('norm', S.norm); setTog('normOn', S.norm); sendGain(); });
+setTog('limOn', S.lim); $('limOn').addEventListener('click', () => { S.lim = !S.lim; store.set('lim', S.lim); setTog('limOn', S.lim); post({ type: 'lim', on: S.lim }); sendGain(); });
+setTog('autoNext', S.autoNext); $('autoNext').addEventListener('click', () => { S.autoNext = !S.autoNext; store.set('autoNext', S.autoNext); setTog('autoNext', S.autoNext); });
+
+/* ---------------- headphone EQ ---------------- */
+let eq = { pre: 0, filters: [], skipped: 0, graphic: false };
+function design(f, fs) {
+  const w = 2 * Math.PI * Math.min(f.fc, 0.45 * fs) / fs, c = Math.cos(w), q = f.q || 0.7071, al = Math.sin(w) / (2 * q), A = Math.pow(10, (f.g || 0) / 40), sa = 2 * Math.sqrt(A) * al;
+  let b0, b1, b2, a0, a1, a2;
+  if (f.t === 'pk') { b0 = 1 + al * A; b1 = -2 * c; b2 = 1 - al * A; a0 = 1 + al / A; a1 = -2 * c; a2 = 1 - al / A; }
+  else if (f.t === 'ls') { b0 = A * ((A + 1) - (A - 1) * c + sa); b1 = 2 * A * ((A - 1) - (A + 1) * c); b2 = A * ((A + 1) - (A - 1) * c - sa); a0 = (A + 1) + (A - 1) * c + sa; a1 = -2 * ((A - 1) + (A + 1) * c); a2 = (A + 1) + (A - 1) * c - sa; }
+  else if (f.t === 'hs') { b0 = A * ((A + 1) + (A - 1) * c + sa); b1 = -2 * A * ((A - 1) + (A + 1) * c); b2 = A * ((A + 1) + (A - 1) * c - sa); a0 = (A + 1) - (A - 1) * c + sa; a1 = 2 * ((A - 1) - (A + 1) * c); a2 = (A + 1) - (A - 1) * c - sa; }
+  else if (f.t === 'lp') { b0 = (1 - c) / 2; b1 = 1 - c; b2 = (1 - c) / 2; a0 = 1 + al; a1 = -2 * c; a2 = 1 - al; }
+  else { b0 = (1 + c) / 2; b1 = -(1 + c); b2 = (1 + c) / 2; a0 = 1 + al; a1 = -2 * c; a2 = 1 - al; }
+  return [b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0];
+}
+const TYPES = { PK: 'pk', PEQ: 'pk', MODAL: 'pk', LS: 'ls', LSC: 'ls', LSQ: 'ls', HS: 'hs', HSC: 'hs', HSQ: 'hs', LP: 'lp', LPQ: 'lp', HP: 'hp', HPQ: 'hp' };
+function parseEq(text) {
+  const out = { pre: 0, filters: [], skipped: 0, graphic: /GraphicEQ\s*:/i.test(text) };
+  for (const line of text.split(/\r?\n/)) {
+    const p = line.match(/^\s*Preamp\s*:\s*(-?[\d.]+)\s*dB/i); if (p) { out.pre += Number(p[1]); continue; }
+    const m = line.match(/^\s*Filter\s*\d*\s*:\s*(ON|OFF)\s+([A-Za-z]+)\s+Fc\s+([\d.]+)\s*Hz(?:\s+Gain\s+(-?[\d.]+)\s*dB)?(?:\s+Q\s+([\d.]+))?/i);
+    if (!m) continue;
+    if (m[1].toUpperCase() !== 'ON') continue;
+    const t = TYPES[m[2].toUpperCase()];
+    if (!t) { out.skipped++; continue; }
+    out.filters.push({ t, fc: Number(m[3]), g: m[4] != null ? Number(m[4]) : 0, q: m[5] != null ? Number(m[5]) : 0.7071 });
+  }
+  return out;
+}
+function sendEq() {
+  const fs = ctx ? ctx.sampleRate : 48000;
+  post({ type: 'eq', on: S.eqOn && eq.filters.length > 0, pre: Math.pow(10, eq.pre / 20), sos: eq.filters.map((f) => design(f, fs)) });
+}
+function eqMag(sos, f, fs) {
+  const w = 2 * Math.PI * f / fs, c1 = Math.cos(w), s1 = Math.sin(w), c2 = Math.cos(2 * w), s2 = Math.sin(2 * w); let mag = 1;
+  for (const r of sos) {
+    const nr = r[0] + r[1] * c1 + r[2] * c2, ni = -(r[1] * s1 + r[2] * s2), dr = 1 + r[3] * c1 + r[4] * c2, di = -(r[3] * s1 + r[4] * s2);
+    mag *= Math.sqrt((nr * nr + ni * ni) / (dr * dr + di * di));
+  }
+  return 20 * Math.log10(Math.max(mag, 1e-9));
+}
+function drawEq() {
+  const [c, W, H] = fitCanvas($('eqCv'));
+  const ink = css('--ink'), muted = css('--muted'), line = css('--line'), acc = css('--left');
+  c.clearRect(0, 0, W, H);
+  const padL = 30, padR = 8, top = 8, bot = H - 18, rng = 15;
+  const fx = (f) => padL + Math.log(f / 20) / Math.log(20000 / 20) * (W - padL - padR), yy = (d) => top + (rng - d) / (2 * rng) * (bot - top);
+  c.font = '10px ' + css('--font-num'); c.strokeStyle = line; c.lineWidth = 1; c.fillStyle = muted;
+  c.textAlign = 'right'; c.textBaseline = 'middle';
+  for (const d of [-12, -6, 0, 6, 12]) { c.beginPath(); c.moveTo(padL, yy(d)); c.lineTo(W - padR, yy(d)); c.stroke(); c.fillText(String(d), padL - 5, yy(d)); }
+  c.textAlign = 'center'; c.textBaseline = 'top';
+  for (const [f, t] of [[50, '50'], [100, '100'], [400, '400'], [1000, '1k'], [4000, '4k'], [10000, '10k']]) { c.beginPath(); c.moveTo(fx(f), top); c.lineTo(fx(f), bot); c.stroke(); c.fillText(t, fx(f), bot + 4); }
+  c.fillStyle = css('--tint-l'); c.fillRect(fx(60), top, fx(400) - fx(60), bot - top);
+  if (!eq.filters.length) { c.fillStyle = muted; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('EQ なし (平坦)', (padL + W - padR) / 2, (top + bot) / 2); return; }
+  const sos = eq.filters.map((f) => design(f, 48000));
+  c.strokeStyle = S.eqOn ? acc : muted; c.lineWidth = 2; c.beginPath();
+  for (let i = 0; i <= 200; i++) { const f = 20 * Math.pow(1000, i / 200), d = clamp(eqMag(sos, f, 48000) + eq.pre, -rng, rng); if (i) c.lineTo(fx(f), yy(d)); else c.moveTo(fx(f), yy(d)); }
+  c.stroke();
+}
+function applyEqText(text, fromUser) {
+  eq = parseEq(text || '');
+  const ul = $('eqFlt'); ul.textContent = '';
+  for (const f of eq.filters) { const li = document.createElement('li'); const a = document.createElement('span'); a.textContent = `${f.t.toUpperCase()} ${f.fc >= 1000 ? (f.fc / 1000).toFixed(f.fc % 1000 ? 1 : 0) + 'k' : Math.round(f.fc)}`; const b = document.createElement('span'); b.textContent = f.t === 'lp' || f.t === 'hp' ? `Q ${f.q}` : `${f.g >= 0 ? '+' : ''}${f.g} dB`; li.append(a, b); ul.append(li); }
+  const bits = [];
+  if (eq.filters.length) bits.push(`${eq.filters.length} 個のフィルター、プリアンプ ${eq.pre.toFixed(1)} dB`);
+  else bits.push(text ? '使えるフィルターの行が見つかりませんでした。' : 'まだ読み込んでいません。');
+  if (eq.skipped) bits.push(`${eq.skipped} 行は対応していない種類なので外しました`);
+  if (eq.graphic) bits.push('GraphicEQ の行は使っていません');
+  $('eqMsg').textContent = bits.join('。');
+  const cutsLow = eq.filters.some((f) => f.t === 'hp' && f.fc > 30) || eq.filters.some((f) => f.t === 'ls' && f.g < -3 && f.fc > 60);
+  $('eqWarn').hidden = !cutsLow;
+  $('eqWarn').textContent = cutsLow ? 'このEQは低域を削っています。接触音の手がかりは 60〜400 Hz (図の色の帯) にあるので、ASMRでは弱まることがあります。' : '';
+  if (fromUser && eq.filters.length && !S.eqOn) { S.eqOn = true; store.set('eqOn', true); setTog('eqOn', true); }
+  sendEq(); drawEq();
+}
+$('eqPick').addEventListener('click', () => $('eqFile').click());
+$('eqFile').addEventListener('change', async () => { const f = $('eqFile').files[0]; if (!f) return; const t = await f.text(); S.eqText = t; store.set('eqText', t); $('eqText').value = t; applyEqText(t, true); $('eqFile').value = ''; });
+$('eqPaste').addEventListener('click', () => { S.eqText = $('eqText').value; store.set('eqText', S.eqText); applyEqText(S.eqText, true); });
+$('eqClear').addEventListener('click', () => { S.eqText = ''; store.set('eqText', ''); $('eqText').value = ''; S.eqOn = false; store.set('eqOn', false); setTog('eqOn', false); applyEqText('', false); });
+setTog('eqOn', S.eqOn); $('eqOn').addEventListener('click', () => { S.eqOn = !S.eqOn; store.set('eqOn', S.eqOn); setTog('eqOn', S.eqOn); sendEq(); drawEq(); });
+$('eqText').value = S.eqText;
+
+/* ---------------- library controls ---------------- */
+$('addDir').addEventListener('click', () => $('dirIn').click());
+$('addFiles').addEventListener('click', () => $('fileIn').click());
+$('dirIn').addEventListener('change', async () => { await importFiles($('dirIn').files); $('dirIn').value = ''; });
+$('fileIn').addEventListener('change', async () => { await importFiles($('fileIn').files); $('fileIn').value = ''; });
+$('libQ').addEventListener('input', () => { shown = 200; renderLib(); });
+$('libMore').addEventListener('click', () => { shown += 200; renderLib(); });
+$('libClear').addEventListener('click', () => { $('libClearAsk').hidden = false; });
+$('libClearNo').addEventListener('click', () => { $('libClearAsk').hidden = true; });
+$('libClearYes').addEventListener('click', async () => {
+  try { await DB.clear('meta'); await DB.clear('blob'); } catch (e) { /* ignore */ }
+  lib = []; $('libClearAsk').hidden = true; renderLib(); updateStore(); showMsg($('libMsg'), '取り込んだ音源を消しました。');
+});
+
+/* ---------------- start ---------------- */
+setMon(S.mon);
+applyEqText(S.eqText, false);
+drawHist();
+let rT = 0;
+window.addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(() => { drawHist(); drawEq(); }, 100); });
+try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { drawHist(); drawEq(); }); } catch (e) { /* ignore */ }
+try { new MutationObserver(() => { drawHist(); drawEq(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); } catch (e) { /* ignore */ }
+loadLib();
+})();
+</script>
+
+</body></html>
