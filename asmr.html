@@ -276,7 +276,7 @@ details summary { cursor: pointer; font-weight: 700; padding: 8px 0; }
       <span><i class="iacc"></i>IACC (下の帯)</span>
       <span>上が左耳、下が右耳。点線は ±20 dB</span>
     </div>
-    <div class="hint">低域の左右差 20 dB 以上は耳の表面からおよそ 2 cm 以内、10 dB 以上はおよそ 9 cm 以内の目安です (横から鳴る音のとき)。その中で、高域も 15 dB 以上片耳なら「奥」、高域が弱ければ「接触」です。低域の差がなく高域だけ片耳なら「浅い」です。左右差が小さいときは IACC で分けます: 0.2 未満は「両耳で別々」(両耳同時に触る音など)、0.2〜0.6 は「頭のまわり」、0.6 より上は「正面」。直近 30 秒の中で小さい音 (下位 10% 点 +6 dB 以内、かつ上位 10% 点より 15 dB 以上小さい) は「合間」です。表示は 0.5 秒続いてから切り替わります。</div>
+    <div class="hint">低域の左右差 20 dB 以上は耳からおよそ 5 cm 以内、10 dB 以上はおよそ 20 cm 以内の目安です (横から鳴る音のとき。KU100 の近距離 HRIR: Arend, Neidhardt &amp; Pörschmann 2016 の実測と、それに合わせた球のモデルから)。その中で、高域も 15 dB 以上片耳なら「奥」、高域が弱ければ「接触」です。低域の差がなく高域だけ片耳なら「横」です (以前の「浅い」)。高域の左右差は 1.5 m 離れた真横の音でも 14〜15 dB 出るので、高域だけの片耳は近さではなく向きの手がかりです。近さを決めるのは低域の左右差です。左右差が小さいときは IACC で分けます: 0.2 未満は「両耳で別々」(両耳同時に触る音など)、0.2〜0.6 は「頭のまわり」、0.6 より上は「正面」。直近 30 秒の中で小さい音 (下位 10% 点 +6 dB 以内、かつ上位 10% 点より 15 dB 以上小さい) は「合間」です。表示は 0.5 秒続いてから切り替わります。</div>
   </section>
 
   <section class="group" aria-label="区間の測定">
@@ -413,21 +413,31 @@ details summary { cursor: pointer; font-weight: 700; padding: 8px 0; }
 
   <section class="group" aria-label="共鳴を探す">
     <h2>共鳴を探す</h2>
-    <div class="hint">外耳道が共鳴する 2.5〜4 kHz の中で、あなたの耳とヘッドホンでいちばん強く響く周波数を探します。3.2 kHz から始めて、1/24 オクターブずつ上下に動かして聴き、「ここがいちばん響く」所に印を付けてください。この帯域は全体に大きく聞こえるのが普通なので、その中のいちばん強い所を選びます。見つけた周波数は「声の近さ」の中心にでき (おすすめ)、細く削るノッチにもできます。結果は「聴く機器」で選んでいる機器に入ります。</div>
+    <div class="hint">外耳道が共鳴する 2.5〜4 kHz の中で、あなたの耳とヘッドホンでいちばん強く響く周波数を探します。3.2 kHz から始めて、周波数を動かしながら聴き、「ここがいちばん響く」所に印を付けてください。この帯域は全体に大きく聞こえるのが普通なので、その中のいちばん強い所を選びます。見つけた周波数は「声の近さ」の中心にでき (おすすめ)、細く削るノッチにもできます。結果は「聴く機器」で選んでいる機器に入ります。</div>
     <div class="notice">音量は小さめから始めてください。高い音のノイズを大きな音で聴き続けると耳を傷めます。ふだん聴く音量より小さくて十分です。</div>
     <div class="seg three" role="group" aria-label="鳴らす耳" style="margin-top:10px">
       <button id="rfE_both" aria-pressed="true">両耳</button>
       <button id="rfE_l" aria-pressed="false">左だけ</button>
       <button id="rfE_r" aria-pressed="false">右だけ</button>
     </div>
-    <div class="rfF" id="rfF" aria-live="polite">3.20 kHz</div>
-    <input type="range" id="rfSlider" min="0" max="15" step="1" value="8" aria-label="周波数 (1/24 オクターブ刻み)">
-    <div class="row">
-      <button class="btn small" id="rfDown" aria-label="1 段下げる">◀</button>
-      <button class="btn" id="rfPlay">鳴らす</button>
-      <button class="btn small" id="rfUp" aria-label="1 段上げる">▶</button>
-      <button class="btn small" id="rfAuto">自動で上げる</button>
+    <div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-top:8px" role="group" aria-label="テスト音">
+      <button id="rfM_sweep" aria-pressed="true">スイープ (滑らか)</button>
+      <button id="rfM_noise" aria-pressed="false">帯域ノイズ (段ごと)</button>
     </div>
+    <div class="rfF" id="rfF" aria-live="off">3.20 kHz</div>
+    <input type="range" id="rfSlider" min="0" max="15" step="1" value="8" aria-label="周波数 (1/24 オクターブ刻み)" hidden>
+    <input type="range" id="rfSw" min="0" max="1000" step="1" value="530" aria-label="周波数 (2.5〜4 kHz、滑らか)" style="width:100%">
+    <div class="row">
+      <button class="btn small" id="rfDown" aria-label="下げる (押し続けると滑らかに下がる)">◀</button>
+      <button class="btn" id="rfPlay">鳴らす</button>
+      <button class="btn small" id="rfUp" aria-label="上げる (押し続けると滑らかに上がる)">▶</button>
+      <button class="btn small" id="rfAuto">自動で往復</button>
+    </div>
+    <div class="seg" id="rfSpd" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-top:8px" role="group" aria-label="自動の速さ">
+      <button id="rfS_16" aria-pressed="true">ゆっくり (片道 16 秒)</button>
+      <button id="rfS_10" aria-pressed="false">ふつう (片道 10 秒)</button>
+    </div>
+    <div class="hint" id="rfModeHint">スイープは、高さをわずかに揺らした正弦波 (ワーブルトーン、±1/24 オクターブ・毎秒 5 回) です。手動ではスライダーを動かすか ◀ ▶ を押し続けると、周波数が滑らかに動きます。自動では 2.5〜4 kHz を往復するので、上りでも下りでも「いちばん響く」所で押してください。押すまでの遅れは、上りと下りの印を平均して打ち消します。</div>
     <label class="fld">音量 <span class="num" id="rfVolTxt">−48 dBFS</span><input type="range" id="rfVol" min="-60" max="-30" step="1" value="-48"></label>
     <button class="btn" id="rfMark" style="width:100%">ここがいちばん響く</button>
     <div class="sub num" id="rfPass" style="margin-top:8px">1 回目</div>
@@ -484,7 +494,7 @@ details summary { cursor: pointer; font-weight: 700; padding: 8px 0; }
       <button id="nr_2" aria-pressed="false">中</button>
       <button id="nr_3" aria-pressed="false">強</button>
     </div>
-    <div class="hint">片耳に寄っている間だけ、遠い側の耳を全帯域で下げて左右差を広げます。下げる量は、左右差が 6 dB を超えたぶんの 0.15 倍 (弱)・0.3 倍 (中)・0.5 倍 (強)、最大 12 dB です。左右差の動きも同じ倍率で大きくなります。近い側の耳の音量は変えません。</div>
+    <div class="hint">低域の左右差が 6 dB を超えている間だけ (KU100 の実測で、頭の中心から約 0.5 m より近い真横の音)、遠い側の耳を全帯域で下げて左右差を広げます。高域だけの左右差 (離れた横の音) では掛けません。下げる量は、低域の左右差が 6 dB を超えたぶんの 0.15 倍 (弱)・0.3 倍 (中)・0.5 倍 (強)、最大 12 dB です。左右差の動きも同じ倍率で大きくなります。近い側の耳の音量は変えません。</div>
     <h2 style="margin:10px 0 6px;font-size:14px">広がりの強調</h2>
     <div class="seg four" role="group" aria-label="広がりの強調">
       <button id="wd_0" aria-pressed="true">オフ</button>
@@ -512,6 +522,8 @@ details summary { cursor: pointer; font-weight: 700; padding: 8px 0; }
     <label class="fld" style="margin-top:8px"><span class="num" id="vcF">中心 3.20 kHz (既定)</span><input type="range" id="vcFr" min="0" max="15" step="1" value="8" style="width:100%" aria-label="声の近さの中心 (2.5〜4 kHz)"></label>
     <div class="row"><button class="btn small" id="vcFdef">中心を既定 (3.2 kHz) に戻す</button></div>
     <div class="hint">中心は 2.5〜4 kHz で動かせます。「共鳴を探す」で見つけた、あなたの耳でいちばん響く周波数を中心にすると、その耳に合った声の近さになります。</div>
+    <label class="ckl"><input type="checkbox" id="vcLoud" checked> 音量をそろえる</label>
+    <div class="hint">声の近さを上げ下げしても、全体の音量 (K 特性で測った大きさ、直近 3 秒) が変わらないように補正します。Arend ほか (2016) の聴取実験では、近く聞こえるかどうかは主に音量で決まっていました。そろえておくと、聴き比べで効いているのが「近さ」か「音量」かを分けられます。補正は最大 ±4 dB で、0.5 秒かけて動きます。</div>
   </section>
 
   <section class="group" aria-label="KU100 立体感">
@@ -532,7 +544,7 @@ details summary { cursor: pointer; font-weight: 700; padding: 8px 0; }
       <summary>中身 (弱 / 中 / 強)</summary>
       <ul class="hint" style="padding-left:18px;margin:6px 0">
         <li>近い耳の低域の厚み: 低域の左右差が 15 dB を超えたら (接触の目安)、近い側の耳の約 300 Hz 以下を最大 +2 / +3 / +4 dB 持ち上げます。綿棒は深いほど近い耳の低域が厚くなっていたので、その差を広げます。</li>
-        <li>頭の影の強調: 高域の左右差が 6 dB を超えたら、遠い側の耳の約 2 kHz から上を、超えたぶんの 0.15 / 0.3 / 0.45 倍 (最大 9 dB) 下げます。低域と高域で向きが食い違うときは掛けません。</li>
+        <li>頭の影の強調: 高域の左右差が 15 dB を超えたら、遠い側の耳の約 2 kHz から上を、超えたぶんの 0.25 / 0.5 / 0.75 倍 (最大 9 dB) 下げます。KU100 は 1.5 m 離れた真横の音でも高域の左右差が 14〜15 dB 出るので、それを超えたぶん (近い音) だけを強めます。0.25 m の真横 (約 27 dB) では 3 / 6 / 9 dB です。低域と高域で向きが食い違うときは掛けません。</li>
         <li>正面の初期反射: 左右差が小さく左右がよく似た音 (150 ms の窓で IACC 0.6 超) の間だけ、左右の壁と後ろからの反射を 11〜17 ms 遅れで 6 本、−19 / −16 / −13 dB で足します。元の音はそのままです。10 ms より早い反射は音色にくせが付きやすいので使っていません。片耳に寄った瞬間 (左右差 6 dB 以上) に 30 ms で止めます。</li>
       </ul>
       <div class="hint">時間差 (ITD) と耳介の手がかりには触りません。ITD を動かすと音程が揺れ、耳介は KU100 の耳の形なので強めても正しい方向になりません。</div>
@@ -604,7 +616,7 @@ class AsmrProc extends AudioWorkletProcessor {
     this.shMax = 0; this.shHold = false; this.shLp = [0, 0]; this.shX1 = [0, 0];
     this.shG = [1, 1]; this.shT = [1, 1];
     this.shAtt = 1 - Math.exp(-1 / (0.07 * fs)); this.shRel = 1 - Math.exp(-1 / (0.4 * fs)); this.shBack = 1 - Math.exp(-1 / (0.01 * fs)); // v11: the ear that turned near recovers in 10 ms
-    // v9 "near emphasis": broadband far-ear gain, cut = min(12, k*(|ILD|-6)) dB; same control and smoothing as the shade
+    // v9 "near emphasis": broadband far-ear gain, cut = min(12, k*(|low ILD|-6)) dB (v17: low band only); same control and smoothing as the shade
     this.nrK = 0; this.nrG = [1, 1]; this.nrT = [1, 1];
     // v9 "width emphasis": side gain above ~1 kHz, only while the meter shows 頭のまわり / 正面 (fixed 1-pole split)
     { const Kw = Math.tan(Math.PI * 1000 / fs); this.wdB = Kw / (1 + Kw); this.wdA = (Kw - 1) / (Kw + 1); }
@@ -627,6 +639,10 @@ class AsmrProc extends AudioWorkletProcessor {
     { const w0 = 2 * Math.PI * 3200 / fs, al = Math.sin(w0) / 2, a0 = 1 + al;
       this.vcB = [al / a0, 0, -al / a0]; this.vcA = [-2 * Math.cos(w0) / a0, (1 - al) / a0]; }
     this.vcZ = [[0, 0, 0, 0], [0, 0, 0, 0]]; this.vcG = 1; this.vcT = 1; this.vcK = 1 - Math.exp(-1 / (0.05 * fs)); this.vcPend = 0; this.fs = fs;
+    // v17 loudness match for 声の近さ: K-weighted power in/out of the stage (3 s average), makeup gain smoothed 0.5 s, clamp +-4 dB.
+    // Measured on the stage's own input and output (not a loop); with no boost y = x, so the gain returns to 0 dB by itself.
+    this.vlOn = true; this.vlKi = [new Chain(kw), new Chain(kw)]; this.vlKo = [new Chain(kw), new Chain(kw)];
+    this.vlPi = 1e-12; this.vlPo = 1e-12; this.vlA = 1 - Math.exp(-1 / (3 * fs)); this.vlG = 1; this.vlGk = 1 - Math.exp(-1 / (0.5 * fs));
     this.la = Math.round(0.005 * fs); this.bufL = new Float64Array(this.la + 1); this.bufR = new Float64Array(this.la + 1); this.bp = 0;
     this.hold = 0; this.holdC = 0; this.hDec = Math.exp(-1 / (0.15 * fs)); this.lg = 1;
     this.att = 1 - Math.exp(-1 / (0.001 * fs)); this.rel = 1 - Math.exp(-1 / (0.15 * fs));
@@ -646,6 +662,7 @@ class AsmrProc extends AudioWorkletProcessor {
       else if (m.type === 'k3parts') this.k3P = m.p;
       else if (m.type === 'voice') this.vcT = Math.pow(10, m.db / 20);
       else if (m.type === 'voiceF') this.vcPend = m.f;
+      else if (m.type === 'voiceLoud') this.vlOn = !!m.on;
     };
   }
   process(inputs, outputs) {
@@ -675,7 +692,7 @@ class AsmrProc extends AudioWorkletProcessor {
       }
       if (++this.frC >= this.frN) {
         if (this.shMax > 0 || this.nrK > 0 || this.wdW > 0 || this.k3 > 0) this.shadeTarget(s, this.frN, acc);
-        this.port.postMessage({ type: 'fr', n: this.frN, s: Array.from(s), acc: Array.from(acc), sh: [this.shG[0], this.shG[1]], nr: [this.nrG[0], this.nrG[1]], wd: this.wdG, k3: [this.k3lG[0], this.k3lG[1], this.k3hG[0], this.k3hG[1], this.k3rG] });
+        this.port.postMessage({ type: 'fr', n: this.frN, s: Array.from(s), acc: Array.from(acc), sh: [this.shG[0], this.shG[1]], nr: [this.nrG[0], this.nrG[1]], wd: this.wdG, k3: [this.k3lG[0], this.k3lG[1], this.k3hG[0], this.k3hG[1], this.k3rG], vl: this.vlG });
         s.fill(0); acc.fill(0); this.frC = 0;
       }
       let yl = xl, yr = xr;
@@ -746,14 +763,26 @@ class AsmrProc extends AudioWorkletProcessor {
           this.vcZ = [[0, 0, 0, 0], [0, 0, 0, 0]]; this.vcG = 1; this.vcPend = 0;
         }
       } else this.vcG += (this.vcT - this.vcG) * this.vcK;
-      if (Math.abs(this.vcG - 1) > 1e-5 || this.vcT !== 1 || this.vcPend) {
+      {
+        const run = Math.abs(this.vcG - 1) > 1e-5 || this.vcT !== 1 || this.vcPend;
+        let pi = 0, po = 0;
         for (let c = 0; c < 2; c++) {
-          const z = this.vcZ[c], x = c ? yr : yl;
-          const bp = this.vcB[0] * x + this.vcB[2] * z[1] - this.vcA[0] * z[2] - this.vcA[1] * z[3];
-          z[1] = z[0]; z[0] = x; z[3] = z[2]; z[2] = bp;
-          const y = x + (this.vcG - 1) * bp;
+          const x = c ? yr : yl;
+          let y = x;
+          if (run) {
+            const z = this.vcZ[c];
+            const bp = this.vcB[0] * x + this.vcB[2] * z[1] - this.vcA[0] * z[2] - this.vcA[1] * z[3];
+            z[1] = z[0]; z[0] = x; z[3] = z[2]; z[2] = bp;
+            y = x + (this.vcG - 1) * bp;
+          }
+          const ki = this.vlKi[c].tick(x), ko = this.vlKo[c].tick(y);
+          pi += ki * ki; po += ko * ko;
           if (c) yr = y; else yl = y;
         }
+        this.vlPi += (pi - this.vlPi) * this.vlA; this.vlPo += (po - this.vlPo) * this.vlA;
+        const want = this.vlOn ? Math.min(1.5849, Math.max(0.631, Math.sqrt((this.vlPi + 1e-12) / (this.vlPo + 1e-12)))) : 1;
+        this.vlG += (want - this.vlG) * this.vlGk;
+        if (Math.abs(this.vlG - 1) > 1e-5) { yl *= this.vlG; yr *= this.vlG; }
       }
       if (this.eqOn) { yl = this.eL.tick(yl * this.pre); yr = this.eR.tick(yr * this.pre); }
       this.g += (this.gt - this.g) * this.gk;
@@ -783,7 +812,7 @@ class AsmrProc extends AudioWorkletProcessor {
   }
 }
 /* control from the INPUT's 50 ms frame (taps sit before any processing, so the shelf never feeds its own control) */
-const K3_LOW_DB = [0, 2, 3, 4], K3_HI_K = [0, 0.15, 0.3, 0.45], K3_REF = [0, Math.pow(10, -19 / 20), Math.pow(10, -16 / 20), Math.pow(10, -13 / 20)];
+const K3_LOW_DB = [0, 2, 3, 4], K3_HI_K = [0, 0.25, 0.5, 0.75], K3_REF = [0, Math.pow(10, -19 / 20), Math.pow(10, -16 / 20), Math.pow(10, -13 / 20)];
 AsmrProc.prototype.shadeTarget = function (s0, n0, acc0) {
   // 150 ms control window (last 3 frames): a sound that alternates ears every frame averages out instead of
   // cutting both ears in turn
@@ -804,7 +833,8 @@ AsmrProc.prototype.shadeTarget = function (s0, n0, acc0) {
   const hiV = hiM + off > -90 && hiM > -105 && hiM >= lvl - 30;
   const lo = loV ? db(s[0]) - db(s[1]) : null, hi = hiV ? db(s[2]) - db(s[3]) : null;
   let d = 0;
-  if (lo != null && hi != null && Math.abs(lo) >= 6 && Math.abs(hi) >= 6 && Math.sign(lo) !== Math.sign(hi)) d = 0; // ears disagree
+  const dis = lo != null && hi != null && Math.abs(lo) >= 6 && Math.abs(hi) >= 6 && Math.sign(lo) !== Math.sign(hi);
+  if (dis) d = 0; // ears disagree
   else if (lo != null && (hi == null || Math.abs(lo) >= Math.abs(hi))) d = lo;
   else if (hi != null) d = hi;
   const amt = Math.min(1, Math.max(0, (Math.abs(d) - 6) / 14));
@@ -818,13 +848,15 @@ AsmrProc.prototype.shadeTarget = function (s0, n0, acc0) {
     const la = lo == null ? 0 : Math.min(1, Math.max(0, (Math.abs(lo) - 15) / 10));
     const lg = Math.pow(10, K3_LOW_DB[lv] * la / 20);
     this.k3lT = this.k3P.lo && la > 0 && d !== 0 ? (lo > 0 ? [lg, 1] : [1, lg]) : [1, 1];
-    // (b) KU100 head shadow: far-ear high shelf, cut = min(9, k * (|high ILD| - 6)); skipped when the bands disagree
-    const hc = !this.k3P.hi || hi == null || d === 0 ? 0 : Math.min(9, K3_HI_K[lv] * Math.max(0, Math.abs(hi) - 6));
+    // (b) KU100 head shadow: far-ear high shelf, cut = min(9, k * (|high ILD| - 15)) (v17: 15 = what a lateral source 1.5 m away already gives); skipped when the bands disagree
+    const hc = !this.k3P.hi || hi == null || d === 0 ? 0 : Math.min(9, K3_HI_K[lv] * Math.max(0, Math.abs(hi) - 15));
     const hg = Math.pow(10, -hc / 20);
     this.k3hT = hc > 0 ? (hi > 0 ? [1, hg] : [hg, 1]) : [1, 1];
   }
-  const nCut = Math.pow(10, -Math.min(12, this.nrK * Math.max(0, Math.abs(d) - 6)) / 20);
-  this.nrT = this.nrK > 0 ? (d > 0 ? [1, nCut] : d < 0 ? [nCut, 1] : [1, 1]) : [1, 1];
+  // v17: nearness is the LOW-band ILD (KU100 near-field HRIRs: a lateral source 1.5 m away already gives 14-15 dB in the high band)
+  const dn = lo == null || dis ? 0 : lo;
+  const nCut = Math.pow(10, -Math.min(12, this.nrK * Math.max(0, Math.abs(dn) - 6)) / 20);
+  this.nrT = this.nrK > 0 ? (dn > 0 ? [1, nCut] : dn < 0 ? [nCut, 1] : [1, 1]) : [1, 1];
 };
 registerProcessor('asmr-proc', AsmrProc);
 </script>
@@ -840,7 +872,7 @@ const store = {
 };
 const S = {
   target: store.get('target', -30), norm: store.get('norm', true), lim: store.get('lim', true), trim: store.get('trim', 0),
-  mon: store.get('mon', 'st'), shade: store.get('shade3', 3), mic: store.get('mic', 'auto'), near: store.get('near', 0), wide: store.get('wide', 0), k3d: store.get('k3d', 0), k3p: store.get('k3p', { lo: true, hi: true, ref: true }), voice: store.get('voice', 0), vcF: store.get('vcF', 3200), eqOn: store.get('eqOn', false), eqText: store.get('eqText', ''), autoNext: store.get('autoNext', true),
+  mon: store.get('mon', 'st'), shade: store.get('shade3', 3), mic: store.get('mic', 'auto'), near: store.get('near', 0), wide: store.get('wide', 0), k3d: store.get('k3d', 0), k3p: store.get('k3p', { lo: true, hi: true, ref: true }), voice: store.get('voice', 0), vcF: store.get('vcF', 3200), vcLoud: store.get('vcLoud', true), eqOn: store.get('eqOn', false), eqText: store.get('eqText', ''), autoNext: store.get('autoNext', true),
 };
 const fmtT = (t) => { if (!isFinite(t)) return '0:00'; t = Math.max(0, Math.floor(t)); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0'); };
 const db10 = (x) => 10 * Math.log10(Math.max(x, 1e-20));
@@ -1113,13 +1145,14 @@ function analyse() {
   if (shadeDb() > 0) showShade();
   if (S.near || S.wide) showEnh();
   if (S.k3d) showK3();
+  if (S.voice) showVcNow();
   HIST.push({ lo: active ? uLo : null, hi: active ? uHi : null, ia: active ? iacc : null });
   if (HIST.length > HN) HIST.shift();
   loopCheck();
   runTick(snap);
   showMeter(); drawHist();
 }
-const NAMES = { silent: '無音', deep: '奥 (低域も高域も片耳)', contact: '接触 (低域だけ片耳)', near: '近い (低域 10〜20 dB)', shallow: '浅い (高域だけ片耳)', both: '両耳で別々 (両耳同時など)', head: '頭のまわり', front: '正面', mid: '中間 (手がかりがはっきりしない)', gap: '合間 (小さい音)', center: '正面・中央', idle: '再生すると動きます' };
+const NAMES = { silent: '無音', deep: '奥 (低域も高域も片耳)', contact: '接触 (低域だけ片耳)', near: '近い (低域 10〜20 dB)', shallow: '横 (高域だけ片耳)', both: '両耳で別々 (両耳同時など)', head: '頭のまわり', front: '正面', mid: '中間 (手がかりがはっきりしない)', gap: '合間 (小さい音)', center: '正面・中央', idle: '再生すると動きます' };
 const SIDED = new Set(['deep', 'contact', 'near', 'shallow']);
 const sideTxt = (v) => (v == null ? '' : v > 0.5 ? ' 左' : v < -0.5 ? ' 右' : '');
 function showMeter() {
@@ -1308,7 +1341,7 @@ function makeDemo() {
 let demoBlob = null;
 function playDemo() {
   if (!demoBlob) demoBlob = makeDemo();
-  playTrack({ id: 'demo', demo: true, name: 'デモ音 (合成: 浅い → 奥 → 両耳 → 正面)', folder: '', blob: demoBlob, lufs: null, lufsSec: 0 });
+  playTrack({ id: 'demo', demo: true, name: 'デモ音 (合成: 横 → 奥 → 両耳 → 正面)', folder: '', blob: demoBlob, lufs: null, lufsSec: 0 });
 }
 $('demo').addEventListener('click', playDemo);
 
@@ -1373,7 +1406,7 @@ $('noteCopy').addEventListener('click', () => {
    Codes 0–5 are shared with v5 runs; v5 'mid' rows are re-split from the stored values when summarised. */
 const KC = ['silent', 'deep', 'contact', 'near', 'shallow', 'mid', 'both', 'head', 'front', 'gap'];
 const KI = { silent: 0, deep: 1, contact: 2, near: 3, shallow: 4, mid: 5, both: 6, head: 7, front: 8, gap: 9 };
-const KLAB = { deep: '奥', contact: '接触', near: '近い', shallow: '浅い', both: '両耳で別々', head: '頭のまわり', front: '正面', mid: '中間', gap: '合間', silent: '無音' };
+const KLAB = { deep: '奥', contact: '接触', near: '近い', shallow: '横', both: '両耳で別々', head: '頭のまわり', front: '正面', mid: '中間', gap: '合間', silent: '無音' };
 const KORD = ['deep', 'contact', 'near', 'shallow', 'both', 'head', 'front', 'mid'];
 const SHOWN = (c) => c !== 0 && c !== 9; // bars and shares leave out silence and gaps
 const RUN_MAX = 72000; // 2 h
@@ -1508,11 +1541,11 @@ function renderReport() {
   const st = [
     ['測った長さ', `${fmtT(sm.N / 10)}`, `音があった時間 ${pc(sm.act, sm.N)}`],
     ['区間の音量 (元の音源)', sm.lufs == null ? '—' : `${sm.lufs.toFixed(1)} LUFS`, 'BS.1770 の積分ラウドネス'],
-    ['低域の左右差 20 dB 以上', pc(sm.lo20, sm.loN), `耳から約 2 cm 以内の目安 · 低域が測れた時間 ${pc(sm.loN, sm.act)}`],
-    ['低域の左右差 10 dB 以上', pc(sm.lo10, sm.loN), '耳から約 9 cm 以内の目安'],
+    ['低域の左右差 20 dB 以上', pc(sm.lo20, sm.loN), `耳から約 5 cm 以内の目安 · 低域が測れた時間 ${pc(sm.loN, sm.act)}`],
+    ['低域の左右差 10 dB 以上', pc(sm.lo10, sm.loN), '耳から約 20 cm 以内の目安'],
     ['高域の左右差 15 dB 以上', pc(sm.hi15, sm.hiN), `20 dB 以上は ${pc(sm.hi20, sm.hiN)} · 高域が測れた時間 ${pc(sm.hiN, sm.act)}`],
     ['左右差の中央値', `低域 ${f0(sm.loMed)} · 高域 ${f0(sm.hiMed)} dB`, '向きは数えず大きさだけ'],
-    ['片耳に寄っていた向き', sm.sL + sm.sR ? `左 ${pc(sm.sL, sm.sL + sm.sR)} · 右 ${pc(sm.sR, sm.sL + sm.sR)}` : '—', '奥・接触・近い・浅いの時間のうち'],
+    ['片耳に寄っていた向き', sm.sL + sm.sR ? `左 ${pc(sm.sL, sm.sL + sm.sR)} · 右 ${pc(sm.sR, sm.sL + sm.sR)}` : '—', '奥・接触・近い・横の時間のうち'],
     ['低域の左右差の平均 (向きつき)', sm.loMean == null ? '—' : `${Math.abs(sm.loMean).toFixed(1)} dB${sm.loMean > 0.5 ? ' 左' : sm.loMean < -0.5 ? ' 右' : ''}`, 'プラスとマイナスが打ち消し合うので、片寄りの強さを表す'],
     ['左右の行き来', sm.flipsMin == null ? '—' : `${sm.flipsMin.toFixed(1)} 回/分`, '低域の左右差が −6 dB 以下から +6 dB 以上へ (または逆へ) 移った回数'],
     ['IACC', `中央値 ${f2(sm.iaMed)}`, `10〜90% の範囲 ${f2(sm.ia10)}〜${f2(sm.ia90)}`],
@@ -1522,7 +1555,7 @@ function renderReport() {
     ...(sm.ab ? [
       [r.ab.what === 'eq' ? '聴き比べ: EQ あり' : r.ab.what === 'voice' ? '聴き比べ: 声の近さ あり' : '聴き比べ: 強調あり', `ゾクゾク ${f1(sm.ab.on.rt)} · 心地よさ ${f1(sm.ab.on.cm)}`, `記録 ${sm.ab.on.n} 件 · ${sm.ab.on.blocks} 区間 (記録なし ${sm.ab.on.empty}) · 音あり ${fmtT(sm.ab.on.sec)}`],
       [r.ab.what === 'eq' ? '聴き比べ: EQ なし' : r.ab.what === 'voice' ? '聴き比べ: 声の近さ 0 dB' : '聴き比べ: 強調なし', `ゾクゾク ${f1(sm.ab.off.rt)} · 心地よさ ${f1(sm.ab.off.cm)}`, `記録 ${sm.ab.off.n} 件 · ${sm.ab.off.blocks} 区間 (記録なし ${sm.ab.off.empty}) · 音あり ${fmtT(sm.ab.off.sec)}`],
-      ['あり − なし', sm.ab.on.rt != null && sm.ab.off.rt != null ? `ゾクゾク ${sgn(sm.ab.on.rt - sm.ab.off.rt)} · 心地よさ ${sm.ab.on.cm != null && sm.ab.off.cm != null ? sgn(sm.ab.on.cm - sm.ab.off.cm) : '—'}` : '—', r.ab.what === 'eq' ? '比べたもの: ヘッドホンEQ のあり・なし。各 6 組以上の記録がないと、差は偶然の範囲です' : r.ab.what === 'voice' ? `比べたもの: 声の近さ ${r.ab.voice > 0 ? '+' : ''}${r.ab.voice} dB と 0 dB。各 6 組以上の記録がないと、差は偶然の範囲です` : `強調の中身: 近さ ${LV_LAB[r.ab.near]} · 広がり ${LV_LAB[r.ab.wide]} · KU100 立体感 ${LV_LAB[r.ab.k3d || 0]}${r.ab.k3d && r.ab.k3p ? ' (' + [r.ab.k3p.lo !== false ? '低域' : '', r.ab.k3p.hi !== false ? '頭の影' : '', r.ab.k3p.ref !== false ? '反射' : ''].filter(Boolean).join('・') + ')' : ''}。各 6 組以上の記録がないと、差は偶然の範囲です`],
+      ['あり − なし', sm.ab.on.rt != null && sm.ab.off.rt != null ? `ゾクゾク ${sgn(sm.ab.on.rt - sm.ab.off.rt)} · 心地よさ ${sm.ab.on.cm != null && sm.ab.off.cm != null ? sgn(sm.ab.on.cm - sm.ab.off.cm) : '—'}` : '—', r.ab.what === 'eq' ? '比べたもの: ヘッドホンEQ のあり・なし。各 6 組以上の記録がないと、差は偶然の範囲です' : r.ab.what === 'voice' ? `比べたもの: 声の近さ ${r.ab.voice > 0 ? '+' : ''}${r.ab.voice} dB と 0 dB${r.ab.vcLoud === false ? ' (音量はそろえていない)' : r.ab.vcLoud ? ' (音量をそろえた)' : ''}。各 6 組以上の記録がないと、差は偶然の範囲です` : `強調の中身: 近さ ${LV_LAB[r.ab.near]} · 広がり ${LV_LAB[r.ab.wide]} · KU100 立体感 ${LV_LAB[r.ab.k3d || 0]}${r.ab.k3d && r.ab.k3p ? ' (' + [r.ab.k3p.lo !== false ? '低域' : '', r.ab.k3p.hi !== false ? '頭の影' : '', r.ab.k3p.ref !== false ? '反射' : ''].filter(Boolean).join('・') + ')' : ''}。各 6 組以上の記録がないと、差は偶然の範囲です`],
     ] : []),
     ['触られ感の記録', sm.nMarks ? `${sm.nMarks} 件` : '0 件', sm.nMarks ? `平均 ゾクゾク ${sm.meanRt.toFixed(1)} · 心地よさ ${sm.meanCalm == null ? '—' : sm.meanCalm.toFixed(1)}` : ''],
   ];
@@ -1591,7 +1624,7 @@ $('repStrip').addEventListener('pointerdown', stripPick);
 $('repStrip').addEventListener('pointerleave', (ev) => { if (ev.pointerType === 'mouse') { hovI = null; drawStrip(); showHover(); } });
 
 /* summary table: one row per measurement, so several runs line up in a spreadsheet */
-const SUM_HEAD = ['名前', 'トラック', '開始日時', '長さ(秒)', '音あり(%)', '合間(音ありのうち%)', 'LUFS', '奥(%)', '接触(%)', '近い(%)', '浅い(%)', '両耳で別々(%)', '頭のまわり(%)', '正面(%)', '中間(%)', '低域が測れた(%)', '低域|ILD|>=20dB(%)', '低域|ILD|>=10dB(%)', '高域が測れた(%)', '高域|ILD|>=15dB(%)', '高域|ILD|>=20dB(%)', '低域|ILD|中央値(dB)', '高域|ILD|中央値(dB)', '低域ILD平均(dB,正=左)', '左に寄った(%)', '右に寄った(%)', '左右の行き来(回/分)', 'IACC中央値', 'IACC 10%', 'IACC 90%', '低域ILD 1秒SD中央値(dB)', '高域ILD 1秒SD中央値(dB)', '近い耳の低域-高域 中央値(dB)', '近い耳の低域比 中央値(dB)', '触られ感の記録数', '平均ゾクゾク', '平均心地よさ', '聴く耳', 'マイク', '3Dio補完の最大(dB)', '近さの強調', '広がりの強調', 'KU100立体感', '声の近さ(dB)', '声の近さの中心(Hz)', '聴き比べ', '比べたもの', 'あり 記録数', 'あり ゾクゾク', 'あり 心地よさ', 'なし 記録数', 'なし ゾクゾク', 'なし 心地よさ', '途中で曲が変わった', '記録した版'];
+const SUM_HEAD = ['名前', 'トラック', '開始日時', '長さ(秒)', '音あり(%)', '合間(音ありのうち%)', 'LUFS', '奥(%)', '接触(%)', '近い(%)', '横(%)', '両耳で別々(%)', '頭のまわり(%)', '正面(%)', '中間(%)', '低域が測れた(%)', '低域|ILD|>=20dB(%)', '低域|ILD|>=10dB(%)', '高域が測れた(%)', '高域|ILD|>=15dB(%)', '高域|ILD|>=20dB(%)', '低域|ILD|中央値(dB)', '高域|ILD|中央値(dB)', '低域ILD平均(dB,正=左)', '左に寄った(%)', '右に寄った(%)', '左右の行き来(回/分)', 'IACC中央値', 'IACC 10%', 'IACC 90%', '低域ILD 1秒SD中央値(dB)', '高域ILD 1秒SD中央値(dB)', '近い耳の低域-高域 中央値(dB)', '近い耳の低域比 中央値(dB)', '触られ感の記録数', '平均ゾクゾク', '平均心地よさ', '聴く耳', 'マイク', '3Dio補完の最大(dB)', '近さの強調', '広がりの強調', 'KU100立体感', '声の近さ(dB)', '声の近さの中心(Hz)', '聴き比べ', '比べたもの', 'あり 記録数', 'あり ゾクゾク', 'あり 心地よさ', 'なし 記録数', 'なし ゾクゾク', 'なし 心地よさ', '途中で曲が変わった', '記録した版'];
 const nz = (v, d) => (v == null ? '' : Number(v.toFixed(d)));
 function sumRow(r) {
   const s = summarize(r), sh = s.shown, sd = s.sL + s.sR;
@@ -1682,7 +1715,7 @@ $('runStart').addEventListener('click', () => {
   if (wantAB && abWhat === 'eq' && !(S.eqOn && eq.filters.length)) { showMsg($('runMsg'), '聴き比べには、ヘッドホンEQ を読み込んでオンにしてください。', true); return; }
   if (wantAB && abWhat === 'enh' && !S.near && !S.wide && !k3Eff()) { showMsg($('runMsg'), '聴き比べには、ゾクゾクの強調 (近さか広がり) か KU100 立体感を弱以上にしてください (KU100 立体感はマイクが KU100 のときだけ)。', true); return; }
   const nm = $('runName').value.trim() || (cur ? cur.name : '') || '測定';
-  run = { ab: wantAB ? { what: abWhat, voice: S.voice, seq: abSeq(960), near: S.near, wide: S.wide, k3d: k3Eff(), k3p: Object.assign({}, S.k3p), b: 0, start: 0 } : null, near: S.near, wide: S.wide, k3d: k3Eff(), voice: S.voice, vcF: S.vcF, name: nm, trackId: cur ? cur.id : null, trackName: cur ? cur.name : '', folder: cur ? cur.folder || '' : '', startedAt: Date.now(), rows: [], lb: [], marks: [], mon: S.mon, shade: shadeDb(), mic: S.mic === 'auto' ? '自動:' + (effMic() ? MIC_LAB[effMic()] : '未判定') : MIC_LAB[S.mic], changed: false, v: 14 };
+  run = { ab: wantAB ? { what: abWhat, voice: S.voice, vcLoud: S.vcLoud, seq: abSeq(960), near: S.near, wide: S.wide, k3d: k3Eff(), k3p: Object.assign({}, S.k3p), b: 0, start: 0 } : null, near: S.near, wide: S.wide, k3d: k3Eff(), voice: S.voice, vcF: S.vcF, name: nm, trackId: cur ? cur.id : null, trackName: cur ? cur.name : '', folder: cur ? cur.folder || '' : '', startedAt: Date.now(), rows: [], lb: [], marks: [], mon: S.mon, shade: shadeDb(), mic: S.mic === 'auto' ? '自動:' + (effMic() ? MIC_LAB[effMic()] : '未判定') : MIC_LAB[S.mic], vcLoud: S.vcLoud, changed: false, v: 17 };
   $('runStart').hidden = true; $('runStop').hidden = false; $('runName').disabled = true; $('runAB').disabled = true;
   if (run.ab && run.ab.what === 'eq') $('eqOn').disabled = true;
   if (run.ab) { loopWrap = false; abTarget = run.ab.what || 'enh'; abCond = run.ab.seq[0]; enhLock(true); enhSend(); sendEq(); $('abWhat').disabled = true; }
@@ -1783,7 +1816,7 @@ function k3Eff() { return effMic() === 'ku100' ? S.k3d : 0; }
 function enhSend() {
   const on = enhOn();
   post({ type: 'k3d', lv: on ? k3Eff() : 0 }); post({ type: 'k3parts', p: S.k3p });
-  post({ type: 'voiceF', f: S.vcF }); post({ type: 'voice', db: abCond != null && abTarget === 'voice' && !abCond ? 0 : S.voice });
+  post({ type: 'voiceF', f: S.vcF }); post({ type: 'voice', db: abCond != null && abTarget === 'voice' && !abCond ? 0 : S.voice }); post({ type: 'voiceLoud', on: S.vcLoud });
   showVoice();
   post({ type: 'near', k: on ? NR_K[S.near] : 0 });
   post({ type: 'wide', w: on ? Math.pow(10, WD_DB[S.wide] / 20) - 1 : 0 });
@@ -1801,7 +1834,7 @@ function showEnh() {
   const t = (v) => (v < 0.05 ? '0' : '−' + v.toFixed(1));
   $('enhNow').textContent = `近さ ${LV_LAB[S.near]}: いま 左耳 ${t(cl)} dB / 右耳 ${t(cr)} dB · 広がり ${LV_LAB[S.wide]}: いま +${(20 * Math.log10(1 + (f.wd || 0))).toFixed(1)} dB`;
 }
-function enhLock(on) { for (const id of Object.values(VC_IDS)) $(id).disabled = on; $('vcFr').disabled = on; $('vcFdef').disabled = on; for (let i = 0; i < 4; i++) { $('nr_' + i).disabled = on; $('wd_' + i).disabled = on; $('k3_' + i).disabled = on; } for (const k of ['lo', 'hi', 'ref']) $('k3p_' + k).disabled = on; }
+function enhLock(on) { for (const id of Object.values(VC_IDS)) $(id).disabled = on; $('vcFr').disabled = on; $('vcFdef').disabled = on; $('vcLoud').disabled = on; for (let i = 0; i < 4; i++) { $('nr_' + i).disabled = on; $('wd_' + i).disabled = on; $('k3_' + i).disabled = on; } for (const k of ['lo', 'hi', 'ref']) $('k3p_' + k).disabled = on; }
 function setK3(v) { S.k3d = v; store.set('k3d', v); for (let i = 0; i < 4; i++) $('k3_' + i).setAttribute('aria-pressed', String(i === v)); enhSend(); }
 function showK3() {
   if (!S.k3d) { $('k3Now').textContent = 'オフ'; return; }
@@ -1818,10 +1851,16 @@ for (let i = 0; i < 4; i++) { $('nr_' + i).addEventListener('click', () => setNe
 for (const k of ['lo', 'hi', 'ref']) { $('k3p_' + k).addEventListener('change', () => { S.k3p = Object.assign({}, S.k3p, { [k]: $('k3p_' + k).checked }); store.set('k3p', S.k3p); enhSend(); }); }
 function showK3p() { for (const k of ['lo', 'hi', 'ref']) $('k3p_' + k).checked = S.k3p[k] !== false; }
 showK3p();
+function showVcNow() {
+  const f = FR[FR.length - 1], vl = f && f.vl ? 20 * Math.log10(f.vl) : 0;
+  const lt = !S.vcLoud ? ' · 音量はそろえていません' : !f ? ' · 音量をそろえます' : ` · 音量補正 ${Math.abs(vl) < 0.05 ? '0.0' : (vl > 0 ? '+' : '−') + Math.abs(vl).toFixed(1)} dB`;
+  $('vcNow').textContent = abCond != null && abTarget === 'voice' ? '聴き比べ中です (あり・なしは伏せています)。'
+    : S.voice === 0 ? '0 dB (そのまま)' : `${S.voice > 0 ? '+' : '−'}${Math.abs(S.voice)} dB · 声が${S.voice > 0 ? '前に出ます' : '一歩引きます'}${lt}`;
+}
 function showVoice() {
   for (const [k, id] of Object.entries(VC_IDS)) $(id).setAttribute('aria-pressed', String(Number(k) === S.voice));
-  $('vcNow').textContent = abCond != null && abTarget === 'voice' ? '聴き比べ中です (あり・なしは伏せています)。'
-    : S.voice === 0 ? '0 dB (そのまま)' : `${S.voice > 0 ? '+' : '−'}${Math.abs(S.voice)} dB · 声が${S.voice > 0 ? '前に出ます' : '一歩引きます'}`;
+  $('vcLoud').checked = S.vcLoud;
+  showVcNow();
   $('vcF').textContent = `中心 ${(S.vcF / 1000).toFixed(2)} kHz${S.vcF === 3200 ? ' (既定)' : ''}`;
   $('vcFr').value = Math.round(24 * Math.log2(S.vcF / 3200)) + 8;
 }
@@ -1831,6 +1870,7 @@ for (const [k, id] of Object.entries(VC_IDS)) $(id).addEventListener('click', ()
 $('vcFr').addEventListener('change', () => setVoiceF(3200 * Math.pow(2, (Number($('vcFr').value) - 8) / 24)));
 $('vcFr').addEventListener('input', () => { $('vcF').textContent = `中心 ${(3.2 * Math.pow(2, (Number($('vcFr').value) - 8) / 24)).toFixed(2)} kHz`; });
 $('vcFdef').addEventListener('click', () => setVoiceF(3200));
+$('vcLoud').addEventListener('change', () => { S.vcLoud = $('vcLoud').checked; store.set('vcLoud', S.vcLoud); enhSend(); });
 setNear(S.near); setWide(S.wide); setK3(S.k3d); k3Ready = true;
 setTog('limOn', S.lim); $('limOn').addEventListener('click', () => { S.lim = !S.lim; store.set('lim', S.lim); setTog('limOn', S.lim); post({ type: 'lim', on: S.lim }); sendGain(); });
 setTog('autoNext', S.autoNext); $('autoNext').addEventListener('click', () => { S.autoNext = !S.autoNext; store.set('autoNext', S.autoNext); setTog('autoNext', S.autoNext); });
@@ -1921,7 +1961,11 @@ $('eqText').value = S.eqText;
    It plays straight to the output: no EQ, no gain, no meter. Marks are kept per device. */
 const RF_N = 131072, RF_STEPS = 16, RF_MID = 8, RF_F0 = 3200; // v14: 2.5-4 kHz only (ear-canal resonance), 1/24-octave steps, start at 3.2 kHz
 const rfFreq = (i) => RF_F0 * Math.pow(2, (i - RF_MID) / 24);
-let rf = { i: RF_MID, ear: 'both', vol: -48, depth: 3, playing: false, src: null, gain: null, auto: null, lastStep: 0, prevI: 0 };
+let rf = { i: RF_MID, ear: 'both', vol: -48, depth: 3, playing: false, src: null, gain: null, auto: null, lastStep: 0, prevI: 0,
+  mode: 'sweep', f: 3200, ft: 3200, dir: 1, speed: 16, sw: null, tick: null, hold: 0, tLast: 0 };
+/* v15 sweep: warble tone (sine, FM +-1/24 octave at 5 Hz) moved smoothly between 2.5 and 4 kHz */
+const RF_FA = 2500, RF_FB = 4000, RF_SPAN = Math.log2(RF_FB / RF_FA), RF_WARB = Math.pow(2, 1 / 24) - 1;
+const swToF = (v) => RF_FA * Math.pow(RF_FB / RF_FA, v / 1000), fToSw = (f) => Math.round(1000 * Math.log(f / RF_FA) / Math.log(RF_FB / RF_FA));
 function rfMarksAll() { return store.get('rfMarks', {}); }
 function rfMine() { const a = rfMarksAll()[profId]; return a && Array.isArray(a.marks) ? a : { marks: [], pass: 1 }; }
 function rfSave(d) { const all = rfMarksAll(); all[profId] = d; store.set('rfMarks', all); }
@@ -1946,23 +1990,55 @@ function rfBand(fc, fs) {
   return out;
 }
 function rfShow() {
-  const f = rfFreq(rf.i);
-  $('rfF').textContent = f >= 1000 ? `${(f / 1000).toFixed(2)} kHz` : `${Math.round(f)} Hz`;
+  const sweep = rf.mode === 'sweep', f = sweep ? rf.f : rfFreq(rf.i);
+  $('rfF').textContent = `${(f / 1000).toFixed(2)} kHz${sweep && rf.auto ? (rf.dir > 0 ? ' ↑' : ' ↓') : ''}`;
   $('rfSlider').value = rf.i; $('rfVolTxt').textContent = `${rf.vol} dBFS`;
+  $('rfSlider').hidden = sweep; $('rfSw').hidden = !sweep; $('rfSpd').hidden = !sweep; $('rfModeHint').hidden = !sweep;
+  if (sweep && document.activeElement !== $('rfSw')) $('rfSw').value = fToSw(rf.ft);
+  $('rfM_sweep').setAttribute('aria-pressed', String(sweep)); $('rfM_noise').setAttribute('aria-pressed', String(!sweep));
+  $('rfS_16').setAttribute('aria-pressed', String(rf.speed === 16)); $('rfS_10').setAttribute('aria-pressed', String(rf.speed === 10));
+  $('rfUp').setAttribute('aria-label', sweep ? '上げる (押し続けると滑らかに上がる)' : '1 段上げる'); $('rfDown').setAttribute('aria-label', sweep ? '下げる (押し続けると滑らかに下がる)' : '1 段下げる');
   for (const [k, id] of [['both', 'rfE_both'], ['l', 'rfE_l'], ['r', 'rfE_r']]) $(id).setAttribute('aria-pressed', String(rf.ear === k));
   for (const [k, id] of [[3, 'rfD_3'], [4.5, 'rfD_45'], [6, 'rfD_6']]) $(id).setAttribute('aria-pressed', String(rf.depth === k));
   $('rfPlay').textContent = rf.playing ? '止める' : '鳴らす';
-  $('rfAuto').textContent = rf.auto ? '自動を止める' : '自動で上げる';
+  $('rfAuto').textContent = rf.auto ? '自動を止める' : sweep ? '自動で往復' : '自動で上げる';
   $('rfPass').textContent = `${rfMine().pass} 回目 · 印 ${rfMine().marks.length} 個 · 機器: ${(profiles.find((p) => p.id === profId) || {}).name || ''}`;
 }
 function rfStopSrc(fade) {
+  if (rf.sw) { const w = rf.sw; rf.sw = null; try { const t = ctx.currentTime; w.g.gain.cancelScheduledValues(t); w.g.gain.setValueAtTime(w.g.gain.value, t); w.g.gain.linearRampToValueAtTime(0, t + 0.05); w.osc.stop(t + 0.07); w.lfo.stop(t + 0.07); } catch (e) { /* ignore */ } }
   const s0 = rf.src, g0 = rf.gain; rf.src = null; rf.gain = null;
   if (!s0) return;
   try { const t = ctx.currentTime; g0.gain.cancelScheduledValues(t); g0.gain.setValueAtTime(g0.gain.value, t); g0.gain.linearRampToValueAtTime(0, t + (fade || 0.03)); s0.stop(t + (fade || 0.03) + 0.01); } catch (e) { try { s0.stop(); } catch (e2) { /* ignore */ } }
 }
+function rfSweepTick() {
+  if (!rf.sw || !ctx) return;
+  const now = performance.now(), dt = Math.min(0.1, (now - rf.tLast) / 1000); rf.tLast = now;
+  if (rf.auto) {
+    let lf = Math.log2(rf.f / RF_FA) + rf.dir * RF_SPAN / rf.speed * dt;
+    if (lf >= RF_SPAN) { lf = RF_SPAN; rf.dir = -1; } else if (lf <= 0) { lf = 0; rf.dir = 1; }
+    rf.f = RF_FA * Math.pow(2, lf); rf.ft = rf.f;
+  } else {
+    if (rf.hold) rf.ft = clamp(rf.ft * Math.pow(2, rf.hold * 0.1 * dt), RF_FA, RF_FB); // held arrow: 0.1 octave per second
+    rf.f = rf.f * Math.pow(rf.ft / rf.f, 1 - Math.exp(-dt / 0.08)); // glide toward the slider
+  }
+  const t = ctx.currentTime;
+  rf.sw.osc.frequency.setTargetAtTime(rf.f, t, 0.01); rf.sw.lfoG.gain.setTargetAtTime(rf.f * RF_WARB, t, 0.01);
+  rfShow();
+}
 async function rfStart() {
   await ensureAudio(); if (!ctx) return;
   if (!audio.paused) audio.pause();
+  if (rf.mode === 'sweep') {
+    rfStopSrc(0.03);
+    const osc = ctx.createOscillator(), lfo = ctx.createOscillator(), lfoG = ctx.createGain(), g = ctx.createGain(), gl = ctx.createGain(), gr = ctx.createGain(), mg = ctx.createChannelMerger(2);
+    osc.type = 'sine'; osc.frequency.value = rf.f; lfo.frequency.value = 5; lfoG.gain.value = rf.f * RF_WARB;
+    lfo.connect(lfoG); lfoG.connect(osc.frequency); osc.connect(g); g.connect(gl); g.connect(gr); gl.connect(mg, 0, 0); gr.connect(mg, 0, 1); mg.connect(ctx.destination);
+    gl.gain.value = rf.ear === 'r' ? 0 : 1; gr.gain.value = rf.ear === 'l' ? 0 : 1;
+    const t = ctx.currentTime; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(Math.SQRT2 * Math.pow(10, Math.min(-30, rf.vol) / 20), t + 0.05); // sine peak = RMS x sqrt 2
+    osc.start(t); lfo.start(t); rf.sw = { osc, lfo, lfoG, g }; rf.playing = true; rf.tLast = performance.now();
+    if (!rf.tick) rf.tick = setInterval(rfSweepTick, 25);
+    rfShow(); return;
+  }
   const fs = ctx.sampleRate, buf = ctx.createBuffer(2, RF_N, fs), band = rfBand(rfFreq(rf.i), fs);
   buf.getChannelData(0).set(rf.ear === 'r' ? new Float32Array(RF_N) : band);
   buf.getChannelData(1).set(rf.ear === 'l' ? new Float32Array(RF_N) : band);
@@ -1971,16 +2047,30 @@ async function rfStart() {
   const t = ctx.currentTime; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(Math.pow(10, Math.min(-30, rf.vol) / 20), t + 0.03);
   rfStopSrc(0.03); src.start(t); rf.src = src; rf.gain = g; rf.playing = true; rf.lastStep = performance.now(); rfShow();
 }
-function rfStop() { rfStopSrc(0.05); rf.playing = false; if (rf.auto) { clearInterval(rf.auto); rf.auto = null; } rfShow(); }
+function rfStop() { rfStopSrc(0.05); rf.playing = false; if (rf.auto) { if (rf.auto !== true) clearInterval(rf.auto); rf.auto = null; } if (rf.tick) { clearInterval(rf.tick); rf.tick = null; } rf.hold = 0; rfShow(); }
 function rfGo(i) { rf.prevI = rf.i; rf.i = clamp(i, 0, RF_STEPS - 1); rf.lastStep = performance.now(); rfShow(); if (rf.playing) rfStart(); }
 $('rfPlay').addEventListener('click', () => { if (rf.playing) rfStop(); else rfStart(); });
-$('rfUp').addEventListener('click', () => rfGo(rf.i + 1));
-$('rfDown').addEventListener('click', () => rfGo(rf.i - 1));
+// arrows: in sweep a short press nudges 1/96 octave, a held press glides; in noise mode they step 1/24 octave
+for (const [id, dir] of [['rfUp', 1], ['rfDown', -1]]) {
+  const el = $(id); let t0 = 0;
+  el.addEventListener('pointerdown', () => { if (rf.mode !== 'sweep') return; t0 = performance.now(); if (rf.auto) { rf.auto = null; } rf.hold = dir; });
+  const end = () => { if (rf.mode !== 'sweep' || !rf.hold) return; rf.hold = 0; if (performance.now() - t0 < 250) rf.ft = clamp(rf.ft * Math.pow(2, dir / 96), RF_FA, RF_FB); if (!rf.playing) { rf.f = rf.ft; rfShow(); } };
+  el.addEventListener('pointerup', end); el.addEventListener('pointerleave', end); el.addEventListener('pointercancel', end);
+  el.addEventListener('click', () => { if (rf.mode !== 'sweep') rfGo(rf.i + dir); });
+  el.addEventListener('keydown', (e) => { if (rf.mode === 'sweep' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); rf.ft = clamp(rf.ft * Math.pow(2, dir / 96), RF_FA, RF_FB); if (!rf.playing) { rf.f = rf.ft; rfShow(); } } });
+}
 $('rfSlider').addEventListener('input', () => rfGo(Number($('rfSlider').value)));
-$('rfVol').addEventListener('input', () => { rf.vol = Number($('rfVol').value); if (rf.gain && ctx) rf.gain.gain.setTargetAtTime(Math.pow(10, rf.vol / 20), ctx.currentTime, 0.02); rfShow(); });
+$('rfSw').addEventListener('input', () => { if (rf.auto) rf.auto = null; rf.ft = swToF(Number($('rfSw').value)); if (!rf.playing) rf.f = rf.ft; rfShow(); });
+for (const [m, id] of [['sweep', 'rfM_sweep'], ['noise', 'rfM_noise']]) $(id).addEventListener('click', () => { if (rf.mode === m) return; const was = rf.playing; rfStop(); rf.mode = m; if (m === 'sweep') { rf.f = rf.ft = rfFreq(rf.i); } else { rf.i = clamp(Math.round(24 * Math.log2(rf.ft / RF_F0)) + RF_MID, 0, RF_STEPS - 1); } rfShow(); if (was) rfStart(); });
+for (const [v, id] of [[16, 'rfS_16'], [10, 'rfS_10']]) $(id).addEventListener('click', () => { rf.speed = v; rfShow(); });
+$('rfVol').addEventListener('input', () => { rf.vol = Number($('rfVol').value); if (rf.gain && ctx) rf.gain.gain.setTargetAtTime(Math.pow(10, rf.vol / 20), ctx.currentTime, 0.02); if (rf.sw && ctx) rf.sw.g.gain.setTargetAtTime(Math.SQRT2 * Math.pow(10, rf.vol / 20), ctx.currentTime, 0.02); rfShow(); });
 for (const [k, id] of [['both', 'rfE_both'], ['l', 'rfE_l'], ['r', 'rfE_r']]) $(id).addEventListener('click', () => { rf.ear = k; rfShow(); if (rf.playing) rfStart(); });
 for (const [k, id] of [[3, 'rfD_3'], [4.5, 'rfD_45'], [6, 'rfD_6']]) $(id).addEventListener('click', () => { rf.depth = k; rfShow(); });
 $('rfAuto').addEventListener('click', async () => {
+  if (rf.mode === 'sweep') {
+    if (rf.auto) { rf.auto = null; rfShow(); return; }
+    rf.auto = true; rf.dir = rf.f >= RF_FB * 0.999 ? -1 : 1; if (!rf.playing) await rfStart(); rfShow(); return;
+  }
   if (rf.auto) { clearInterval(rf.auto); rf.auto = null; rfShow(); return; }
   if (rf.i >= RF_STEPS - 1) rf.i = 0;
   await rfStart();
@@ -1988,12 +2078,19 @@ $('rfAuto').addEventListener('click', async () => {
 });
 $('rfMark').addEventListener('click', () => {
   if (!rf.playing) { showMsg($('rfMsg'), '鳴らしている間に押してください。', true); return; }
+  const d = rfMine();
+  if (rf.mode === 'sweep') {
+    const dir = rf.auto ? (rf.dir > 0 ? 'up' : 'down') : 'man';
+    d.marks.push({ f: Math.round(rf.f), ear: rf.ear, pass: d.pass, dir }); rfSave(d);
+    showMsg($('rfMsg'), `${(rf.f / 1000).toFixed(2)} kHz に印を付けました (${d.pass} 回目${dir === 'up' ? '・上り' : dir === 'down' ? '・下り' : ''})。${dir !== 'man' ? '上りと下りの両方で押すと、押す遅れが打ち消されます。' : ''}`);
+    rfRender(); rfShow(); return;
+  }
   // in auto mode a press within 0.4 s of a step belongs to the band that was playing before it
   const i = rf.auto && performance.now() - rf.lastStep < 400 ? rf.prevI : rf.i;
-  const d = rfMine(); d.marks.push({ f: Math.round(rfFreq(i)), ear: rf.ear, pass: d.pass }); rfSave(d);
+  d.marks.push({ f: Math.round(rfFreq(i)), ear: rf.ear, pass: d.pass }); rfSave(d);
   showMsg($('rfMsg'), `${(rfFreq(i) / 1000).toFixed(2)} kHz に印を付けました (${d.pass} 回目)。`); rfRender(); rfShow();
 });
-$('rfNext').addEventListener('click', () => { rfStop(); const d = rfMine(); d.pass++; rfSave(d); rf.i = RF_MID; rfShow(); showMsg($('rfMsg'), `ヘッドホンを付け直してから、${d.pass} 回目を始めてください。`); rfRender(); });
+$('rfNext').addEventListener('click', () => { rfStop(); const d = rfMine(); d.pass++; rfSave(d); rf.i = RF_MID; rf.f = rf.ft = 3200; rfShow(); showMsg($('rfMsg'), `ヘッドホンを付け直してから、${d.pass} 回目を始めてください。`); rfRender(); });
 let rfClearArm = 0;
 $('rfClear').addEventListener('click', () => {
   if (!rfClearArm) { rfClearArm = setTimeout(() => { rfClearArm = 0; $('rfClear').textContent = 'この機器の印を消す'; }, 3000); $('rfClear').textContent = '本当に消す'; return; }
@@ -2008,8 +2105,16 @@ function rfClusters() {
   const passes = Math.max(1, ...d.marks.map((m) => m.pass));
   const need = Math.min(2, passes);
   return out.map((c) => {
-    const fc = Math.exp(c.ms.reduce((a, m) => a + Math.log(m.f), 0) / c.ms.length), ps = new Set(c.ms.map((m) => m.pass)), ears = new Set(c.ms.map((m) => m.ear));
-    return { fc, n: ps.size, m: c.ms.length, ears, use: ps.size >= need };
+    const lg = (a) => a.reduce((s2, m) => s2 + Math.log(m.f), 0) / a.length;
+    const up = c.ms.filter((m) => m.dir === 'up'), dn = c.ms.filter((m) => m.dir === 'down'), other = c.ms.filter((m) => m.dir !== 'up' && m.dir !== 'down');
+    let fc, fixed = false;
+    if (up.length && dn.length) {
+      // the press lag pushes up-sweep marks high and down-sweep marks low by the same amount: their midpoint cancels it
+      const ud = (lg(up) + lg(dn)) / 2, w = up.length + dn.length;
+      fc = Math.exp((ud * w + other.reduce((s2, m) => s2 + Math.log(m.f), 0)) / (w + other.length)); fixed = true;
+    } else fc = Math.exp(lg(c.ms));
+    const ps = new Set(c.ms.map((m) => m.pass)), ears = new Set(c.ms.map((m) => m.ear));
+    return { fc, n: ps.size, m: c.ms.length, up: up.length, dn: dn.length, fixed, ears, use: ps.size >= need };
   });
 }
 function rfRender() {
@@ -2019,7 +2124,7 @@ function rfRender() {
   for (const k of cl) {
     const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('span');
     a.textContent = `${(k.fc / 1000).toFixed(2)} kHz${k.use ? ' · 削る' : ''}`;
-    b.textContent = `${k.n} 回 · ${[...k.ears].map((e) => EAR[e]).join('・')}`;
+    b.textContent = `${k.n} 回${k.up || k.dn ? ` · 上り ${k.up}・下り ${k.dn}${k.fixed ? ' (遅れを補正)' : ''}` : ''} · ${[...k.ears].map((e) => EAR[e]).join('・')}`;
     li.append(a, b); ul.append(li);
   }
   const cv = $('rfCv'); if (cv.offsetParent === null) return;
@@ -2032,7 +2137,14 @@ function rfRender() {
   for (const k of cl) if (k.use) { const x0 = fx(k.fc * Math.pow(2, -1 / 24)), x1 = fx(k.fc * Math.pow(2, 1 / 24)); c.fillRect(x0, top, Math.max(2, x1 - x0), bot - top); }
   c.globalAlpha = 1; c.fillStyle = css('--ink');
   const rowH = (bot - top) / passes;
-  for (const m of d.marks) { c.beginPath(); c.arc(fx(m.f), top + rowH * (m.pass - 0.5), 4, 0, 2 * Math.PI); c.fill(); }
+  for (const m of d.marks) {
+    const x = fx(m.f), y = top + rowH * (m.pass - 0.5);
+    c.beginPath();
+    if (m.dir === 'up') { c.moveTo(x, y - 5); c.lineTo(x + 5, y + 4); c.lineTo(x - 5, y + 4); c.closePath(); }
+    else if (m.dir === 'down') { c.moveTo(x, y + 5); c.lineTo(x + 5, y - 4); c.lineTo(x - 5, y - 4); c.closePath(); }
+    else c.arc(x, y, 4, 0, 2 * Math.PI);
+    c.fill();
+  }
 }
 const RF_BEGIN = '# 共鳴ノッチ (ExoSpace ASMR) ここから', RF_END = '# 共鳴ノッチ ここまで';
 function rfStrip(t) { const a = t.indexOf(RF_BEGIN), b = t.indexOf(RF_END); if (a < 0 || b < a) return t; return (t.slice(0, a) + t.slice(b + RF_END.length)).replace(/\n{3,}/g, '\n\n').trim(); }
