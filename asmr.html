@@ -284,7 +284,7 @@ details summary { cursor: pointer; font-weight: 700; padding: 8px 0; }
     <div class="hint">始めてから止めるまで、メーターの値を 0.1 秒ごとに記録してまとめます。音そのものは保存しません。一時停止している間は数えません。測定中の「触られ感の記録」は、まとめの中にも印として入ります。</div>
     <label class="fld">測定の名前<input class="srch" id="runName" type="text" maxlength="80" placeholder="空欄なら曲名を使います" autocomplete="off"></label>
     <label class="ckl"><input type="checkbox" id="runAB"> 聴き比べ: 「あり」と「なし」を入れ替える (どちらかは伏せます)</label>
-    <label class="fld">比べるもの<select class="srch" id="abWhat"><option value="enh">強調 (ゾクゾクの強調と KU100 立体感)</option><option value="eq">ヘッドホンEQ (共鳴のノッチなど)</option><option value="voice">声の近さ</option></select></label>
+    <label class="fld">比べるもの<select class="srch" id="abWhat"><option value="enh">強調 (ゾクゾクの強調と KU100 立体感)</option><option value="eq">ヘッドホンEQ (共鳴のノッチなど)</option><option value="voice">声の近さ</option><option value="rub">こすれ音の近さ</option></select></label>
     <div class="hint">ASMR は 30 秒ごとに中身が大きく変わるので、聴き比べは同じ区間を繰り返すのがおすすめです。繰り返しを決めておくと、1 周ごとに「あり」と「なし」が入れ替わります。決めていないときは再生 30 秒ごとに入れ替わります。どちらでも 6〜8 組 (12〜16 区間) 以上あると、差が偶然かどうか見分けやすくなります。</div>
     <div class="row"><button class="btn small" id="loopA">今の位置を始点に</button><button class="btn small" id="loopB">今の位置を終点に</button><button class="btn small" id="loopOff">繰り返しをやめる</button></div>
     <div class="sub num" id="loopNow" style="margin-bottom:8px">繰り返し: なし</div>
@@ -523,7 +523,25 @@ details summary { cursor: pointer; font-weight: 700; padding: 8px 0; }
     <div class="row"><button class="btn small" id="vcFdef">中心を既定 (3.2 kHz) に戻す</button></div>
     <div class="hint">中心は 2.5〜4 kHz で動かせます。「共鳴を探す」で見つけた、あなたの耳でいちばん響く周波数を中心にすると、その耳に合った声の近さになります。</div>
     <label class="ckl"><input type="checkbox" id="vcLoud" checked> 音量をそろえる</label>
-    <div class="hint">声の近さを上げ下げしても、全体の音量 (K 特性で測った大きさ、直近 3 秒) が変わらないように補正します。Arend ほか (2016) の聴取実験では、近く聞こえるかどうかは主に音量で決まっていました。そろえておくと、聴き比べで効いているのが「近さ」か「音量」かを分けられます。補正は最大 ±4 dB で、0.5 秒かけて動きます。</div>
+    <div class="hint">声の近さ・こすれ音の近さを上げ下げしても、全体の音量 (K 特性で測った大きさ、直近 3 秒) が変わらないように補正します。Arend ほか (2016) の聴取実験では、近く聞こえるかどうかは主に音量で決まっていました。そろえておくと、聴き比べで効いているのが「近さ」か「音量」かを分けられます。補正は最大 ±4 dB で、0.5 秒かけて動きます。</div>
+  </section>
+
+  <section class="group" aria-label="こすれ音の近さ">
+    <h2>こすれ音の近さ</h2>
+    <div class="hint">肌やローションのこすれ音が集まる 0.8〜1.6 kHz を、中心 (既定 1.13 kHz) から約 1 オクターブの幅で上げ下げします。KU100 の手コキ音源を測ると、こすれ音の聞こえの中心はこの帯域で、声 (250 Hz〜1 kHz) のすぐ上でした。こするリズムもこの付近に一番強く乗っています。左右に同じだけ掛けるので、左右差は変わりません。声の上のほう (800 Hz〜1 kHz) も少し一緒に動きます。</div>
+    <div class="seg" style="grid-template-columns:repeat(7,minmax(0,1fr))" role="group" aria-label="こすれ音の近さ">
+      <button id="rb_m3" aria-pressed="false">−3</button>
+      <button id="rb_m2" aria-pressed="false">−2</button>
+      <button id="rb_m1" aria-pressed="false">−1</button>
+      <button id="rb_0" aria-pressed="true">0</button>
+      <button id="rb_p1" aria-pressed="false">+1</button>
+      <button id="rb_p2" aria-pressed="false">+2</button>
+      <button id="rb_p3" aria-pressed="false">+3</button>
+    </div>
+    <div class="sub num" id="rbNow" style="margin-top:8px">0 dB (そのまま)</div>
+    <label class="fld" style="margin-top:8px"><span class="num" id="rbF">中心 1.13 kHz (既定)</span><input type="range" id="rbFr" min="0" max="12" step="1" value="6" style="width:100%" aria-label="こすれ音の近さの中心 (0.8〜1.6 kHz)"></label>
+    <div class="row"><button class="btn small" id="rbFdef">中心を既定 (1.13 kHz) に戻す</button></div>
+    <div class="hint">音量は、上の「声の近さ」の「音量をそろえる」がオンなら、声の近さと合わせてそろえます。</div>
   </section>
 
   <section class="group" aria-label="KU100 立体感">
@@ -574,6 +592,8 @@ function kweight(fs) {
   const s2 = [1, -2, 1, 2 * (K * K - 1) / a0, (1 - K / Q2 + K * K) / a0];
   return [s1, s2];
 }
+// RBJ band-pass, 0 dB peak at f; returns [b, a] for y = b0 x + b2 x[n-2] - a1 y[n-1] - a2 y[n-2]
+function bpCoef(f, Q, fs) { const w0 = 2 * Math.PI * f / fs, al = Math.sin(w0) / (2 * Q), a0 = 1 + al; return [[al / a0, 0, -al / a0], [-2 * Math.cos(w0) / a0, (1 - al) / a0]]; }
 class Chain {
   constructor(coefs) { this.set(coefs); }
   set(coefs) { this.c = coefs.map((r) => Float64Array.from(r)); this.z = coefs.map(() => new Float64Array(2)); }
@@ -642,6 +662,10 @@ class AsmrProc extends AudioWorkletProcessor {
     // v17 loudness match for 声の近さ: K-weighted power in/out of the stage (3 s average), makeup gain smoothed 0.5 s, clamp +-4 dB.
     // Measured on the stage's own input and output (not a loop); with no boost y = x, so the gain returns to 0 dB by itself.
     this.vlOn = true; this.vlKi = [new Chain(kw), new Chain(kw)]; this.vlKo = [new Chain(kw), new Chain(kw)];
+    // v18 "こすれ音の近さ": same form as the voice stage, centre 1.13 kHz (0.8-1.6 kHz), Q 1.41 (about 1 octave).
+    // Measured on a KU100 hand-rubbing track: rubbing peaks at 0.8-1.6 kHz (A-weighted), right above the voice (250 Hz-1 kHz).
+    this.rbQ = 1.41; { const c = bpCoef(1130, this.rbQ, fs); this.rbB = c[0]; this.rbA = c[1]; }
+    this.rbZ = [[0, 0, 0, 0], [0, 0, 0, 0]]; this.rbG = 1; this.rbT = 1; this.rbPend = 0;
     this.vlPi = 1e-12; this.vlPo = 1e-12; this.vlA = 1 - Math.exp(-1 / (3 * fs)); this.vlG = 1; this.vlGk = 1 - Math.exp(-1 / (0.5 * fs));
     this.la = Math.round(0.005 * fs); this.bufL = new Float64Array(this.la + 1); this.bufR = new Float64Array(this.la + 1); this.bp = 0;
     this.hold = 0; this.holdC = 0; this.hDec = Math.exp(-1 / (0.15 * fs)); this.lg = 1;
@@ -663,6 +687,8 @@ class AsmrProc extends AudioWorkletProcessor {
       else if (m.type === 'voice') this.vcT = Math.pow(10, m.db / 20);
       else if (m.type === 'voiceF') this.vcPend = m.f;
       else if (m.type === 'voiceLoud') this.vlOn = !!m.on;
+      else if (m.type === 'rub') this.rbT = Math.pow(10, m.db / 20);
+      else if (m.type === 'rubF') this.rbPend = m.f;
     };
   }
   process(inputs, outputs) {
@@ -763,17 +789,31 @@ class AsmrProc extends AudioWorkletProcessor {
           this.vcZ = [[0, 0, 0, 0], [0, 0, 0, 0]]; this.vcG = 1; this.vcPend = 0;
         }
       } else this.vcG += (this.vcT - this.vcG) * this.vcK;
+      if (this.rbPend) {
+        this.rbG += (1 - this.rbG) * this.vcK;
+        if (Math.abs(this.rbG - 1) < 0.002) {
+          const c = bpCoef(this.rbPend, this.rbQ, this.fs); this.rbB = c[0]; this.rbA = c[1];
+          this.rbZ = [[0, 0, 0, 0], [0, 0, 0, 0]]; this.rbG = 1; this.rbPend = 0;
+        }
+      } else this.rbG += (this.rbT - this.rbG) * this.vcK;
       {
         const run = Math.abs(this.vcG - 1) > 1e-5 || this.vcT !== 1 || this.vcPend;
+        const runR = Math.abs(this.rbG - 1) > 1e-5 || this.rbT !== 1 || this.rbPend;
         let pi = 0, po = 0;
         for (let c = 0; c < 2; c++) {
           const x = c ? yr : yl;
           let y = x;
+          if (runR) {
+            const z = this.rbZ[c];
+            const bp = this.rbB[0] * y + this.rbB[2] * z[1] - this.rbA[0] * z[2] - this.rbA[1] * z[3];
+            z[1] = z[0]; z[0] = y; z[3] = z[2]; z[2] = bp;
+            y = y + (this.rbG - 1) * bp;
+          }
           if (run) {
-            const z = this.vcZ[c];
-            const bp = this.vcB[0] * x + this.vcB[2] * z[1] - this.vcA[0] * z[2] - this.vcA[1] * z[3];
-            z[1] = z[0]; z[0] = x; z[3] = z[2]; z[2] = bp;
-            y = x + (this.vcG - 1) * bp;
+            const z = this.vcZ[c], u = y;
+            const bp = this.vcB[0] * u + this.vcB[2] * z[1] - this.vcA[0] * z[2] - this.vcA[1] * z[3];
+            z[1] = z[0]; z[0] = u; z[3] = z[2]; z[2] = bp;
+            y = u + (this.vcG - 1) * bp;
           }
           const ki = this.vlKi[c].tick(x), ko = this.vlKo[c].tick(y);
           pi += ki * ki; po += ko * ko;
@@ -872,7 +912,7 @@ const store = {
 };
 const S = {
   target: store.get('target', -30), norm: store.get('norm', true), lim: store.get('lim', true), trim: store.get('trim', 0),
-  mon: store.get('mon', 'st'), shade: store.get('shade3', 3), mic: store.get('mic', 'auto'), near: store.get('near', 0), wide: store.get('wide', 0), k3d: store.get('k3d', 0), k3p: store.get('k3p', { lo: true, hi: true, ref: true }), voice: store.get('voice', 0), vcF: store.get('vcF', 3200), vcLoud: store.get('vcLoud', true), eqOn: store.get('eqOn', false), eqText: store.get('eqText', ''), autoNext: store.get('autoNext', true),
+  mon: store.get('mon', 'st'), shade: store.get('shade3', 3), mic: store.get('mic', 'auto'), near: store.get('near', 0), wide: store.get('wide', 0), k3d: store.get('k3d', 0), k3p: store.get('k3p', { lo: true, hi: true, ref: true }), voice: store.get('voice', 0), vcF: store.get('vcF', 3200), vcLoud: store.get('vcLoud', true), rub: store.get('rub', 0), rbF: store.get('rbF', 1130), eqOn: store.get('eqOn', false), eqText: store.get('eqText', ''), autoNext: store.get('autoNext', true),
 };
 const fmtT = (t) => { if (!isFinite(t)) return '0:00'; t = Math.max(0, Math.floor(t)); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0'); };
 const db10 = (x) => 10 * Math.log10(Math.max(x, 1e-20));
@@ -1146,6 +1186,7 @@ function analyse() {
   if (S.near || S.wide) showEnh();
   if (S.k3d) showK3();
   if (S.voice) showVcNow();
+  if (S.rub) showRubNow();
   HIST.push({ lo: active ? uLo : null, hi: active ? uHi : null, ia: active ? iacc : null });
   if (HIST.length > HN) HIST.shift();
   loopCheck();
@@ -1553,9 +1594,9 @@ function renderReport() {
     ['近い耳の低域 − 高域', sm.thMed == null ? '—' : `${sm.thMed >= 0 ? '+' : ''}${sm.thMed.toFixed(0)} dB`, '中央値。プラスほど低域が厚い。高域が測れた時間だけ'],
     ['近い耳の低域比', sm.lrMed == null ? '—' : `${sm.lrMed.toFixed(1)} dB`, '低域 ÷ 全帯域の中央値。0 に近いほどこもった暗い音。高域が消えても測れる'],
     ...(sm.ab ? [
-      [r.ab.what === 'eq' ? '聴き比べ: EQ あり' : r.ab.what === 'voice' ? '聴き比べ: 声の近さ あり' : '聴き比べ: 強調あり', `ゾクゾク ${f1(sm.ab.on.rt)} · 心地よさ ${f1(sm.ab.on.cm)}`, `記録 ${sm.ab.on.n} 件 · ${sm.ab.on.blocks} 区間 (記録なし ${sm.ab.on.empty}) · 音あり ${fmtT(sm.ab.on.sec)}`],
-      [r.ab.what === 'eq' ? '聴き比べ: EQ なし' : r.ab.what === 'voice' ? '聴き比べ: 声の近さ 0 dB' : '聴き比べ: 強調なし', `ゾクゾク ${f1(sm.ab.off.rt)} · 心地よさ ${f1(sm.ab.off.cm)}`, `記録 ${sm.ab.off.n} 件 · ${sm.ab.off.blocks} 区間 (記録なし ${sm.ab.off.empty}) · 音あり ${fmtT(sm.ab.off.sec)}`],
-      ['あり − なし', sm.ab.on.rt != null && sm.ab.off.rt != null ? `ゾクゾク ${sgn(sm.ab.on.rt - sm.ab.off.rt)} · 心地よさ ${sm.ab.on.cm != null && sm.ab.off.cm != null ? sgn(sm.ab.on.cm - sm.ab.off.cm) : '—'}` : '—', r.ab.what === 'eq' ? '比べたもの: ヘッドホンEQ のあり・なし。各 6 組以上の記録がないと、差は偶然の範囲です' : r.ab.what === 'voice' ? `比べたもの: 声の近さ ${r.ab.voice > 0 ? '+' : ''}${r.ab.voice} dB と 0 dB${r.ab.vcLoud === false ? ' (音量はそろえていない)' : r.ab.vcLoud ? ' (音量をそろえた)' : ''}。各 6 組以上の記録がないと、差は偶然の範囲です` : `強調の中身: 近さ ${LV_LAB[r.ab.near]} · 広がり ${LV_LAB[r.ab.wide]} · KU100 立体感 ${LV_LAB[r.ab.k3d || 0]}${r.ab.k3d && r.ab.k3p ? ' (' + [r.ab.k3p.lo !== false ? '低域' : '', r.ab.k3p.hi !== false ? '頭の影' : '', r.ab.k3p.ref !== false ? '反射' : ''].filter(Boolean).join('・') + ')' : ''}。各 6 組以上の記録がないと、差は偶然の範囲です`],
+      [r.ab.what === 'eq' ? '聴き比べ: EQ あり' : r.ab.what === 'voice' ? '聴き比べ: 声の近さ あり' : r.ab.what === 'rub' ? '聴き比べ: こすれ音の近さ あり' : '聴き比べ: 強調あり', `ゾクゾク ${f1(sm.ab.on.rt)} · 心地よさ ${f1(sm.ab.on.cm)}`, `記録 ${sm.ab.on.n} 件 · ${sm.ab.on.blocks} 区間 (記録なし ${sm.ab.on.empty}) · 音あり ${fmtT(sm.ab.on.sec)}`],
+      [r.ab.what === 'eq' ? '聴き比べ: EQ なし' : r.ab.what === 'voice' ? '聴き比べ: 声の近さ 0 dB' : r.ab.what === 'rub' ? '聴き比べ: こすれ音の近さ 0 dB' : '聴き比べ: 強調なし', `ゾクゾク ${f1(sm.ab.off.rt)} · 心地よさ ${f1(sm.ab.off.cm)}`, `記録 ${sm.ab.off.n} 件 · ${sm.ab.off.blocks} 区間 (記録なし ${sm.ab.off.empty}) · 音あり ${fmtT(sm.ab.off.sec)}`],
+      ['あり − なし', sm.ab.on.rt != null && sm.ab.off.rt != null ? `ゾクゾク ${sgn(sm.ab.on.rt - sm.ab.off.rt)} · 心地よさ ${sm.ab.on.cm != null && sm.ab.off.cm != null ? sgn(sm.ab.on.cm - sm.ab.off.cm) : '—'}` : '—', r.ab.what === 'eq' ? '比べたもの: ヘッドホンEQ のあり・なし。各 6 組以上の記録がないと、差は偶然の範囲です' : r.ab.what === 'rub' ? `比べたもの: こすれ音の近さ ${r.ab.rub > 0 ? '+' : ''}${r.ab.rub} dB (中心 ${((r.ab.rbF || 1130) / 1000).toFixed(2)} kHz) と 0 dB${r.ab.vcLoud === false ? ' (音量はそろえていない)' : r.ab.vcLoud ? ' (音量をそろえた)' : ''}。各 6 組以上の記録がないと、差は偶然の範囲です` : r.ab.what === 'voice' ? `比べたもの: 声の近さ ${r.ab.voice > 0 ? '+' : ''}${r.ab.voice} dB と 0 dB${r.ab.vcLoud === false ? ' (音量はそろえていない)' : r.ab.vcLoud ? ' (音量をそろえた)' : ''}。各 6 組以上の記録がないと、差は偶然の範囲です` : `強調の中身: 近さ ${LV_LAB[r.ab.near]} · 広がり ${LV_LAB[r.ab.wide]} · KU100 立体感 ${LV_LAB[r.ab.k3d || 0]}${r.ab.k3d && r.ab.k3p ? ' (' + [r.ab.k3p.lo !== false ? '低域' : '', r.ab.k3p.hi !== false ? '頭の影' : '', r.ab.k3p.ref !== false ? '反射' : ''].filter(Boolean).join('・') + ')' : ''}。各 6 組以上の記録がないと、差は偶然の範囲です`],
     ] : []),
     ['触られ感の記録', sm.nMarks ? `${sm.nMarks} 件` : '0 件', sm.nMarks ? `平均 ゾクゾク ${sm.meanRt.toFixed(1)} · 心地よさ ${sm.meanCalm == null ? '—' : sm.meanCalm.toFixed(1)}` : ''],
   ];
@@ -1624,7 +1665,7 @@ $('repStrip').addEventListener('pointerdown', stripPick);
 $('repStrip').addEventListener('pointerleave', (ev) => { if (ev.pointerType === 'mouse') { hovI = null; drawStrip(); showHover(); } });
 
 /* summary table: one row per measurement, so several runs line up in a spreadsheet */
-const SUM_HEAD = ['名前', 'トラック', '開始日時', '長さ(秒)', '音あり(%)', '合間(音ありのうち%)', 'LUFS', '奥(%)', '接触(%)', '近い(%)', '横(%)', '両耳で別々(%)', '頭のまわり(%)', '正面(%)', '中間(%)', '低域が測れた(%)', '低域|ILD|>=20dB(%)', '低域|ILD|>=10dB(%)', '高域が測れた(%)', '高域|ILD|>=15dB(%)', '高域|ILD|>=20dB(%)', '低域|ILD|中央値(dB)', '高域|ILD|中央値(dB)', '低域ILD平均(dB,正=左)', '左に寄った(%)', '右に寄った(%)', '左右の行き来(回/分)', 'IACC中央値', 'IACC 10%', 'IACC 90%', '低域ILD 1秒SD中央値(dB)', '高域ILD 1秒SD中央値(dB)', '近い耳の低域-高域 中央値(dB)', '近い耳の低域比 中央値(dB)', '触られ感の記録数', '平均ゾクゾク', '平均心地よさ', '聴く耳', 'マイク', '3Dio補完の最大(dB)', '近さの強調', '広がりの強調', 'KU100立体感', '声の近さ(dB)', '声の近さの中心(Hz)', '聴き比べ', '比べたもの', 'あり 記録数', 'あり ゾクゾク', 'あり 心地よさ', 'なし 記録数', 'なし ゾクゾク', 'なし 心地よさ', '途中で曲が変わった', '記録した版'];
+const SUM_HEAD = ['名前', 'トラック', '開始日時', '長さ(秒)', '音あり(%)', '合間(音ありのうち%)', 'LUFS', '奥(%)', '接触(%)', '近い(%)', '横(%)', '両耳で別々(%)', '頭のまわり(%)', '正面(%)', '中間(%)', '低域が測れた(%)', '低域|ILD|>=20dB(%)', '低域|ILD|>=10dB(%)', '高域が測れた(%)', '高域|ILD|>=15dB(%)', '高域|ILD|>=20dB(%)', '低域|ILD|中央値(dB)', '高域|ILD|中央値(dB)', '低域ILD平均(dB,正=左)', '左に寄った(%)', '右に寄った(%)', '左右の行き来(回/分)', 'IACC中央値', 'IACC 10%', 'IACC 90%', '低域ILD 1秒SD中央値(dB)', '高域ILD 1秒SD中央値(dB)', '近い耳の低域-高域 中央値(dB)', '近い耳の低域比 中央値(dB)', '触られ感の記録数', '平均ゾクゾク', '平均心地よさ', '聴く耳', 'マイク', '3Dio補完の最大(dB)', '近さの強調', '広がりの強調', 'KU100立体感', '声の近さ(dB)', '声の近さの中心(Hz)', 'こすれ音の近さ(dB)', 'こすれ音の中心(Hz)', '聴き比べ', '比べたもの', 'あり 記録数', 'あり ゾクゾク', 'あり 心地よさ', 'なし 記録数', 'なし ゾクゾク', 'なし 心地よさ', '途中で曲が変わった', '記録した版'];
 const nz = (v, d) => (v == null ? '' : Number(v.toFixed(d)));
 function sumRow(r) {
   const s = summarize(r), sh = s.shown, sd = s.sL + s.sR;
@@ -1632,7 +1673,7 @@ function sumRow(r) {
     ...KORD.map((k) => pcN(s.cnt[KI[k]], sh)),
     pcN(s.loN, s.act), pcN(s.lo20, s.loN), pcN(s.lo10, s.loN), pcN(s.hiN, s.act), pcN(s.hi15, s.hiN), pcN(s.hi20, s.hiN),
     nz(s.loMed, 1), nz(s.hiMed, 1), nz(s.loMean, 1), pcN(s.sL, sd), pcN(s.sR, sd), nz(s.flipsMin, 1), nz(s.iaMed, 2), nz(s.ia10, 2), nz(s.ia90, 2),
-    nz(s.sdLo, 1), nz(s.sdHi, 1), nz(s.thMed, 1), nz(s.lrMed, 1), s.nMarks, nz(s.meanRt, 1), nz(s.meanCalm, 1), r.mon || '', r.mic || '', r.shade || 0, LV_LAB[r.near || 0], LV_LAB[r.wide || 0], LV_LAB[r.k3d || 0], r.voice ?? 0, r.vcF ?? 3200, r.ab ? 1 : 0, r.ab ? (r.ab.what === 'eq' ? 'ヘッドホンEQ' : r.ab.what === 'voice' ? '声の近さ' : '強調') : '', ...(s.ab ? [s.ab.on.n, nz(s.ab.on.rt, 1), nz(s.ab.on.cm, 1), s.ab.off.n, nz(s.ab.off.rt, 1), nz(s.ab.off.cm, 1)] : ['', '', '', '', '', '']), r.changed ? 1 : 0, r.v || 5];
+    nz(s.sdLo, 1), nz(s.sdHi, 1), nz(s.thMed, 1), nz(s.lrMed, 1), s.nMarks, nz(s.meanRt, 1), nz(s.meanCalm, 1), r.mon || '', r.mic || '', r.shade || 0, LV_LAB[r.near || 0], LV_LAB[r.wide || 0], LV_LAB[r.k3d || 0], r.voice ?? 0, r.vcF ?? 3200, r.rub ?? 0, r.rbF ?? 1130, r.ab ? 1 : 0, r.ab ? (r.ab.what === 'eq' ? 'ヘッドホンEQ' : r.ab.what === 'voice' ? '声の近さ' : '強調') : '', ...(s.ab ? [s.ab.on.n, nz(s.ab.on.rt, 1), nz(s.ab.on.cm, 1), s.ab.off.n, nz(s.ab.off.rt, 1), nz(s.ab.off.cm, 1)] : ['', '', '', '', '', '']), r.changed ? 1 : 0, r.v || 5];
 }
 const ROW_HEAD = ['経過(秒)', '再生位置(秒)', '状態(表示)', '状態(その瞬間)', '寄った側', '低域ILD(dB,正=左)', '高域ILD(dB,正=左)', 'IACC', '近い耳の低域-高域(dB)', 'レベル(dBFS)', '近い耳の低域比(dB)', '聴き比べ(1=強調あり)', '聴き比べの区間', '触られ感(ゾクゾク/心地よさ 場所)'];
 function rowsTable(r) {
@@ -1712,10 +1753,11 @@ async function loadRuns() { try { runs = await DB.all('runs'); } catch (e) { run
 $('runStart').addEventListener('click', () => {
   const wantAB = $('runAB').checked, abWhat = $('abWhat').value;
   if (wantAB && abWhat === 'voice' && !S.voice) { showMsg($('runMsg'), '聴き比べには、声の近さを 0 以外にしてください。', true); return; }
+  if (wantAB && abWhat === 'rub' && !S.rub) { showMsg($('runMsg'), '聴き比べには、こすれ音の近さを 0 以外にしてください。', true); return; }
   if (wantAB && abWhat === 'eq' && !(S.eqOn && eq.filters.length)) { showMsg($('runMsg'), '聴き比べには、ヘッドホンEQ を読み込んでオンにしてください。', true); return; }
   if (wantAB && abWhat === 'enh' && !S.near && !S.wide && !k3Eff()) { showMsg($('runMsg'), '聴き比べには、ゾクゾクの強調 (近さか広がり) か KU100 立体感を弱以上にしてください (KU100 立体感はマイクが KU100 のときだけ)。', true); return; }
   const nm = $('runName').value.trim() || (cur ? cur.name : '') || '測定';
-  run = { ab: wantAB ? { what: abWhat, voice: S.voice, vcLoud: S.vcLoud, seq: abSeq(960), near: S.near, wide: S.wide, k3d: k3Eff(), k3p: Object.assign({}, S.k3p), b: 0, start: 0 } : null, near: S.near, wide: S.wide, k3d: k3Eff(), voice: S.voice, vcF: S.vcF, name: nm, trackId: cur ? cur.id : null, trackName: cur ? cur.name : '', folder: cur ? cur.folder || '' : '', startedAt: Date.now(), rows: [], lb: [], marks: [], mon: S.mon, shade: shadeDb(), mic: S.mic === 'auto' ? '自動:' + (effMic() ? MIC_LAB[effMic()] : '未判定') : MIC_LAB[S.mic], vcLoud: S.vcLoud, changed: false, v: 17 };
+  run = { ab: wantAB ? { what: abWhat, voice: S.voice, rub: S.rub, rbF: S.rbF, vcLoud: S.vcLoud, seq: abSeq(960), near: S.near, wide: S.wide, k3d: k3Eff(), k3p: Object.assign({}, S.k3p), b: 0, start: 0 } : null, near: S.near, wide: S.wide, k3d: k3Eff(), voice: S.voice, vcF: S.vcF, rub: S.rub, rbF: S.rbF, name: nm, trackId: cur ? cur.id : null, trackName: cur ? cur.name : '', folder: cur ? cur.folder || '' : '', startedAt: Date.now(), rows: [], lb: [], marks: [], mon: S.mon, shade: shadeDb(), mic: S.mic === 'auto' ? '自動:' + (effMic() ? MIC_LAB[effMic()] : '未判定') : MIC_LAB[S.mic], vcLoud: S.vcLoud, changed: false, v: 18 };
   $('runStart').hidden = true; $('runStop').hidden = false; $('runName').disabled = true; $('runAB').disabled = true;
   if (run.ab && run.ab.what === 'eq') $('eqOn').disabled = true;
   if (run.ab) { loopWrap = false; abTarget = run.ab.what || 'enh'; abCond = run.ab.seq[0]; enhLock(true); enhSend(); sendEq(); $('abWhat').disabled = true; }
@@ -1807,6 +1849,7 @@ for (const [k, id] of Object.entries(SH)) $(id).addEventListener('click', () => 
 for (const k of Object.keys(MIC_LAB)) $('mic_' + k).addEventListener('click', () => { S.mic = k; store.set('mic', k); applyShade(); showMic(); });
 setShade(S.shade); showMic();
 /* ---------------- tingle emphasis (v9) ---------------- */
+const RB_IDS = { '-3': 'rb_m3', '-2': 'rb_m2', '-1': 'rb_m1', '0': 'rb_0', '1': 'rb_p1', '2': 'rb_p2', '3': 'rb_p3' };
 const VC_IDS = { '-3': 'vc_m3', '-2': 'vc_m2', '-1': 'vc_m1', '0': 'vc_0', '1': 'vc_p1', '2': 'vc_p2', '3': 'vc_p3' };
 const NR_K = [0, 0.15, 0.3, 0.5], WD_DB = [0, 1, 2, 3], LV_LAB = ['オフ', '弱', '中', '強'];
 let abCond = null; // null: no blind comparison; 1: emphasis on; 0: emphasis off
@@ -1817,6 +1860,7 @@ function enhSend() {
   const on = enhOn();
   post({ type: 'k3d', lv: on ? k3Eff() : 0 }); post({ type: 'k3parts', p: S.k3p });
   post({ type: 'voiceF', f: S.vcF }); post({ type: 'voice', db: abCond != null && abTarget === 'voice' && !abCond ? 0 : S.voice }); post({ type: 'voiceLoud', on: S.vcLoud });
+  post({ type: 'rubF', f: S.rbF }); post({ type: 'rub', db: abCond != null && abTarget === 'rub' && !abCond ? 0 : S.rub }); showRub();
   showVoice();
   post({ type: 'near', k: on ? NR_K[S.near] : 0 });
   post({ type: 'wide', w: on ? Math.pow(10, WD_DB[S.wide] / 20) - 1 : 0 });
@@ -1834,7 +1878,7 @@ function showEnh() {
   const t = (v) => (v < 0.05 ? '0' : '−' + v.toFixed(1));
   $('enhNow').textContent = `近さ ${LV_LAB[S.near]}: いま 左耳 ${t(cl)} dB / 右耳 ${t(cr)} dB · 広がり ${LV_LAB[S.wide]}: いま +${(20 * Math.log10(1 + (f.wd || 0))).toFixed(1)} dB`;
 }
-function enhLock(on) { for (const id of Object.values(VC_IDS)) $(id).disabled = on; $('vcFr').disabled = on; $('vcFdef').disabled = on; $('vcLoud').disabled = on; for (let i = 0; i < 4; i++) { $('nr_' + i).disabled = on; $('wd_' + i).disabled = on; $('k3_' + i).disabled = on; } for (const k of ['lo', 'hi', 'ref']) $('k3p_' + k).disabled = on; }
+function enhLock(on) { for (const id of Object.values(VC_IDS)) $(id).disabled = on; $('vcFr').disabled = on; $('vcFdef').disabled = on; $('vcLoud').disabled = on; for (const id of Object.values(RB_IDS)) $(id).disabled = on; $('rbFr').disabled = on; $('rbFdef').disabled = on; for (let i = 0; i < 4; i++) { $('nr_' + i).disabled = on; $('wd_' + i).disabled = on; $('k3_' + i).disabled = on; } for (const k of ['lo', 'hi', 'ref']) $('k3p_' + k).disabled = on; }
 function setK3(v) { S.k3d = v; store.set('k3d', v); for (let i = 0; i < 4; i++) $('k3_' + i).setAttribute('aria-pressed', String(i === v)); enhSend(); }
 function showK3() {
   if (!S.k3d) { $('k3Now').textContent = 'オフ'; return; }
@@ -1870,6 +1914,25 @@ for (const [k, id] of Object.entries(VC_IDS)) $(id).addEventListener('click', ()
 $('vcFr').addEventListener('change', () => setVoiceF(3200 * Math.pow(2, (Number($('vcFr').value) - 8) / 24)));
 $('vcFr').addEventListener('input', () => { $('vcF').textContent = `中心 ${(3.2 * Math.pow(2, (Number($('vcFr').value) - 8) / 24)).toFixed(2)} kHz`; });
 $('vcFdef').addEventListener('click', () => setVoiceF(3200));
+function rbLoudText() { const f = FR[FR.length - 1], vl = f && f.vl ? 20 * Math.log10(f.vl) : 0;
+  return !S.vcLoud ? ' · 音量はそろえていません' : !f ? ' · 音量をそろえます' : ` · 音量補正 ${Math.abs(vl) < 0.05 ? '0.0' : (vl > 0 ? '+' : '−') + Math.abs(vl).toFixed(1)} dB`; }
+function showRubNow() {
+  $('rbNow').textContent = abCond != null && abTarget === 'rub' ? '聴き比べ中です (あり・なしは伏せています)。'
+    : S.rub === 0 ? '0 dB (そのまま)' : `${S.rub > 0 ? '+' : '−'}${Math.abs(S.rub)} dB · こすれ音が${S.rub > 0 ? '前に出ます' : '一歩引きます'}${rbLoudText()}`;
+}
+function showRub() {
+  for (const [k, id] of Object.entries(RB_IDS)) $(id).setAttribute('aria-pressed', String(Number(k) === S.rub));
+  showRubNow();
+  $('rbF').textContent = `中心 ${(S.rbF / 1000).toFixed(2)} kHz${S.rbF === 1130 ? ' (既定)' : ''}`;
+  $('rbFr').value = Math.round(12 * Math.log2(S.rbF / 800));
+}
+const rbStep = (i) => Math.round(800 * Math.pow(2, i / 12) / 10) * 10;
+function setRubF(f) { S.rbF = clamp(Math.round(f), 800, 1600); store.set('rbF', S.rbF); enhSend(); }
+function setRub(v) { S.rub = v; store.set('rub', v); enhSend(); }
+for (const [k, id] of Object.entries(RB_IDS)) $(id).addEventListener('click', () => setRub(Number(k)));
+$('rbFr').addEventListener('change', () => setRubF(rbStep(Number($('rbFr').value))));
+$('rbFr').addEventListener('input', () => { $('rbF').textContent = `中心 ${(rbStep(Number($('rbFr').value)) / 1000).toFixed(2)} kHz`; });
+$('rbFdef').addEventListener('click', () => setRubF(1130));
 $('vcLoud').addEventListener('change', () => { S.vcLoud = $('vcLoud').checked; store.set('vcLoud', S.vcLoud); enhSend(); });
 setNear(S.near); setWide(S.wide); setK3(S.k3d); k3Ready = true;
 setTog('limOn', S.lim); $('limOn').addEventListener('click', () => { S.lim = !S.lim; store.set('lim', S.lim); setTog('limOn', S.lim); post({ type: 'lim', on: S.lim }); sendGain(); });
@@ -2181,10 +2244,10 @@ $('libClearYes').addEventListener('click', async () => {
 });
 
 /* ---------------- device profiles (v9) ---------------- */
-const PROF_KEYS = ['target', 'trim', 'eqText', 'eqOn', 'shade3', 'near', 'wide', 'k3d', 'k3p', 'voice', 'vcF'];
+const PROF_KEYS = ['target', 'trim', 'eqText', 'eqOn', 'shade3', 'near', 'wide', 'k3d', 'k3p', 'voice', 'vcF', 'rub', 'rbF'];
 const rawSet = store.set;
 let profLoading = false;
-function profSnapshot() { return { target: S.target, trim: S.trim, eqText: S.eqText, eqOn: S.eqOn, shade3: S.shade, near: S.near, wide: S.wide, k3d: S.k3d, k3p: Object.assign({}, S.k3p), voice: S.voice, vcF: S.vcF }; }
+function profSnapshot() { return { target: S.target, trim: S.trim, eqText: S.eqText, eqOn: S.eqOn, shade3: S.shade, near: S.near, wide: S.wide, k3d: S.k3d, k3p: Object.assign({}, S.k3p), voice: S.voice, vcF: S.vcF, rub: S.rub, rbF: S.rbF }; }
 let profiles = store.get('profiles', null), profId = store.get('prof', null);
 if (!Array.isArray(profiles) || !profiles.length) {
   const c = profSnapshot(); profiles = [{ id: 1, name: 'ヘッドホン', cfg: c }, { id: 2, name: 'イヤホン', cfg: Object.assign({}, c) }]; profId = 1;
@@ -2201,7 +2264,7 @@ function profApply(id) {
   S.trim = c.trim ?? 0; store.set('trim', S.trim); $('trim').value = S.trim; $('o_trim').textContent = `${S.trim >= 0 ? '+' : ''}${Number(S.trim).toFixed(1)} dB`;
   S.eqText = c.eqText || ''; store.set('eqText', S.eqText); $('eqText').value = S.eqText;
   S.eqOn = !!c.eqOn; store.set('eqOn', S.eqOn); setTog('eqOn', S.eqOn); applyEqText(S.eqText, false);
-  setShade(c.shade3 ?? 3); if (abCond == null) { setNear(c.near ?? 0); setWide(c.wide ?? 0); setK3(c.k3d ?? 0); S.k3p = Object.assign({ lo: true, hi: true, ref: true }, c.k3p || {}); store.set('k3p', S.k3p); showK3p(); S.voice = c.voice ?? 0; store.set('voice', S.voice); S.vcF = c.vcF ?? 3200; store.set('vcF', S.vcF); enhSend(); }
+  setShade(c.shade3 ?? 3); if (abCond == null) { setNear(c.near ?? 0); setWide(c.wide ?? 0); setK3(c.k3d ?? 0); S.k3p = Object.assign({ lo: true, hi: true, ref: true }, c.k3p || {}); store.set('k3p', S.k3p); showK3p(); S.voice = c.voice ?? 0; store.set('voice', S.voice); S.vcF = c.vcF ?? 3200; store.set('vcF', S.vcF); S.rub = c.rub ?? 0; store.set('rub', S.rub); S.rbF = c.rbF ?? 1130; store.set('rbF', S.rbF); enhSend(); }
   profLoading = false; sendGain(); renderProfs(); $('devNotice').hidden = true; rfRender(); rfShow();
 }
 function renderProfs() {
