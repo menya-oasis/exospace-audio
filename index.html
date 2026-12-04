@@ -143,6 +143,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
 .walls .nb { width: 100%; min-width: 0; padding: 2px 4px; }
 .msg { font-size: 13px; overflow-wrap: anywhere; }
 .msg.err { color: var(--floor); }
+.ctl.dim { opacity: .55; }
 .btn.small { min-height: 36px; padding: 5px 12px; font-size: 13px; }
 .seg3 { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin: 6px 0; }
 .seg3 button { border: 0; background: transparent; min-height: 42px; font-weight: 700; }
@@ -395,6 +396,15 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       <button class="btn small" id="hrPaste">貼り付けた内容を読み込む</button>
     </details>
     <div class="hint">ear-hrtf-lab などで作った、「Channel: L / R」と「GraphicEQ:」の行のテキストを読み込みます。左右の耳ごとに、位相が遅れない(最小位相の)フィルタにして、EQのあとに掛けます。方向ごとの測定データ(SOFAファイルなど)には対応していません。</div>
+  </section>
+
+  <section class="group" aria-label="頭の大きさ" id="headSec">
+    <h2>頭の大きさ</h2>
+    <div class="sw">
+      <div class="t"><b>測った頭を音に使う</b><span id="headUseTxt"></span></div>
+      <button class="tog" id="headOn" aria-pressed="false" aria-label="測った頭を音に使う"></button>
+    </div>
+    <div id="headBox"></div>
   </section>
 
   <section class="group" aria-label="出力">
@@ -881,12 +891,14 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   // Pro 11 v4: floor and ceiling reflections
   // ------------------------------------------------------------------------------------------------
   const C_SOUND = 343.0, HEAD_RADIUS_M = 0.0875, SPEAKER_AZ_DEG = 30.0, REF_SURF = [0.6, 0.8];
+  /** the listener's own head (cfg.head_a, the equivalent sphere radius in m, from 頭の大きさ); the PC models' 8.75 cm otherwise */
+  function headRadiusOf(cfg) { const v = Number(cfg && cfg.head_a); return cfg && cfg.head_a != null && v >= 0.06 && v <= 0.13 ? v : HEAD_RADIUS_M; }
   const V4_DEFAULTS = { vert: 0.3, ceiling_m: 2.7, ear_m: 1.2, elev: 1.0, notch_hz: 0.0 };
 
-  function imageItdS(d, dz) {
+  function imageItdS(d, dz, a) {
     const az = SPEAKER_AZ_DEG * PI / 180, x = d * Math.sin(az);
     const th = Math.asin(clip(x / Math.sqrt(d * d + dz * dz), -1.0, 1.0));
-    return HEAD_RADIUS_M / C_SOUND * (th + Math.sin(th));
+    return (a || HEAD_RADIUS_M) / C_SOUND * (th + Math.sin(th));
   }
   function normaliseV4(cfg) {
     const p = Object.assign({}, V4_DEFAULTS);
@@ -899,6 +911,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     if (Array.isArray(fr) && fr.length === 3 && Array.isArray(cr) && cr.length === 3) {
       p.floor_refl = fr.map((v) => clip(Number(v), 0.0, 1.2)); p.ceil_refl = cr.map((v) => clip(Number(v), 0.0, 1.2));
     } else { p.floor_refl = null; p.ceil_refl = null; }
+    p.head_a = headRadiusOf(cfg);
     return p;
   }
 
@@ -929,7 +942,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
           if (Math.abs(gl) > 0.05) sos.push(shelf('low', 400.0, gl, fs));
           if (Math.abs(gh) > 0.05) sos.push(shelf('high', 3500.0, gh, fs));
         }
-        for (const side of [1.0, -1.0]) rows.push({ t, side, g, sos, itd: imageItdS(d, dz) });
+        for (const side of [1.0, -1.0]) rows.push({ t, side, g, sos, itd: imageItdS(d, dz, v4.head_a) });
       });
       const n = rows.length;
       this.n = n;
@@ -2204,7 +2217,8 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   // centre early reflections, exospace_lfsan.py).  Float64 like the PC kernel; every table is derived by the same formulas.
   // ======================================================================================================================
   const A8_N_ER = 18, A8_N_FDN = 16, A8_N_AIR = 28, A8_N_UM = 6, A8_LFO_STEP = 16, A8_N_SMOOTH = 7, A8_N_PRM = 35, A8_NCOL = 17;
-  const A8_C = 343.0, A8_HEAD_A = 0.0875, A8_TAU = 40.0, A8_DIST_REF = 1.2, A8_ER5_CAL = 1.3706, A8_AIR6_CAL = 1.0403;
+  let A8_HEAD_A = 0.0875;   // the sphere head of the snapshot in progress (a8Derive / the CER rig set it; 8.75 cm = the PC)
+  const A8_C = 343.0, A8_TAU = 40.0, A8_DIST_REF = 1.2, A8_ER5_CAL = 1.3706, A8_AIR6_CAL = 1.0403;
   // parameter vector (AIR4 layout)
   const P_ER_G = 0, P_LATE_G = 1, P_AIR_G = 2, P_DUCK_DEPTH = 3, P_ER_S = 4, P_LATE_S = 5, P_EXT = 6;
   const P_A_LOW_M = 7, P_A_LOW_S = 8, P_A_HF = 9, P_PRE = 10, P_DUCK_THR = 11, P_DUCK_SLOPE = 12, P_AP_G = 13, P_MOD_DEPTH = 14;
@@ -2482,7 +2496,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     for (let k = 0; k <= h2; k++) {
       const fr = k * fs / nFft, x = 2.0 * PI * fr * dM / A8_C;
       let g0 = 1.0; if (x > 1e-9) g0 = Math.sin(x) / x; if (x >= PI) g0 = 0.0;
-      const g1 = a8SphereCoh(fr);
+      const g1 = a8SphereCoh(fr * A8_HEAD_A / 0.0875);   // the table is for the 8.75 cm sphere: same ka
       let gam = amount * distScale * ((1.0 - model) * g0 + model * g1);
       const xl = clip((fr - LF_FULL_HZ) / (LF_END_HZ - LF_FULL_HZ), 0.0, 1.0), low = 0.5 + 0.5 * Math.cos(PI * xl);
       gam = clip(gam * (1.0 - lf * low), -0.995, 0.995);
@@ -2495,6 +2509,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   function a8Derive(c, fs, cache) {
     const f = (k, d) => { const v = Number(c[k]); return c[k] != null && v === v ? v : d; };
     const sn = {};
+    A8_HEAD_A = sn.headA = headRadiusOf(c);
     // ---- AIR6: distance / morph move the AIR5 parameters ("eff") ----------------------------------------------------------
     const morph = clip(f('air6_morph', 0.0), -1.0, 1.0), dist = clip(f('air6_distance', A8_DIST_REF), 0.3, 8.0);
     let itdg = f('air5_itdg_ms', 12.5) * clip(Math.sqrt(A8_DIST_REF / dist), 0.75, 1.35), style = f('air5_er_style', 0.3), ceilG = f('air5_ceiling', 0.6);
@@ -2612,7 +2627,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     sn.cohHm = sn.cohHs = null;
     if (cAmt > 1e-6) {
       const scale = (model > 0.0 || link > 0.0) ? clip(Math.pow(rg, -0.3 * link), 0.7, 1.3) : 1.0, dM = clip(f('air4_coh_d_cm', 17.5), 10.0, 25.0) * 0.01;
-      const key = [fs, cAmt.toFixed(4), dM.toFixed(4), model.toFixed(3), scale.toFixed(4), lf.toFixed(3)].join('|');
+      const key = [fs, cAmt.toFixed(4), dM.toFixed(4), model.toFixed(3), scale.toFixed(4), lf.toFixed(3), A8_HEAD_A].join('|');
       let v = cache.coh.get(key);
       if (!v) { v = a8CohFilters(fs, cAmt, dM, model, scale, lf); if (cache.coh.size > 16) cache.coh.clear(); cache.coh.set(key, v); }
       sn.cohHm = v[0]; sn.cohHs = v[1];
@@ -2814,6 +2829,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       for (const k of Object.keys(D)) c[k] = D[k];
       for (const k of Object.keys(c)) if (/^air[3-8]_/.test(k) && prm[k] != null) c[k] = num(k, c[k]);
       c.air4_notch_hz = num('air4_notch_hz', 0.0);
+      if (prm.head_a != null && headRadiusOf(prm) !== HEAD_RADIUS_M) c.head_a = headRadiusOf(prm);   // the listener's own head
       for (const k of A8_CH_KEYS) c[k] = chValue(prm, k, k in D ? D[k] : num(k, A8_CORE_DEFAULTS[k]));
       return c;
     }
@@ -2853,14 +2869,15 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     _newCer(sn) {
       const fs = this.fs;
       if (!this.cerBp) this.cerBp = a8BandPass2(A8_CER_BAND[0], Math.min(A8_CER_BAND[1], 0.45 * fs), fs);
+      A8_HEAD_A = sn.headA;
       const rig = new A8CerRig(fs, sn.cerMs, sn.notchHz), unit = a8CerUnit(rig, this.cerBp, fs);
-      return { rig, key: sn.cerMs + '|' + sn.notchHz, unit, amount: -1 };
+      return { rig, key: sn.cerMs + '|' + sn.notchHz + '|' + sn.headA, unit, amount: -1 };
     }
     _centre(n, inL, inR, outL, outR, sn) {
       const fs = this.fs, nf = Math.max(1, Math.trunc(A8_CER_FADE_S * fs));
       let c = this.cer;
       if (sn.cer > 0.0) {
-        const key = sn.cerMs + '|' + sn.notchHz;
+        const key = sn.cerMs + '|' + sn.notchHz + '|' + sn.headA;
         if (!c || c.key !== key) {
           if (c) this.cerOld = { rig: c.rig, left: nf };
           c = this.cer = this._newCer(sn); this.cerIn = 0;
@@ -3629,7 +3646,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   // block (an AudioWorklet must never do a big FFT in one block). Only the noise of the diffuse tail differs from the
   // PC (numpy's generator is not reproduced; it is the same kind of noise with the same envelope).
   // ======================================================================================================================
-  const RM_C = 343.0, RM_HEAD_A = 0.0875, RM_EAR_AZ = 100.0, RM_KN = 1024, RM_KLEAD = 160;
+  const RM_C = 343.0, RM_EAR_AZ = 100.0, RM_KN = 1024, RM_KLEAD = 160;
   const RM_OCT = [63.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0];
   const RM_MATERIALS = {
     standard: [[0.15, 0.15, 0.10], 0.15, 0.20, 0.15],
@@ -3819,9 +3836,10 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     for (let m = 1; m + 1 < nmax; m++) { const p2 = new Float64Array(n); for (let j = 0; j < n; j++) p2[j] = ((2 * m + 1) * ct[j] * P[m][j] - m * P[m - 1][j]) / (m + 1); P.push(p2); }
     return P;
   }
+  let RM_HEAD_A = 0.0875;   // the sphere head of the build in progress (buildBrir sets it from cfg.head_a; 8.75 cm = the PC)
   const RM_SPH = {};
   function sphereTable(fs) {
-    const key = fs + ':' + RM_KN; if (RM_SPH[key]) return RM_SPH[key];
+    const key = fs + ':' + RM_KN + ':' + RM_HEAD_A; if (RM_SPH[key]) return RM_SPH[key];
     const f = rmRfftFreq(RM_KN, fs), nb = f.length, nth = 181, th = new Float64Array(nth), ct = new Float64Array(nth);
     for (let i = 0; i < nth; i++) { th[i] = i * Math.PI / 180.0; ct[i] = Math.cos(th[i]); }
     const nmax = Math.trunc(2 * Math.PI * f[nb - 1] * RM_HEAD_A / RM_C) + 32, P = rmLegendreAll(nmax, ct);
@@ -3851,9 +3869,9 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     return { f: T.f, p: out };
   }
   function rmGeomspace(a, b, n) { const la = Math.log10(a), lb = Math.log10(b), o = new Float64Array(n); for (let i = 0; i < n; i++) o[i] = Math.pow(10, la + (lb - la) * i / (n - 1)); o[0] = a; o[n - 1] = b; return o; }
-  let RM_COH = null;
+  const RM_COH = {};
   function sphereCoherenceGrid() {
-    if (RM_COH) return RM_COH;
+    if (RM_COH[RM_HEAD_A]) return RM_COH[RM_HEAD_A];
     const sep = 360.0 - 2.0 * RM_EAR_AZ, cth = Math.cos(sep * Math.PI / 180.0), grid = rmGeomspace(20.0, 24000.0, 220), g = new Float64Array(220);
     for (let i = 0; i < 220; i++) {
       const x = 2.0 * Math.PI * grid[i] * RM_HEAD_A / RM_C, M = Math.trunc(x) + 25, b = sphBessel(M, x), P = rmLegendreAll(M, [cth]);
@@ -3861,7 +3879,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       for (let m = 0; m < M; m++) { const ar = x * x * b.djn[m], ai = x * x * b.dyn[m], wm = (2 * m + 1) / (ar * ar + ai * ai); s += wm * P[m][0]; w += wm; }
       g[i] = s / w;
     }
-    return (RM_COH = { lg: Array.from(grid, Math.log), g: Array.from(g) });
+    return (RM_COH[RM_HEAD_A] = { lg: Array.from(grid, Math.log), g: Array.from(g) });
   }
   function rmPeq(fs, f0, gain, q) {
     if (Math.abs(gain) < 1e-3 || f0 >= 0.45 * fs || f0 < 20.0) return [1, 0, 0, 1, 0, 0];
@@ -4092,6 +4110,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   }
   /** build_brir(cfg, fs): returns {parts, info} (parts: spectra the response is assembled from) */
   function buildBrir(cfg, fs, opts) {
+    RM_HEAD_A = headRadiusOf(cfg);
     opts = opts || {}; const t0 = Date.now(), p = rmParams(cfg);
     // (room_auto_place is not ported: it needs the full bass search; the GUI default is off)
     const g = rmGeometry(p), dims = g.dims, L = g.L, spk = g.spk, [W, D, H] = dims, V = W * D * H;
@@ -4411,7 +4430,8 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     for (const k of ['p21_room_width', 'p21_room_front', 'p21_room_back', 'p21_room_height', 'wall_faces_6d', 'audience_absorb_low', 'air_temp', 'air_humidity']) if (S[k] !== undefined) c[k] = S[k];
     if ((S.room_spk_dist === undefined || S.room_spk_dist === null) && S.r_distance !== undefined) { const v = Number(S.r_distance); if (isFinite(v)) c.room_spk_dist = v; }
     if (!S.room_notch_hz) c.room_notch_hz = notchHz > 0 ? notchHz : 0.0;
-    if (S._rearOpts) c._rearOpts = S._rearOpts;              // tests: numpy's noise for the rear speakers
+    if (S._rearOpts) c._rearOpts = S._rearOpts;
+    if (S.head_a != null && headRadiusOf(S) !== HEAD_RADIUS_M) c.head_a = headRadiusOf(S);   // the listener's own head (頭の大きさ)              // tests: numpy's noise for the rear speakers
     // personal HRTF: each ear's own N1 / N2 (main_engine RoomEngineBridge: hrtf_notches), unless set in the settings
     const ears = S._hrEars;
     if (ears) for (const [lr, ch] of [['l', 'L'], ['r', 'R']]) { const v = ears[ch] || [0, 0];
@@ -5113,7 +5133,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
         if (this.taps) { this.oldTaps = this.taps; this.oldVt = this.vtaps; this.xfLeft = this.xfLen; }
         this.taps = nt; this.geoKey = gk; this.vKey = null;
       }
-      const vk = [p.dist, v4.ceiling_m, v4.ear_m, v4.elev, Math.round(v4.notch_hz * 10), JSON.stringify(v4.floor_refl), JSON.stringify(v4.ceil_refl)].join('|');
+      const vk = [p.dist, v4.ceiling_m, v4.ear_m, v4.elev, Math.round(v4.notch_hz * 10), JSON.stringify(v4.floor_refl), JSON.stringify(v4.ceil_refl), v4.head_a].join('|');
       if (vk !== this.vKey) {
         const nv = new VertTaps(this.fs, p.dist, v4);
         if (this.vtaps && !this.oldVt) { this.oldVt = this.vtaps; this.xfLeft = Math.max(this.xfLeft, this.xfLen); }
@@ -5411,7 +5431,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     Engine, Limiter, MODE_CLASSES, buildSpeakerIr, EqFirStage, designFirPair, parseEqPc, fpDpss, fpRfft, fpIrfft, fpPchip, fpWindow, ExStage, exHilbert, exButterHp2,
     buildBrir, rmAssemble, CenterUpmix, CenterConv, rmCenterOf, rmCenterDelta, rmDefaultsFor, rmLayoutOf, rmRearShareOf, rmApplyRear, rmImagePart, rmTorsoReflection, RM_LAYOUTS, roomResponse, pro22Response, roomBuild, roomCoreConfig, roomConvPlan, RoomConv, RoomMode, rmRfft, rmIrfft, rmFft, sphereTable, sphBessel, rmParams, rmFaceMaterial, rmEyring, rmLayout, rmButterResp, rmMinPhase, ROOM_DEFAULTS, P22_DEFAULTS, Pro10V3, Pro12V2, Pro13, Pro14V2, Pro15, Pro16, Pro17, Air8, Pro21, WetShaper, wetShapeFir, directivityNodesDb, chValue, GainRamp,
     BauerV3, Bs2b, Fdn, TapSet: makeTapSet, VertTaps, Cascade, calibrationScale,
-    designBauerV3, normaliseParams, normaliseV4, levelsDb, rtScale, butterHP2, peaking, shelf, lowpass1,
+    designBauerV3, normaliseParams, normaliseV4, headRadiusOf, levelsDb, rtScale, butterHP2, peaking, shelf, lowpass1,
     DEFAULTS, V4_DEFAULTS, ENGINE_DEFAULTS, FDN_MS, AP_MS,
     parseEQ, eqDb, eqPreDb, eqMagDb, eqFilterCoefs, hrParse, hrDb, hrKeepGain, hrInterp, hrNotchOf, hrNotchesOf, hrDesign, designPost, PostChain, PConv, minPhaseFirDb,
     pro21Check, pro21Events, P21_DEFAULTS, P21_REFL, P21_SURF,
@@ -5428,7 +5448,7 @@ const LS = 'exospace-mobile-v1';
 
 // ---- settings (the PC engine's defaults) ------------------------------------------------------------------------
 const DEFAULTS = {
-  bauerOn: true, bauer_depth: 0.5, spatialOn: true, bypass: false, gain_db: 0,
+  bauerOn: true, bauer_depth: 0.5, spatialOn: true, bypass: false, gain_db: 0, headOn: true,
   er_db: -22, late_db: -24, rt_low: 1.2, rt_high: 0.6, vert: 0.3,
   geom: 'ovoid_torus', dist: 1.2, itd_ms: 0.9, coh_lf: 0.7, coh_hf: 0.15,
   p_envelop: 75, p_live: 50, p_intimate: 50, ceiling_m: 2.7, ear_m: 1.2, elev: 1,
@@ -5694,6 +5714,217 @@ let capStream = null, capSrc = null;   // tab capture (below)
 const EXT = !!(typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.id);   // running as the Chrome / Edge extension page
 let pushTimer = 0;
 
+// ===== 頭の大きさ (src/head.js: the same saved value as ExoSpace ASMR) =====
+// head.js - 頭の大きさ: measure the head (a photo with an ID-1 card, or values the listener already knows) and keep ONE value
+// for the ExoSpace app and ExoSpace ASMR (same site -> the same localStorage key). build.js pastes this file into both pages.
+// The size -> the equivalent sphere radius of Algazi, Avendano & Duda (2001): a = 0.51 X1 + 0.019 X2 + 0.18 X3 + 3.2 cm
+// (X = half width / height / depth; the height from the CIPIC mean, 21.5 cm). Lateral ITD by Woodworth: a / c * (pi/2 + 1).
+const ExoHead = (() => {
+  const KEY = 'exospace.head', CARD_MM = 85.6, H_CM = 21.5, D_AVG = 200, R_DW = 1.25;
+  const W_LO = 110, W_HI = 210, D_LO = 150, D_HI = 240, C_LO = 420, C_HI = 720;
+  const PI = Math.PI;
+  // the head seen from above as an ellipse (width W, depth D): Ramanujan's perimeter
+  const ellC = (W, D) => { const a = W / 2, b = D / 2; return PI * (3 * (a + b) - Math.sqrt((3 * a + b) * (a + 3 * b))); };
+  function solve(fn, target, lo, hi) { for (let i = 0; i < 60; i++) { const m = 0.5 * (lo + hi); if (fn(m) < target) lo = m; else hi = m; } return 0.5 * (lo + hi); }
+  /** {w, d, c} in mm (any can be missing) -> the width and depth to use, and where they came from */
+  function resolve(v) {
+    let w = v.w > 0 ? v.w : null, d = v.d > 0 ? v.d : null, wFrom = v.src || 'tape', dFrom = d ? 'tape' : null;
+    const c = v.c > 0 ? v.c : null;
+    if (!w && c) {
+      if (d) w = solve((x) => ellC(x, d), c, 0.4 * d, 1.2 * d);
+      else { w = c / ellC(1, R_DW); d = R_DW * w; dFrom = 'circ'; }
+      wFrom = 'circ';
+    }
+    if (w && !d && c) { d = solve((x) => ellC(w, x), c, 0.8 * w, 2.0 * w); dFrom = 'circ'; }
+    if (w && !d) { d = D_AVG; dFrom = 'avg'; }
+    return { w, d, c, wFrom, dFrom };
+  }
+  function calc(wmm, dmm) {
+    const W = wmm / 10, D = (dmm || D_AVG) / 10;
+    const a = 0.51 * W / 2 + 0.019 * H_CM / 2 + 0.18 * D / 2 + 3.2;
+    return { a, itd: a / 100 / 343 * (PI / 2 + 1) * 1e6 };
+  }
+  function load() {
+    try { const v = JSON.parse(localStorage.getItem(KEY) || 'null'); if (v && (v.w >= W_LO && v.w <= W_HI || v.c >= C_LO && v.c <= C_HI)) return v; } catch (e) { /* none */ }
+    return null;
+  }
+  /** everything the pages show / use, or null when nothing is saved */
+  function info() {
+    const v = load(); if (!v) return null;
+    const r = resolve(v); if (!(r.w >= 90 && r.w <= 230)) return null;
+    const k = calc(r.w, r.d);
+    return Object.assign({ t: v.t || 0, src: v.src || 'tape' }, r, k, { radiusM: Math.round(k.a * 10) / 1000 });
+  }
+  const radiusM = () => { const i = info(); return i ? i.radiusM : null; };
+  function check(v) {
+    if (v.w != null && !(v.w >= W_LO && v.w <= W_HI)) return `頭の幅は ${W_LO}〜${W_HI} mm の範囲で入れてください。`;
+    if (v.d != null && !(v.d >= D_LO && v.d <= D_HI)) return `奥行きは ${D_LO}〜${D_HI} mm の範囲で入れてください (空欄でも構いません)。`;
+    if (v.c != null && !(v.c >= C_LO && v.c <= C_HI)) return `頭囲は ${C_LO}〜${C_HI} mm の範囲で入れてください (空欄でも構いません)。`;
+    if (v.w == null && v.c == null) return '頭の幅か頭囲のどちらかを入れてください。';
+    return '';
+  }
+  const listeners = new Set();
+  const fire = () => { const i = info(); for (const f of listeners) { try { f(i); } catch (e) { console.warn(e); } } };
+  function save(v) {
+    const e = check(v); if (e) return e;
+    const o = { w: v.w == null ? null : Math.round(v.w), d: v.d == null ? null : Math.round(v.d), c: v.c == null ? null : Math.round(v.c), src: v.src || 'tape', t: Date.now() };
+    try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (err) { return 'この端末では保存できませんでした (ブラウザの保存が止められています)。'; }
+    fire(); return '';
+  }
+  function clear() { try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ } fire(); }
+  window.addEventListener('storage', (e) => { if (e.key === KEY || e.key === null) fire(); });   // the other page changed it
+  window.addEventListener('pageshow', (e) => { if (e.persisted) fire(); });
+
+  const CSS = `.hd-h{margin:14px 0 4px;font-size:13px;font-weight:700}
+.hd-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.hd-fld{display:block;font-size:12px;color:var(--muted)}.hd-fld .srch{margin:4px 0 8px;color:var(--ink)}
+.hd-cv{display:block;width:100%;height:auto;max-width:100%;border-radius:10px;background:var(--line);margin:8px 0;touch-action:none;cursor:crosshair}
+.hd-stats{display:grid;grid-template-columns:minmax(0,1fr) auto;margin:8px 0 0;border-top:1px solid var(--line)}
+.hd-stats dt,.hd-stats dd{margin:0;padding:7px 0;border-bottom:1px solid var(--line);font-size:13px}
+.hd-stats dt{color:var(--muted);padding-right:10px}.hd-stats dt small{display:block;font-size:11px;margin-top:1px}
+.hd-stats dd{font-family:var(--font-num);font-variant-numeric:tabular-nums;text-align:right}
+.hd-acts{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
+.hd-msg{font-size:13px;margin:6px 0 0}.hd-msg.err{color:var(--warn-ink)}
+@media (max-width:420px){.hd-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}`;
+  const SRC = { photo: 'カードと一緒の写真から', tape: '入れた値', circ: '頭囲からの見積もり', avg: '空欄のため平均値 (CIPIC)' };
+  const STEPS = ['カードの左端をタップしてください。', 'カードの右端をタップしてください。', '頭の左の輪郭 (耳のすぐ上) をタップしてください。', '頭の右の輪郭 (耳のすぐ上) をタップしてください。'];
+
+  /** builds the whole UI inside `root`. opts.extra(el, info) adds the page's own lines under the numbers. */
+  function mount(root, opts) {
+    opts = opts || {};
+    if (!document.getElementById('hd-css')) { const st = document.createElement('style'); st.id = 'hd-css'; st.textContent = CSS; document.head.append(st); }
+    root.innerHTML = `<div class="hd-res"></div>
+<div class="hd-h">写真で測る</div>
+<div class="hint">大きさの決まったカード (幅 85.6 mm。交通系 IC カードやポイントカードなど) と一緒に正面から撮った写真で、頭の幅を測ります。カードは番号の見えない裏面を向けてください。写真はこのページの中だけで使い、どこにも送らず保存もしません。残るのは測った数値だけです。</div>
+<details><summary>撮り方</summary><ul class="hint" style="padding-left:18px;margin:6px 0">
+<li>カードは横長にして、<b>耳のすぐ横 (顔の輪郭の外側)</b> に、正面をカメラに向けて持ちます。カードと耳を同じ奥行きにするためです。おでこに当てると耳より手前になり、幅が 1〜2 割小さく出ます。</li>
+<li>カメラは顔の正面、目の高さで、<b>1 m 以上離して</b>撮ります (ズームやセルフタイマーを使うか、誰かに撮ってもらう)。近いと遠近の差で誤差が増えます。</li>
+<li>髪は耳にかけて、耳のすぐ上の頭の輪郭が見えるようにします。</li></ul></details>
+<div class="hd-acts"><label class="btn small" style="display:inline-flex;align-items:center;cursor:pointer">写真を選ぶ / 撮る<input type="file" class="hd-file" accept="image/*" hidden></label><button class="btn small hd-clr" hidden>写真を消す</button></div>
+<canvas class="hd-cv" hidden aria-label="写真。カードの両端と頭の両側をタップします"></canvas>
+<div class="hint hd-step" role="status"></div>
+<div class="hd-acts"><button class="btn small hd-undo" hidden>1 つ戻す</button><button class="btn small hd-use" hidden>この幅を使う</button></div>
+<details class="hd-man"><summary>分かっている値を入れる (メジャー・頭囲)</summary>
+<div class="hint">頭の幅は、耳の穴のすぐ上で左右を測ります (髪の分は除く)。奥行きは眉間から後頭部まで。頭囲は帽子のサイズ (例: 57 cm = 570 mm) でも構いません。幅か頭囲のどちらかがあれば計算できます。足りない値は、頭を上から見た楕円として補います。</div>
+<div class="hd-row">
+<label class="hd-fld">幅 (mm)<input class="srch hd-w" type="number" inputmode="decimal" min="${W_LO}" max="${W_HI}" step="1" placeholder="例: 155"></label>
+<label class="hd-fld">奥行き (mm、任意)<input class="srch hd-d" type="number" inputmode="decimal" min="${D_LO}" max="${D_HI}" step="1" placeholder="例: 195"></label>
+<label class="hd-fld">頭囲 (mm、任意)<input class="srch hd-c" type="number" inputmode="decimal" min="${C_LO}" max="${C_HI}" step="1" placeholder="例: 570"></label>
+</div><div class="hd-acts"><button class="btn small hd-man-use">この値を使う</button><button class="btn small hd-del">保存した値を消す</button></div></details>
+<div class="hd-msg" role="status" hidden></div>`;
+    const q = (s) => root.querySelector(s), cv = q('.hd-cv');
+    const msg = (t, err) => { const m = q('.hd-msg'); m.textContent = t; m.hidden = !t; m.classList.toggle('err', !!err); };
+    const HW = { img: null, w: 0, h: 0, pts: [], drag: -1, loupe: -1, mm: null };
+    function show() {
+      const i = info(), el = q('.hd-res'); el.textContent = '';
+      if (!i) { const p = document.createElement('div'); p.className = 'hint'; p.textContent = 'まだ測っていません。'; el.append(p); }
+      else {
+        const dl = document.createElement('dl'); dl.className = 'hd-stats';
+        const add = (t, sm, v) => { const dt = document.createElement('dt'); dt.textContent = t; if (sm) { const s2 = document.createElement('small'); s2.textContent = sm; dt.append(s2); } const dd = document.createElement('dd'); dd.textContent = v; dl.append(dt, dd); };
+        add('頭の幅', SRC[i.wFrom] || SRC.tape, `${Math.round(i.w)} mm`);
+        add('頭の奥行き', SRC[i.dFrom] || SRC.tape, `${Math.round(i.d)} mm`);
+        if (i.c) add('頭囲', '入れた値', `${Math.round(i.c)} mm`);
+        add('同じ聞こえ方の球の半径', 'Algazi ほか (2001) の式', `${i.a.toFixed(1)} cm`);
+        add('真横の音の左右の時間差', 'Woodworth の式', `約 ${Math.round(i.itd)} µs`);
+        el.append(dl);
+      }
+      if (opts.extra) opts.extra(el, i);
+      const v = load();
+      for (const [cls, k] of [['.hd-w', 'w'], ['.hd-d', 'd'], ['.hd-c', 'c']]) { const inp = q(cls); if (inp !== document.activeElement) inp.value = v && v[k] ? v[k] : ''; }
+      q('.hd-del').hidden = !v;
+    }
+    function draw() {
+      if (!HW.img) return;
+      const cssW = cv.clientWidth || 360, dpr = window.devicePixelRatio || 1, sc = cssW / HW.w, cssH = HW.h * sc;
+      cv.width = Math.round(cssW * dpr); cv.height = Math.round(cssH * dpr);
+      const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.drawImage(HW.img, 0, 0, cssW, cssH);
+      const cs = getComputedStyle(document.documentElement), tok = (a, b, d) => cs.getPropertyValue(a).trim() || cs.getPropertyValue(b).trim() || d;
+      const colA = tok('--left', '--wall', '#1d6a86'), colB = tok('--right', '--floor', '#bf5b25');
+      const P = HW.pts.map((p) => [p[0] * sc, p[1] * sc]);
+      const line = (a, b, col) => { g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); };
+      if (P.length >= 2) line(P[0], P[1], colA); if (P.length >= 4) line(P[2], P[3], colB);
+      P.forEach((p, i) => { g.fillStyle = i < 2 ? colA : colB; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(p[0], p[1], 7, 0, PI * 2); g.fill(); g.stroke(); });
+      if (HW.loupe >= 0 && HW.pts[HW.loupe]) {     // magnifier in the top-left corner while placing / dragging
+        const p = HW.pts[HW.loupe], R = 56, z = 3, cx = R + 8, cy = R + 8;
+        g.save(); g.beginPath(); g.arc(cx, cy, R, 0, PI * 2); g.clip();
+        g.drawImage(HW.img, p[0] - R / (z * sc), p[1] - R / (z * sc), 2 * R / (z * sc), 2 * R / (z * sc), cx - R, cy - R, 2 * R, 2 * R);
+        g.strokeStyle = '#fff'; g.lineWidth = 1; g.beginPath(); g.moveTo(cx - R, cy); g.lineTo(cx + R, cy); g.moveTo(cx, cy - R); g.lineTo(cx, cy + R); g.stroke();
+        g.restore(); g.strokeStyle = HW.loupe < 2 ? colA : colB; g.lineWidth = 3; g.beginPath(); g.arc(cx, cy, R, 0, PI * 2); g.stroke();
+      }
+      status();
+    }
+    function status() {
+      const n = HW.pts.length; q('.hd-undo').hidden = !n; HW.mm = null;
+      if (n < 4) { q('.hd-step').textContent = `${n + 1} / 4: ${STEPS[n]}`; q('.hd-use').hidden = true; return; }
+      const dd = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), card = dd(HW.pts[0], HW.pts[1]), head = dd(HW.pts[2], HW.pts[3]);
+      if (card < HW.w * 0.03) { q('.hd-step').textContent = 'カードが小さすぎて正確に測れません。カードがもっと大きく写るように撮り直してください。'; q('.hd-use').hidden = true; return; }
+      HW.mm = head / card * CARD_MM;
+      const ok = HW.mm >= W_LO && HW.mm <= W_HI;
+      q('.hd-step').textContent = `頭の幅 約 ${Math.round(HW.mm)} mm${ok ? '' : ' (人の頭としては範囲外です。点の位置か撮り方を見直してください)'}。点はドラッグで動かせます。`;
+      q('.hd-use').hidden = !ok;
+    }
+    const pos = (e) => { const r = cv.getBoundingClientRect(), sc = r.width / HW.w; return [(e.clientX - r.left) / sc, (e.clientY - r.top) / sc]; };
+    const clip = (x, a, b) => Math.min(b, Math.max(a, x));
+    function clearPhoto() { HW.img = null; HW.pts = []; cv.width = cv.height = 0; cv.hidden = true; q('.hd-clr').hidden = true; q('.hd-use').hidden = true; q('.hd-undo').hidden = true; q('.hd-step').textContent = ''; }
+    q('.hd-file').addEventListener('change', (ev) => {
+      const inp = ev.currentTarget, f = inp.files && inp.files[0]; if (!f) return;
+      const url = URL.createObjectURL(f), im = new Image();
+      im.onload = () => { HW.img = im; HW.w = im.naturalWidth; HW.h = im.naturalHeight; HW.pts = []; HW.loupe = -1; cv.hidden = false; q('.hd-clr').hidden = false; draw(); URL.revokeObjectURL(url); };
+      im.onerror = () => { URL.revokeObjectURL(url); msg('この画像は読み込めませんでした。', true); };
+      im.src = url; inp.value = '';
+    });
+    cv.addEventListener('pointerdown', (e) => {
+      if (!HW.img) return; e.preventDefault(); const p = pos(e), sc = cv.getBoundingClientRect().width / HW.w;
+      let best = -1, bd = 22 / sc; HW.pts.forEach((pp, i) => { const d = Math.hypot(pp[0] - p[0], pp[1] - p[1]); if (d < bd) { bd = d; best = i; } });
+      if (best < 0 && HW.pts.length < 4) { HW.pts.push(p); best = HW.pts.length - 1; }
+      if (best >= 0) { HW.drag = best; HW.loupe = best; try { cv.setPointerCapture(e.pointerId); } catch (err) { /* synthetic */ } draw(); }
+    });
+    cv.addEventListener('pointermove', (e) => { if (HW.drag < 0) return; const p = pos(e); HW.pts[HW.drag] = [clip(p[0], 0, HW.w), clip(p[1], 0, HW.h)]; draw(); });
+    const up = () => { if (HW.drag < 0) return; HW.drag = -1; HW.loupe = -1; draw(); };
+    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+    q('.hd-undo').addEventListener('click', () => { HW.pts.pop(); draw(); });
+    q('.hd-clr').addEventListener('click', clearPhoto);
+    q('.hd-use').addEventListener('click', () => {
+      if (!HW.mm) return; const old = load();
+      // a new photo width keeps a depth typed earlier; a circumference typed earlier would contradict it, so it goes
+      const e = save({ w: HW.mm, d: old && old.d ? old.d : null, c: null, src: 'photo' });
+      if (e) msg(e, true); else { msg(`頭の幅 ${Math.round(HW.mm)} mm を保存しました。`); clearPhoto(); }
+    });
+    const num = (cls) => { const t = q(cls).value.trim(); return t === '' ? null : parseFloat(t); };
+    q('.hd-man-use').addEventListener('click', () => {
+      const v = { w: num('.hd-w'), d: num('.hd-d'), c: num('.hd-c'), src: 'tape' };
+      const e = save(v); if (e) { msg(e, true); return; }
+      const i = info(); msg(`保存しました: 頭の幅 ${Math.round(i.w)} mm、奥行き ${Math.round(i.d)} mm (球の半径 ${i.a.toFixed(1)} cm)。`);
+    });
+    q('.hd-del').addEventListener('click', () => { clear(); msg('保存した頭の大きさを消しました。'); });
+    window.addEventListener('resize', () => { if (HW.img) draw(); });
+    listeners.add(show);
+    show();
+    return { show };
+  }
+  const onChange = (f) => listeners.add(f);
+  return { KEY, calc, resolve, info, radiusM, load, save, clear, mount, onChange, ellC };
+})();
+
+const HEAD_KEYS = ['bauer_radius', 'p21_head_radius'];   // the per-mode sliders the measured head replaces
+/** the measured head's sphere radius (m) when it is on, else null (the PC's 8.75 cm) */
+const headA = () => (S.headOn ? ExoHead.radiusM() : null);
+function headUi() {
+  const i = ExoHead.info(), on = !!(S.headOn && i);
+  $('headOn').setAttribute('aria-pressed', String(on)); $('headOn').disabled = !i;
+  $('headUseTxt').textContent = !i ? 'まだ測っていません。測るまでは PC版と同じ 8.75 cm の頭で計算します。'
+    : on ? `球の半径 ${i.a.toFixed(1)} cm の頭で、クロスフィード・ROOM・Pro22・Pro21・AIR 8・Pro 11 v4 の左右の時間差と頭の影を計算します。`
+    : `切っています。PC版と同じ 8.75 cm の頭で計算します (測った頭は ${i.a.toFixed(1)} cm)。`;
+  for (const el of document.querySelectorAll(HEAD_KEYS.map((k) => `[data-k="${k}"]`).join(','))) {
+    el.disabled = on; el.title = on ? `測った頭 (${i.a.toFixed(1)} cm) を使っています。「頭の大きさ」で切ると動かせます。` : '';
+    const row = el.closest('.ctl'); if (row) row.classList.toggle('dim', on);
+    if (on && el.type === 'range') el.value = i.radiusM; else if (on) el.value = i.radiusM.toFixed(4);
+  }
+}
+ExoHead.onChange(() => { headUi(); pushParams(); });
+$('headOn').addEventListener('click', () => { S.headOn = !S.headOn; save(); headUi(); pushParams(); });
+ExoHead.mount($('headBox'));
+
 function buildParams() {
   const prm = Object.assign({}, S);
   const wa = Number(S.wall_abs);
@@ -5703,6 +5934,7 @@ function buildParams() {
   prm.p21_air_db_per_m = (S.p21_air_db_per_m || DEFAULTS.p21_air_db_per_m).map(Number);
   const nh = (HR && S.hrOn && S.hrSync && HR.notch) ? HR.notch : 0;       // the HRTF's own pinna notch moves the notches of the reflections
   prm.notch_hz = nh; prm.pinna_notch_base_hz = nh; prm.air4_notch_hz = nh;
+  const ha = headA(); if (ha) { prm.head_a = ha; prm.bauer_radius = ha; prm.p21_head_radius = ha; }   // the listener's own head
   const geo = resolveGeo();
   const p = DSP.normaliseParams(prm), rs = DSP.rtScale(p);
   const cal = DSP.calibrationScale(p.rt_low * rs, p.rt_high * rs);
@@ -6266,6 +6498,7 @@ function refreshCtls() {
     if (el === document.activeElement && el.type === 'number') continue;          // do not rewrite what is being typed
     el.value = el.type === 'range' ? S[k] : fmtNum(k, S[k]);
   }
+  try { headUi(); } catch (e) { /* before the head part has run */ }
 }
 const POST_KEYS = new Set(['hrAmt']);
 function setKey(k, v, from) {
@@ -6723,6 +6956,7 @@ function roomRequest(prm) {
   if (!ROOM_MODES.has(S.mode) || !ctx) { roomShow(); return; }
   const req = { S: JSON.parse(JSON.stringify(S)), fs: ctx.sampleRate, mode: S.mode, notch: prm ? prm.notch_hz || 0 : 0 };
   const ears = curEars(); if (ears) req.S._hrEars = ears;
+  const ha = headA(); if (ha) req.S.head_a = ha;
   req.key = roomKey(req);
   if (roomApplied[req.mode] === req.key) { roomShow(); return; }
   roomQueued = req; roomKick();
