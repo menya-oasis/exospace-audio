@@ -1,9 +1,21 @@
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style></head><body>
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1514">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ExoSpace">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>:root{color-scheme:light dark;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}</style>
 <title>ExoSpace ASMR</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap">
+<style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
+</head><body>
 <style>
 /* Layout: one column like ExoSpace Mobile. Player, then the proximity meter (what the source carries),
    then the touch log, library, loudness, headphone EQ. Nothing here adds space: it protects the near-field cues. */
@@ -886,7 +898,7 @@ class AsmrProc extends AudioWorkletProcessor {
         const dlv = this.bufL[(bp + 1) % L], drv = this.bufR[(bp + 1) % L];
         this.bufL[bp] = yl; this.bufR[bp] = yr; this.bp = (bp + 1) % L;
         let gg = this.lg; const pd = Math.max(Math.abs(dlv), Math.abs(drv));
-        if (pd * gg > this.ceil) gg = this.ceil / pd;
+        if (pd * gg > this.ceil) { gg = this.ceil / pd; this.lg = gg; }   // the gain stays down and releases from here, not a one-sample clip
         yl = dlv * gg; yr = drv * gg;
       }
       oL[i] = yl; if (oR !== oL) oR[i] = yr;
@@ -1670,7 +1682,7 @@ function renderReport() {
     const x = r.rows[Math.min(m.i, r.rows.length - 1)] || [];
     const li = document.createElement('li');
     const tm = document.createElement('span'); tm.className = 'tm'; tm.textContent = fmtT(m.i / 10);
-    const sc = document.createElement('span'); sc.className = 'sc'; sc.textContent = `${m.rating} / ${m.calm ?? '—'} · ${m.place}${m.ab == null ? '' : m.ab ? ' · 強調あり' : ' · 強調なし'}`; sc.title = 'ゾクゾク / 心地よさ';
+    const sc = document.createElement('span'); sc.className = 'sc'; sc.textContent = `${m.rating} / ${m.calm ?? '—'} · ${m.place}${m.ab == null ? '' : ` · ${({ eq: 'EQ ', voice: '声の近さ ', rub: 'こすれ・舐め音の近さ ' })[r.ab && r.ab.what] || '強調'}${m.ab ? 'あり' : 'なし'}`}`; sc.title = 'ゾクゾク / 心地よさ';
     const sp = document.createElement('span');
     const de = document.createElement('span'); de.className = 'de';
     de.textContent = `再生位置 ${fmtT(m.t)} · ${KLAB[KC[C[Math.min(m.i, C.length - 1)]]] || '—'} · 低域 ${ildTxt(x[4])} · 高域 ${ildTxt(x[5])} · IACC ${x[6] == null ? '—' : x[6].toFixed(2)}`;
@@ -1730,9 +1742,9 @@ function sumRow(r) {
     ...KORD.map((k) => pcN(s.cnt[KI[k]], sh)),
     pcN(s.loN, s.act), pcN(s.lo20, s.loN), pcN(s.lo10, s.loN), pcN(s.hiN, s.act), pcN(s.hi15, s.hiN), pcN(s.hi20, s.hiN),
     nz(s.loMed, 1), nz(s.hiMed, 1), nz(s.loMean, 1), pcN(s.sL, sd), pcN(s.sR, sd), nz(s.flipsMin, 1), nz(s.iaMed, 2), nz(s.ia10, 2), nz(s.ia90, 2),
-    nz(s.sdLo, 1), nz(s.sdHi, 1), nz(s.thMed, 1), nz(s.lrMed, 1), s.nMarks, nz(s.meanRt, 1), nz(s.meanCalm, 1), r.mon || '', r.mic || '', r.shade || 0, LV_LAB[r.near || 0], LV_LAB[r.wide || 0], LV_LAB[r.k3d || 0], r.voice ?? 0, r.vcF ?? 3200, r.rub ?? 0, r.rbF ?? 1130, r.ab ? 1 : 0, r.ab ? (r.ab.what === 'eq' ? 'ヘッドホンEQ' : r.ab.what === 'voice' ? '声の近さ' : '強調') : '', ...(s.ab ? [s.ab.on.n, nz(s.ab.on.rt, 1), nz(s.ab.on.cm, 1), s.ab.off.n, nz(s.ab.off.rt, 1), nz(s.ab.off.cm, 1)] : ['', '', '', '', '', '']), r.changed ? 1 : 0, r.v || 5];
+    nz(s.sdLo, 1), nz(s.sdHi, 1), nz(s.thMed, 1), nz(s.lrMed, 1), s.nMarks, nz(s.meanRt, 1), nz(s.meanCalm, 1), r.mon || '', r.mic || '', r.shade || 0, LV_LAB[r.near || 0], LV_LAB[r.wide || 0], LV_LAB[r.k3d || 0], r.voice ?? 0, r.vcF ?? 3200, r.rub ?? 0, r.rbF ?? 1130, r.ab ? 1 : 0, r.ab ? (r.ab.what === 'eq' ? 'ヘッドホンEQ' : r.ab.what === 'voice' ? '声の近さ' : r.ab.what === 'rub' ? 'こすれ・舐め音の近さ' : '強調') : '', ...(s.ab ? [s.ab.on.n, nz(s.ab.on.rt, 1), nz(s.ab.on.cm, 1), s.ab.off.n, nz(s.ab.off.rt, 1), nz(s.ab.off.cm, 1)] : ['', '', '', '', '', '']), r.changed ? 1 : 0, r.v || 5];
 }
-const ROW_HEAD = ['経過(秒)', '再生位置(秒)', '状態(表示)', '状態(その瞬間)', '寄った側', '低域ILD(dB,正=左)', '高域ILD(dB,正=左)', 'IACC', '近い耳の低域-高域(dB)', 'レベル(dBFS)', '近い耳の低域比(dB)', '聴き比べ(1=強調あり)', '聴き比べの区間', '触られ感(ゾクゾク/心地よさ 場所)'];
+const ROW_HEAD = ['経過(秒)', '再生位置(秒)', '状態(表示)', '状態(その瞬間)', '寄った側', '低域ILD(dB,正=左)', '高域ILD(dB,正=左)', 'IACC', '近い耳の低域-高域(dB)', 'レベル(dBFS)', '近い耳の低域比(dB)', '聴き比べ(1=あり)', '聴き比べの区間', '触られ感(ゾクゾク/心地よさ 場所)'];
 function rowsTable(r) {
   const mk = new Map(); for (const m of r.marks) mk.set(m.i, `${m.rating}/${m.calm ?? ''} ${m.place}`);
   const C = codesOf(r);
@@ -2596,4 +2608,5 @@ loadRuns();
 getDl().then((d) => { if (!d) for (const b of document.querySelectorAll('.dlb')) b.hidden = true; });
 })();
 </script>
+<script>if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));}</script>
 </body></html>
