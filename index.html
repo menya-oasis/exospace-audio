@@ -62,6 +62,9 @@ button { cursor: pointer; }
 
 header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: .02em; }
+.hdr-r { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.applink { font-size: 12px; color: var(--wall); text-decoration: none; border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; white-space: nowrap; }
+.applink:hover { text-decoration: underline; }
 .status { color: var(--muted); font-size: 12px; }
 h2 { margin: 0 0 10px; font-size: 12px; font-weight: 700; letter-spacing: .12em; color: var(--muted); }
 
@@ -149,7 +152,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
 <div class="app">
   <header>
     <h1>ExoSpace Mobile</h1>
-    <div class="status num" id="status">未起動</div>
+    <div class="hdr-r"><div class="status num" id="status">未起動</div><a class="applink" id="asmrLink" href="https://claude.ai/artifact/XAs8CSzPQ5LBwrEKSsjLmG" target="_blank" rel="noopener" title="claude.ai にログインしている本人だけが開けます">ExoSpace ASMR を開く ↗</a></div>
   </header>
 
   <section class="player" aria-label="再生">
