@@ -663,7 +663,7 @@ const ExoHead = (() => {
   }
   const dfCache = new Map();
   function headNote() { const el = document.getElementById('headNote'); if (el) el.textContent = HEAD_A === HEAD_A0 ? '半径 90 mm' : `半径 ${(HEAD_A * 1000).toFixed(0)} mm。「頭の大きさ」で測った値`; }
-  if (typeof ExoHead !== 'undefined') ExoHead.onChange(() => { HEAD_A = headSaved() || HEAD_A0; dfCache.clear(); headNote(); });
+  if (typeof ExoHead !== 'undefined') ExoHead.onChange(() => { HEAD_A = headSaved() || HEAD_A0; dfCache.clear(); headNote(); if (cur.done) refresh(); });
   headNote();
   function bdDiffuse(f) {                                 // power average of the head shadow over the sphere
     const key = Math.round(f * 10); if (dfCache.has(key)) return dfCache.get(key);
@@ -1651,7 +1651,7 @@ const ExoHead = (() => {
       : side === 'L' || side === 'R' ? `# measured: ${side === 'L' ? 'left' : 'right'} ear photo, used for both ears` : null;
     return [
       `# N1/N2 tuner: N1 ${Math.round(n1)} Hz (${DEPTH1} dB), N2 ${Math.round(n2)} Hz (${DEPTH2} dB), notch Q=${q()}`, who,
-      '# speakers +-30 deg, near ear; spherical head (Brown & Duda, a = 90 mm); diffuse-field equalized',
+      `# speakers +-30 deg, near ear; spherical head (Brown & Duda, a = ${Math.round(HEAD_A * 1000)} mm${HEAD_A === HEAD_A0 ? '' : ', measured'}); diffuse-field equalized`,
       `Preamp: ${(-mx).toFixed(1)} dB`, 'Channel: L', ln(gL), 'Channel: R', ln(gR), 'Channel: all', '',
     ].filter((x) => x !== null).join('\r\n');
   }
