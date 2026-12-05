@@ -230,6 +230,8 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     <h2>空間モード</h2>
     <div class="ctl"><label for="mode">モード</label><span></span><select id="mode"></select></div>
     <div class="hint" id="modeNote"></div>
+    <div class="hint" id="modeLoad"></div>
+    <details><summary>モードごとの処理の重さ</summary><div class="hint" id="modeLoadAll"></div></details>
   </section>
 
   <section aria-label="反射" id="scopeSec">
@@ -5335,6 +5337,83 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   // ROOM renders the whole output (the PC skips the crossfeed for it); Pro22 returns only the room part (added to the crossfed direct sound)
   class RoomAlt { constructor(fs) { this.fs = fs; this.replaces = true; this.nativeDir = true; this.rm = new RoomMode(fs); } set() {} block(a, b, c, d, n) { this.rm.process(a, b, c, d, n); } }
   class Pro22Alt { constructor(fs) { this.fs = fs; this.replaces = false; this.nativeDir = true; this.rm = new RoomMode(fs); } set() {} block(a, b, c, d, n) { this.rm.process(a, b, c, d, n); } }
+  // ---- ROOM on another core (experimental) ------------------------------------------------------------------------
+  // The AudioWorklet only collects C-sample chunks and posts them (through a MessagePort) to a Worker that runs the same
+  // RoomMode; the processed chunk comes back and is played D samples after its input, so the whole output is D later.
+  // A chunk that is not back in time plays as silence and is counted (miss). Same output as RoomAlt, just delayed.
+  class RemoteRoomAlt {
+    constructor(fs, port, C, D) {
+      this.fs = fs; this.replaces = true; this.nativeDir = true; this.remote = true; this.port = port;
+      this.C = C; this.D = Math.max(D, 2 * C); this.pool = []; this.q = new Map(); this.epoch = 0;
+      this.rm = { conv: null, setPlan: (plan) => {   // a plan that reaches the worklet goes on to the Worker
+        const tr = plan.tiers.map((t) => t.H.buffer).concat(plan.center ? plan.center.tiers.map((t) => t.H.buffer) : []);
+        this.port.postMessage({ t: 'plan', plan }, tr); } };
+      this.missN = 0; this.lateN = 0; this.rtt = 0; this.sent = new Map();
+      port.onmessage = (ev) => {
+        const m = ev.data;
+        if (m.t === 'blk') {
+          const t0 = this.sent.get(m.s); if (t0 !== undefined) { this.sent.delete(m.s); this.rtt = Math.max(this.rtt, Date.now() - t0); }
+          if (m.e !== this.epoch || m.s < this.pk) { if (m.e === this.epoch) this.lateN++; this.give(m.L); this.give(m.R); return; }
+          this.q.set(m.s, m);
+        } else if (m.t === 'ready') this.rm.conv = m.ready ? true : null;
+      };
+      this.reset();
+    }
+    give(a) { if (a && a.length === this.C && this.pool.length < 64) this.pool.push(a); }
+    take() { return this.pool.pop() || new Float32Array(this.C); }
+    reset() {
+      this.epoch++; for (const m of this.q.values()) { this.give(m.L); this.give(m.R); } this.q.clear(); this.sent.clear();
+      if (this.cur) { this.give(this.cur.L); this.give(this.cur.R); }
+      this.inL = this.take(); this.inR = this.take(); this.fill = 0; this.seq = 0;
+      this.pre = this.D; this.pk = 0; this.po = 0; this.cur = null;
+      this.port.postMessage({ t: 'reset', e: this.epoch });
+    }
+    set() {}
+    stats() { const r = { miss: this.missN, late: this.lateN, rtt: this.rtt, D: this.D, C: this.C, ready: !!this.rm.conv }; this.missN = 0; this.lateN = 0; this.rtt = 0; return r; }
+    block(a, b, c, d, n) {
+      if (typeof currentFrame !== 'undefined') { if (this.nextFrame !== undefined && currentFrame !== this.nextFrame) this.reset(); this.nextFrame = currentFrame + n; }
+      const C = this.C;
+      for (let i = 0; i < n; i++) {
+        this.inL[this.fill] = a[i]; this.inR[this.fill] = b[i];
+        if (++this.fill === C) {
+          const s = this.seq++; this.sent.set(s, Date.now());
+          this.port.postMessage({ t: 'blk', e: this.epoch, s, L: this.inL, R: this.inR }, [this.inL.buffer, this.inR.buffer]);
+          this.inL = this.take(); this.inR = this.take(); this.fill = 0;
+        }
+        if (this.pre > 0) { this.pre--; c[i] = 0; d[i] = 0; continue; }
+        if (!this.cur) { const m = this.q.get(this.pk); if (m) { this.q.delete(this.pk); this.cur = m; } }
+        if (this.cur) { c[i] = this.cur.L[this.po]; d[i] = this.cur.R[this.po]; } else { c[i] = 0; d[i] = 0; this.missN++; }
+        if (++this.po === C) { if (this.cur) { this.give(this.cur.L); this.give(this.cur.R); } this.cur = null; this.po = 0; this.pk++; }
+      }
+    }
+  }
+  /** the Worker side: one RoomMode; chunks in, the same chunks back with the room applied */
+  class RoomRtServer {
+    constructor(fs, port, report) {
+      this.fs = fs; this.rm = new RoomMode(fs); this.port = port; this.epoch = -1; this.busy = 0; this.audio = 0; this.report = report || null;
+      this.oL = null; this.oR = null;
+      port.onmessage = (ev) => this.onMsg(ev.data);
+    }
+    setPlan(plan) { this.rm.setPlan(plan); this.port.postMessage({ t: 'ready', ready: true }); }
+    onMsg(m) {
+      if (m.t === 'plan') { this.setPlan(m.plan); return; }
+      if (m.t === 'reset') { this.epoch = m.e; return; }
+      if (m.t !== 'blk') return;
+      const n = m.L.length, t0 = (typeof performance !== 'undefined' ? performance : Date).now();
+      if (!this.oL || this.oL.length !== n) { this.oL = new Float32Array(n); this.oR = new Float32Array(n); }
+      this.rm.process(m.L, m.R, this.oL, this.oR, n);
+      m.L.set(this.oL); m.R.set(this.oR);
+      this.port.postMessage(m, [m.L.buffer, m.R.buffer]);
+      this.busy += (typeof performance !== 'undefined' ? performance : Date).now() - t0; this.audio += n;
+      if (this.audio >= this.fs && this.report) { this.report({ pct: this.busy / (this.audio / this.fs * 1000) * 100 }); this.busy = 0; this.audio = 0; }
+    }
+  }
+  /** ROOM to another core (port from the main thread) or back here (port null; the main thread sends the plan again) */
+  Engine.prototype.setRoomRemote = function (port, C, D) {
+    this.altCache.room = port ? new RemoteRoomAlt(this.fs, port, C, D) : new RoomAlt(this.fs);
+    if (this.mode === 'room') this.alt = this.altCache.room;
+  };
+  Engine.prototype.rtStats = function () { const a = this.altCache.room; return a && a.remote ? a.stats() : null; };
   /** the response a ROOM / Pro22 build made on the main thread (roomConvPlan) */
   Engine.prototype.setRoom = function (mode, plan) {
     if (!this.altCache[mode]) this.altCache[mode] = new (mode === 'pro22' ? Pro22Alt : RoomAlt)(this.fs);
@@ -5430,7 +5509,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
 
   return {
     Engine, Limiter, MODE_CLASSES, buildSpeakerIr, EqFirStage, designFirPair, parseEqPc, fpDpss, fpRfft, fpIrfft, fpPchip, fpWindow, ExStage, exHilbert, exButterHp2,
-    buildBrir, rmAssemble, CenterUpmix, CenterConv, rmCenterOf, rmCenterDelta, rmDefaultsFor, rmLayoutOf, rmRearShareOf, rmApplyRear, rmImagePart, rmTorsoReflection, RM_LAYOUTS, roomResponse, pro22Response, roomBuild, roomCoreConfig, roomConvPlan, RoomConv, RoomMode, rmRfft, rmIrfft, rmFft, sphereTable, sphBessel, rmParams, rmFaceMaterial, rmEyring, rmLayout, rmButterResp, rmMinPhase, ROOM_DEFAULTS, P22_DEFAULTS, Pro10V3, Pro12V2, Pro13, Pro14V2, Pro15, Pro16, Pro17, Air8, Pro21, WetShaper, wetShapeFir, directivityNodesDb, chValue, GainRamp,
+    RemoteRoomAlt, RoomRtServer, buildBrir, rmAssemble, CenterUpmix, CenterConv, rmCenterOf, rmCenterDelta, rmDefaultsFor, rmLayoutOf, rmRearShareOf, rmApplyRear, rmImagePart, rmTorsoReflection, RM_LAYOUTS, roomResponse, pro22Response, roomBuild, roomCoreConfig, roomConvPlan, RoomConv, RoomMode, rmRfft, rmIrfft, rmFft, sphereTable, sphBessel, rmParams, rmFaceMaterial, rmEyring, rmLayout, rmButterResp, rmMinPhase, ROOM_DEFAULTS, P22_DEFAULTS, Pro10V3, Pro12V2, Pro13, Pro14V2, Pro15, Pro16, Pro17, Air8, Pro21, WetShaper, wetShapeFir, directivityNodesDb, chValue, GainRamp,
     BauerV3, Bs2b, Fdn, TapSet: makeTapSet, VertTaps, Cascade, calibrationScale,
     designBauerV3, normaliseParams, normaliseV4, headRadiusOf, levelsDb, rtScale, butterHP2, peaking, shelf, lowpass1,
     DEFAULTS, V4_DEFAULTS, ENGINE_DEFAULTS, FDN_MS, AP_MS,
@@ -5459,8 +5538,24 @@ const DEFAULTS = {
   eqOn: false, eqPre: true, eqName: '', hrOn: false, hrSync: true, hrName: '', hr_mode: 'keep',
   p21_air_db_per_m: [0.0, 0.01, 0.04, 0.10],
   eq_first: true, eq_engine: 'min', pc_hpf: '', pcfir: { taps: 43200, window_idx: '1', kaiser_beta: 8.6, hpf: 20.0, lpf: 20000.0, filter_ver: 2, interp_mode: 'hermite', phase_mode: 'pure', norm_mode: 'off', h4_ha_weight: 1.0, h4_pa_depth: 1.0, h5_min_hz: 80.0, mix_mode: 'avg' },
-  ex_enabled: false, ex_mode: 'standard', room_material: 'standard', room_version: 4, room_layout: '3-2',
+  ex_enabled: false, ex_mode: 'standard', room_material: 'standard', room_version: 4, room_layout: '3-2', room_rt: 0,
 };
+// ROOM (and the room size / distance Pro 21 and Pro 22 share): the listener's own tuned room is this app's start, not the PC's
+// Ver 4 values. The engine is unchanged; a PC settings file still brings the PC's values (roomVersionValues with `from`).
+const ROOM_MINE_VER = { room_spk_z: 0.8, room_ceiling_scatter: 0.8, room_bass_trap: 0.25, room_eq_bass: 1.0, room_eq_tone: 1.0, room_mid_abs: 0.15,
+  room_torso: 0.5, room_center: 1.0, room_layout: '3-1', room_rear_share: 0.5 };
+const ROOM_MINE = Object.assign({
+  room_version: 4, r_distance: 1.8, room_mix_db: -3.0, room_material: 'listening_room',
+  p21_room_width: 12.0, p21_room_front: 9.0, p21_room_back: 9.0, p21_room_height: 5.0,
+  room_spk_az: 30.0, room_spk_lf_hz: 35.0, room_offset_m: 0.30, room_dir: 1.0, room_pinna: 0.5, room_norm_db: 0.0, room_order: 3,
+  air_temp: 20.0, air_humidity: 50.0, audience_absorb_low: 0.056,
+  // the faces of the PC settings (v27): floor concrete / plywood, the other five perforated board (these win over room_material)
+  wall_faces_6d: { floor: { material: 'concrete_plywood', absorb: [0.02, 0.08, 0.12], scattering: 0.25 },
+    ceiling: { material: 'perforated_board', absorb: [0.25, 0.65, 0.4], scattering: 0.5 }, front: { material: 'perforated_board', absorb: [0.25, 0.65, 0.4], scattering: 0.5 },
+    back: { material: 'perforated_board', absorb: [0.25, 0.65, 0.4], scattering: 0.5 }, left: { material: 'perforated_board', absorb: [0.25, 0.65, 0.4], scattering: 0.5 },
+    right: { material: 'perforated_board', absorb: [0.25, 0.65, 0.4], scattering: 0.5 } },
+}, ROOM_MINE_VER);
+Object.assign(DEFAULTS, JSON.parse(JSON.stringify(ROOM_MINE)));
 for (const w of DSP.P21_SURF) DEFAULTS['p21_reflect_' + w] = DSP.P21_REFL[w].slice();
 
 // ---- modes: which controls each one has (defaults = the PC engine's) -------------------------------------------------
@@ -5604,6 +5699,21 @@ const SPEC = {
   pro17_dither_deg: ['ゆらぎの大きさ', 0, 10, 0.1, 0.1, ' °', 1],
 };
 for (const [k, v] of Object.entries(SPEC)) if (!(k in DEFAULTS)) DEFAULTS[k] = v[4];
+// CPU per mode (node / V8, 48 kHz stereo, 128-sample blocks, crossfeed included where the mode uses it; ROOM / Pro 22 with
+// the start room above, 12 x 18 x 5 m). x = times Pro 11 v4 (about 2 % of one 2.3 GHz core). EQ and HRTF come on top in every mode.
+const LOADS = {
+  cfonly: [0, 0.2], pro10v3: [1, 0.6], pro15: [1, 0.6], pro17: [1, 0.7], pro16: [1, 0.8],
+  pro12v2: [2, 0.9], pro13: [2, 0.9], pro11v4: [2, 1], pro14v2: [2, 1.1], pro21: [2, 1.2],
+  pro22: [3, 3], room: [4, 4], air8: [4, 4],
+};
+const LOAD_NAMES = ['とても軽い', '軽い', 'ふつう', '重い', 'とても重い'];
+const LOAD_EXTRA = { pro22: '部屋を作り直すたびに計算が約 1 秒かかります。', room: '部屋を作り直すたびに計算が約 3 秒かかり、中央スピーカーの分離も動きます。',
+  pro14v2: 'ときどき処理が一瞬集中します。' };
+function loadText(k) {
+  const L = LOADS[k]; if (!L) return '';
+  const tail = L[0] >= 3 ? ' 古いスマホや安いスマホでは音が途切れることがあります。途切れたら軽いモードにしてください。' : '';
+  return `処理の重さ: ${LOAD_NAMES[L[0]]} (Pro 11 v4 の約 ${L[1]} 倍)。${LOAD_EXTRA[k] || ''}${tail}`;
+}
 const MODES = {
   pro10v3: { name: 'Pro 10 v3', bauer: true, dir: true,
     note: 'Pro 10 v2.0 に、頭部モデルの反射を足した版。軽くて素直な響きです。',
@@ -5683,7 +5793,7 @@ const save = () => { try { localStorage.setItem(LS, JSON.stringify(S)); } catch 
 // the PC's ROOM versions (exospace_room.py VERSION_DEFAULTS): a version brings its own values for these keys
 const ROOM_VER_KEYS = ['room_spk_z', 'room_ceiling_scatter', 'room_bass_trap', 'room_eq_bass', 'room_eq_tone', 'room_mid_abs', 'room_torso', 'room_center', 'room_layout', 'room_rear_share'];
 function roomVersionValues(v, from) {            // S gets version v's values (or those in `from`, e.g. a PC settings file)
-  const d = DSP.rmDefaultsFor(v); S.room_version = v;
+  const d = Object.assign(DSP.rmDefaultsFor(v), v === 4 && !from ? ROOM_MINE_VER : {}); S.room_version = v;   // Ver 4 picked here = this app's start values
   for (const k of ROOM_VER_KEYS) { const x = from && from[k] !== undefined && from[k] !== null ? from[k] : d[k]; if (x === null || x === undefined) delete S[k]; else S[k] = x; }
 }
 if (!S.roomPc4) { if (S.room_version === 2 || S.room_version === 3 || S.room_version === undefined) roomVersionValues(4); S.roomPc4 = true; save(); }   // the PC's Ver 4 became the default once (this app's own old "Ver 3" is gone)
@@ -5957,7 +6067,7 @@ class ExoProc extends AudioWorkletProcessor {
     super();
     this.e = new ExoDSP.Engine(sampleRate); this.lim = new ExoDSP.Limiter(sampleRate);
     this.z = new Float32Array(128); this.busy = 0; this.frames = 0;
-    this.port.onmessage = (ev) => { const m = ev.data; if (m.type === 'params') this.e.setParams(m.params, m.geo, m.cal); else if (m.type === 'post') this.e.setPost(m.spec); else if (m.type === 'room') this.e.setRoom(m.mode, m.plan); else if (m.type === 'eqfir') this.e.setEqFir(m.plan, m.delay); };
+    this.port.onmessage = (ev) => { const m = ev.data; if (m.type === 'params') this.e.setParams(m.params, m.geo, m.cal); else if (m.type === 'post') this.e.setPost(m.spec); else if (m.type === 'room') this.e.setRoom(m.mode, m.plan); else if (m.type === 'eqfir') this.e.setEqFir(m.plan, m.delay); else if (m.type === 'roomRemote') this.e.setRoomRemote(m.port, m.C, m.D); };
   }
   process(inputs, outputs) {
     const i = inputs[0], o = outputs[0];
@@ -5970,7 +6080,7 @@ class ExoProc extends AudioWorkletProcessor {
     this.lim.process(oL, oR, oL, oR, n);
     this.busy += Date.now() - t0; this.frames += n;
     if (this.frames >= sampleRate) {          // once a second: how much of the time budget the engine used, and the limiter
-      this.port.postMessage({ type: 'load', pct: this.busy / (this.frames / sampleRate * 1000) * 100, lim: this.lim.reduction });
+      this.port.postMessage({ type: 'load', pct: this.busy / (this.frames / sampleRate * 1000) * 100, lim: this.lim.reduction, rt: this.e.rtStats() });
       this.busy = 0; this.frames = 0; this.lim.reduction = 1;
     }
     return true;
@@ -6011,7 +6121,7 @@ async function initAudio() {
     await ctx.audioWorklet.addModule(url);
     node = new AudioWorkletNode(ctx, 'exo-proc', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] });
     inGain.connect(node); node.connect(ctx.destination);
-    node.port.onmessage = (ev) => { const m = ev.data; if (m && m.type === 'load') { liveLoad = m.pct; limDb = 20 * Math.log10(Math.max(1e-6, m.lim)); updateStatus(); } };
+    node.port.onmessage = (ev) => { const m = ev.data; if (m && m.type === 'load') { liveLoad = m.pct; limDb = 20 * Math.log10(Math.max(1e-6, m.lim)); rtNote(m.rt); updateStatus(); } };
     mode = 'AudioWorklet';
   } catch (err) {
     console.warn('AudioWorklet unavailable, main-thread fallback:', err);
@@ -6021,6 +6131,7 @@ async function initAudio() {
   const { prm, geo, cal } = buildParams();
   if (node) node.port.postMessage({ type: 'params', params: prm, geo, cal }); else engineMain.setParams(prm, geo, cal);
   pushPost(true);
+  roomRtApply();
   roomRequest(prm);
   updateStatus();
 }
@@ -6482,7 +6593,12 @@ function syncUi() {
 // modes: the select, the per-mode controls, what is shown for the chosen one
 function fillModes() {
   const m = $('mode'); m.innerHTML = '';
-  for (const [k, v] of Object.entries(MODES)) { const o = document.createElement('option'); o.value = k; o.textContent = v.name + (k === 'pro11v4' ? ' (いつもの)' : ''); m.appendChild(o); }
+  for (const [k, v] of Object.entries(MODES)) { const o = document.createElement('option'); o.value = k; o.textContent = v.name + (k === 'pro11v4' ? ' (いつもの)' : '') + (LOADS[k] && LOADS[k][0] >= 3 ? ' ・' + LOAD_NAMES[LOADS[k][0]] : ''); m.appendChild(o); }
+  { const box = $('modeLoadAll'); box.textContent = '';   // every mode, lightest first
+    const ul = document.createElement('ul'); ul.style.cssText = 'margin:6px 0;padding-left:18px';
+    for (const k of Object.keys(LOADS).sort((a, b) => LOADS[a][1] - LOADS[b][1])) { if (!MODES[k]) continue; const li = document.createElement('li'); li.textContent = `${MODES[k].name}: ${LOAD_NAMES[LOADS[k][0]]} (約 ${LOADS[k][1]} 倍)`; ul.append(li); }
+    const p1 = document.createElement('div'); p1.textContent = 'Pro 11 v4 を 1 としたときの計算量です。パソコンでは Pro 11 v4 で 1 コアの約 2 %。スマホはその数倍かかります。EQ と HRTF の分は、どのモードにも同じだけ上乗せされます。「重い」「とても重い」は、古いスマホや安いスマホで音が途切れることがあります。';
+    box.append(p1, ul); }
   m.value = S.mode;
 }
 let builtFor = '';
@@ -6521,7 +6637,7 @@ document.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.targ
 function renderMode() {
   if (!MODES[S.mode]) S.mode = 'pro11v4';
   const M = curMode(), box = $('modeCtl');
-  $('mode').value = S.mode; $('modeNote').textContent = M.note;
+  $('mode').value = S.mode; $('modeNote').textContent = M.note; $('modeLoad').textContent = loadText(S.mode);
   // ROOM / Pro22 only sound like the PC with the PC's room, materials and EQ: say whether this device has them
   if (S.mode === 'room' || S.mode === 'pro22') $('modeNote').textContent += S.pcImported
     ? ` ｜ PC版の設定: ${S.pcImported.name} (${S.pcImported.when}) を読み込み済み${S.eqOn ? '' : '・EQは切'}`
@@ -6547,6 +6663,8 @@ function renderMode() {
         ${ctlRow('r_distance', 'e_', '距離（奥行き）')}<div class="hint">遠くすると音が奥へ下がり、響きの割合も増えます。部屋の壁より遠くには置けません（そこで止まります）。</div>
         ${ctlRow('room_mix_db', 'e_', '響きの量')}<div class="hint">0 dB が部屋の計算どおりです。下げるとエコーが減り、上げると増えます。</div>
         <div class="row"><button class="btn small" id="roomEasyReset" type="button">2つとも初期値に戻す</button></div></div>`);
+      if (S.mode === 'room') easy(`<div class="ctl"><label for="roomRt">計算するコア（試験中）</label><span></span><select id="roomRt"><option value="0">音の処理と同じ（遅れなし）</option><option value="1">別のコア・遅れ 約 32 ms</option><option value="2">別のコア・遅れ 約 64 ms</option><option value="3">別のコア・遅れ 約 128 ms</option></select></div>
+        <div class="hint">ROOM の計算を、音を鳴らす処理とは別の CPU コアに移します。音全体がその分だけ遅れますが、スマホで音が途切れるときに効くことがあります。上の段の「負荷」が音を鳴らす処理の重さ、下の「別のコアの負荷」が移した計算の重さです。動画を見ながらだと口の動きと声がずれます。</div>`);
       add('<details class="roomMore" id="roomMore"><summary>部屋の詳しい設定（大きさ・壁・スピーカーの位置など）</summary><div id="roomMoreIn"></div></details>');
       const inner = $('roomMoreIn'); add = (html) => inner.insertAdjacentHTML('beforeend', html);
     }
@@ -6555,7 +6673,7 @@ function renderMode() {
       add('<div class="ctl"><label for="roomMat">壁の材質</label><select id="roomMat"><option value="standard">ふつうの壁</option><option value="listening_room">吸音した試聴室の壁</option><option value="concrete_plywood">コンクリート + 合板</option><option value="perforated_board">穴あき板 (よく吸う)</option><option value="grass_field">草地 (屋外に近い)</option></select></div>');
       add('<div class="msg" id="roomFaces" hidden>PC版の設定から、面ごとの壁の材質 (床・天井・左右・前後) を読み込んでいます。そちらが上の「壁の材質」より優先されます。<button class="btn small" id="roomFacesClear">面ごとの材質を外す</button></div>');
       if (S.mode === 'room') {
-        add('<div class="ctl"><label for="roomVer">版</label><select id="roomVer"><option value="4">Ver 4 — スピーカーの並びを選べる版 (後ろのスピーカーつき)</option><option value="3">Ver 3 — 中低域の響きをそろえ、胴体と肩の反射を足した版</option><option value="2">Ver 2 — 低音の凸凹と音色を補正した版</option><option value="1">Ver 1 — 最初の版 (聴き比べ用)</option></select><div class="hint">PC版の ROOM と同じ版です。版を変えると、その版の値 (低音を吸う壁・補正・中央スピーカーなど) に戻ります。</div></div>');
+        add('<div class="ctl"><label for="roomVer">版</label><select id="roomVer"><option value="4">Ver 4 — スピーカーの並びを選べる版 (後ろのスピーカーつき)</option><option value="3">Ver 3 — 中低域の響きをそろえ、胴体と肩の反射を足した版</option><option value="2">Ver 2 — 低音の凸凹と音色を補正した版</option><option value="1">Ver 1 — 最初の版 (聴き比べ用)</option></select><div class="hint">PC版の ROOM と同じ版です。版を変えると、その版の値 (低音を吸う壁・補正・中央スピーカーなど) に戻ります。Ver 4 はこのアプリの初期値 (スピーカー 0.8 m・天井 0.8・高域の補正 1.0・3-1 の並び) になります。</div></div>');
         add('<div class="ctl"><label for="roomLayout">スピーカーの並び (Ver 4)</label><select id="roomLayout"><option value="3-2">3-2 — 前 3 本 + 後ろ ±120° 2 本 (5.1ch と同じ並び)</option><option value="3-1">3-1 — 前 3 本 + 真後ろ 1 本</option><option value="2-2">2-2 — 前 2 本 + 後ろ ±120° 2 本</option><option value="3ch">3ch — 左・中央・右</option><option value="2ch">2ch — 左右 2 本だけ</option></select><div class="hint">後ろのスピーカーからは、部屋の響きだけが届きます (ステレオ曲には後ろ用の音がないため)。響きの総量は変わりません。中央がない並びは音像が上がりやすい。2-2 が最も自然、3-1 が総合品質で最高 (本の比較)。</div></div>');
         add('<div class="hint">中央スピーカー (Ver 3・4、並びに中央があるとき): 左右で同じ音 (主にボーカル) を正面 0° の 3 本目から鳴らします。2 本で作る中央の音像は上に上がりやすいため。遅れが約 11 ms 増えます。強さは下の「中央スピーカーの強さ」。</div>');
       }
@@ -6586,10 +6704,11 @@ function renderMode() {
   if (M.fdn) $('fdnOn').setAttribute('aria-pressed', String(!!S.fdn_enabled));
   if (M.extra === 'p21') renderWalls();
   if (M.extra === 'room') {
+    if ($('roomRt')) { $('roomRt').value = String(roomRtLevel()); $('roomRt').disabled = EXT; $('roomRt').onchange = () => { S.room_rt = Number($('roomRt').value); save(); roomRtApply(); }; }
     $('roomMat').value = S.room_material || 'standard';
     $('roomMat').onchange = () => { S.room_material = $('roomMat').value; save(); pushParams(); };
     $('roomFaces').hidden = !(S.wall_faces_6d && typeof S.wall_faces_6d === 'object' && Object.keys(S.wall_faces_6d).length);
-    $('roomFacesClear').onclick = () => { delete S.wall_faces_6d; delete S.audience_absorb_low; save(); syncUi(); pushParams(); };
+    $('roomFacesClear').onclick = () => { S.wall_faces_6d = null; S.audience_absorb_low = null; save(); syncUi(); pushParams(); };   // null, not delete: the start values have faces
     if ($('roomVer')) {
       const ver = Math.max(1, Math.min(4, Math.round(Number(S.room_version) || 4)));
       $('roomVer').value = String(ver);
@@ -6986,12 +7105,56 @@ function roomDone(m) {
   if (m.error) { roomStat.err = m.error; roomStat.errMode = m.mode; }
   else {
     roomStat.err = '';
-    if (node) node.port.postMessage({ type: 'room', mode: m.mode, plan: m.plan }, m.plan.tiers.map((t) => t.H.buffer).concat(m.plan.center ? m.plan.center.tiers.map((t) => t.H.buffer) : []));
+    roomPlanKeep[m.mode] = m.plan;
+    if (node) roomPlanSend(m.mode);
     else if (engineMain) engineMain.setRoom(m.mode, m.plan);
     if (req) roomApplied[m.mode] = req.key;
     roomStat.info = roomStat.info || {}; roomStat.info[m.mode] = m.info;
   }
   roomKick();
+}
+// ---- ROOM on another core (experimental): see RemoteRoomAlt / RoomRtServer in the engine ------------------------------
+const ROOM_RT = [null, { C: 512, D: 1536 }, { C: 1024, D: 3072 }, { C: 2048, D: 6144 }];   // D = extra delay in samples (C = chunk)
+const roomPlanKeep = {};
+let rtWorker = null, rtStat = null, rtLoad = null, rtLast = null;
+function roomPlanSend(mode) {                        // a copy each time: the transfer empties what it sends
+  const p = roomPlanKeep[mode]; if (!p || !node) return;
+  const c = structuredClone(p);
+  node.port.postMessage({ type: 'room', mode, plan: c }, c.tiers.map((t) => t.H.buffer).concat(c.center ? c.center.tiers.map((t) => t.H.buffer) : []));
+}
+function roomRtLevel() { const v = Number(S.room_rt) || 0; return EXT || typeof Worker === 'undefined' || typeof MessageChannel === 'undefined' ? 0 : Math.max(0, Math.min(3, v)); }
+function roomRtApply() {
+  if (!node || !ctx) return;
+  const lv = roomRtLevel(), want = lv ? lv + ':' + ctx.sampleRate : '';
+  if (want === rtLast) return;
+  rtLast = want; rtStat = null; rtLoad = null;
+  if (rtWorker) { rtWorker.terminate(); rtWorker = null; }
+  if (!lv) { node.port.postMessage({ type: 'roomRemote', port: null }); roomPlanSend('room'); roomShow(); return; }
+  try {
+    rtWorker = new Worker(URL.createObjectURL(new Blob([$('dsp').textContent + '\n' + ROOM_RT_TAIL], { type: 'application/javascript' })));
+    rtWorker.onmessage = (ev) => { if (ev.data && ev.data.type === 'load') { rtLoad = ev.data.pct; roomShow(); } };
+    const ch = new MessageChannel(), cfg = ROOM_RT[lv];
+    rtWorker.postMessage({ type: 'init', fs: ctx.sampleRate, port: ch.port2 }, [ch.port2]);
+    node.port.postMessage({ type: 'roomRemote', port: ch.port1, C: cfg.C, D: cfg.D }, [ch.port1]);
+    roomPlanSend('room');
+  } catch (e) { console.warn('ROOM worker failed', e); S.room_rt = 0; rtLast = null; roomRtApply(); }
+  roomShow();
+}
+function rtNote(r) {                                 // the first 2 s after a switch are the Worker starting up: not counted
+  if (!r) { rtStat = null; return; }
+  const o = rtStat || { n: 0, missTotal: 0, warm: 0 }; const warm = o.n < 2;
+  rtStat = Object.assign({}, r, { n: o.n + 1, missTotal: o.missTotal + (warm ? 0 : r.miss), warm: o.warm + (warm ? r.miss : 0), rttMax: r.rtt }); roomShow();
+}
+const ROOM_RT_TAIL = `
+let srv = null;
+self.onmessage = (ev) => { const m = ev.data; if (m && m.type === 'init') srv = new ExoDSP.RoomRtServer(m.fs, m.port, (r) => self.postMessage({ type: 'load', pct: r.pct })); };`;
+function rtText() {
+  const lv = roomRtLevel(); if (!lv || !ctx) return '';
+  const cfg = ROOM_RT[lv], ms = 1000 * cfg.D / ctx.sampleRate;
+  let t = ` | 別のコアで計算: 遅れ +${ms.toFixed(0)} ms`;
+  if (rtLoad != null) t += ` ・ 別のコアの負荷 約${rtLoad.toFixed(0)}%`;
+  if (rtStat) t += ` ・ 間に合わなかった音 ${rtStat.missTotal ? (1000 * rtStat.missTotal / ctx.sampleRate).toFixed(0) + ' ms 分' : 'なし'}・往復 最大 ${rtStat.rttMax} ms`;
+  return t;
 }
 function roomShow() {
   const el = $('roomInfo'); if (!el || !ROOM_MODES.has(S.mode)) return;
@@ -7009,6 +7172,7 @@ function roomShow() {
     if (inf.absorb_extra > 0) t += ` | 響きが長すぎるので吸音を ${(100 * inf.absorb_extra).toFixed(0)}% 足して短縮`;
     if (inf.truncated) t += ' | 応答の終わりを丸めています';
   } else t = '部屋の応答を作成中 …';
+  if (md === 'room') t += rtText();
   el.textContent = t;
 }
 
