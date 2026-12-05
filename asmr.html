@@ -1,21 +1,9 @@
-<!doctype html>
-<html lang="ja"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0f1514">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="ExoSpace">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="icon-180.png">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
-<style>:root{color-scheme:light dark;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}</style>
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style></head><body>
 <title>ExoSpace ASMR</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap">
-<style>:root{box-sizing:border-box;}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
-</head><body>
 <style>
 /* Layout: one column like ExoSpace Mobile. Player, then the proximity meter (what the source carries),
    then the touch log, library, loudness, headphone EQ. Nothing here adds space: it protects the near-field cues. */
@@ -225,7 +213,7 @@ details summary { cursor: pointer; font-weight: 700; padding: 8px 0; }
 <div class="app">
   <header>
     <h1>ExoSpace ASMR</h1>
-    <div class="hdr-r"><div class="status num" id="status">未起動</div><a class="applink" id="appLink" href="./index.html">ExoSpace アプリへ ↩</a></div>
+    <div class="hdr-r"><div class="status num" id="status">未起動</div><a class="applink" href="https://menya-oasis.github.io/exospace-audio/" target="_blank" rel="noopener">ExoSpace アプリを開く ↗</a></div>
   </header>
 
   <section class="player" aria-label="再生">
@@ -274,10 +262,33 @@ details summary { cursor: pointer; font-weight: 700; padding: 8px 0; }
     </details>
   </section>
 
-  <section class="group" aria-label="頭の大きさ" id="headSec">
-    <h2>頭の大きさ</h2>
-    <div class="hint">あなたの頭の大きさを、写真かメジャー・頭囲の値で記録します。ここで入れた値は ExoSpace アプリ (空間オーディオ) と共通で、アプリではクロスフィードや部屋の計算に使われます。</div>
-    <div id="headBox"></div>
+  <section class="group" aria-label="頭の幅を測る">
+    <h2>頭の幅を測る</h2>
+    <div class="hint">大きさの決まったカード (幅 85.6 mm。交通系 IC カードやポイントカードなど) と一緒に正面から撮った写真で、あなたの頭の幅を測ります。カードは番号の見えない裏面を向けてください。写真はこのページの中だけで使い、どこにも送らず保存もしません。残るのは測った数値だけです。</div>
+    <details>
+      <summary>撮り方</summary>
+      <ul class="hint" style="padding-left:18px;margin:6px 0">
+        <li>カードは横長にして、<b>耳のすぐ横 (顔の輪郭の外側)</b> に、正面をカメラに向けて持ちます。カードと耳を同じ奥行きにするためです。おでこに当てると耳より手前になり、幅が 1〜2 割小さく出ます。</li>
+        <li>カメラは顔の正面、目の高さで、<b>1 m 以上離して</b>撮ります (ズームやセルフタイマーを使うか、誰かに撮ってもらう)。近いと遠近の差で誤差が増えます。</li>
+        <li>髪は耳にかけて、耳のすぐ上の頭の輪郭が見えるようにします。</li>
+      </ul>
+    </details>
+    <label class="btn small" style="display:inline-flex;align-items:center;cursor:pointer">写真を選ぶ / 撮る<input type="file" id="hwFile" accept="image/*" hidden></label>
+    <button class="btn small" id="hwClear" hidden>写真を消す</button>
+    <canvas id="hwCv" hidden aria-label="写真。カードの両端と頭の両側をタップします"></canvas>
+    <div class="sub" id="hwStep" role="status"></div>
+    <div class="row"><button class="btn small" id="hwUndo" hidden>1 つ戻す</button><button class="btn small" id="hwUse" hidden>この幅を使う</button></div>
+    <details>
+      <summary>メジャーで測った値を入れる</summary>
+      <div class="hint">耳の穴のすぐ上で、頭の左右の幅を測ります (髪の分は除く)。奥行き (眉間から後頭部) も分かれば、計算が正確になります。</div>
+      <div class="hwrow">
+        <label class="fld">幅 (mm)<input class="srch" id="hwMan" type="number" inputmode="decimal" min="110" max="210" step="1" placeholder="例: 155"></label>
+        <label class="fld">奥行き (mm、任意)<input class="srch" id="hwDep" type="number" inputmode="decimal" min="150" max="240" step="1" placeholder="空欄なら 200"></label>
+      </div>
+      <button class="btn small" id="hwManUse">この値を使う</button>
+    </details>
+    <div class="hwres" id="hwRes"></div>
+    <div class="msg" id="hwMsg" role="status" hidden></div>
   </section>
 
   <section class="group" aria-label="タブの音" id="capSec" hidden>
@@ -413,7 +424,7 @@ details summary { cursor: pointer; font-weight: 700; padding: 8px 0; }
     <div class="ctl"><label for="trim">微調整</label><output id="o_trim"></output>
       <input type="range" id="trim" min="-12" max="12" step="0.5"></div>
     <div class="sw">
-      <div class="t"><b>リミッター</b><span>声などで急に大きくなる所だけを -1 dBFS で抑えます。左右連動なので、左右差は崩しません。</span></div>
+      <div class="t"><b>リミッター</b><span>声などで急に大きくなる所だけを -2 dBFS で抑えます。サンプルの間で生じる山 (トゥルーピーク) も 0 dB を超えないよう、余裕を取っています。左右連動なので、左右差は崩しません。</span></div>
       <button class="tog" id="limOn" aria-pressed="true" aria-label="リミッター"></button>
     </div>
     <div class="notice" id="limWarn" hidden>リミッターを切ったまま大きく持ち上げると、音割れすることがあります。</div>
@@ -684,7 +695,8 @@ class AsmrProc extends AudioWorkletProcessor {
     this.g = 1; this.gt = 1; this.gk = 1 - Math.exp(-1 / (0.3 * fs));
     this.mon = 'st';
     this.eqOn = false; this.pre = 1; this.eL = new Chain([]); this.eR = new Chain([]);
-    this.limOn = true; this.ceil = Math.pow(10, -1 / 20);
+    this.limOn = true; this.ceil = Math.pow(10, -2 / 20); // v23: -2 dBFS sample peak. The limiter sees sample peaks only; at -1 dBFS the
+    // 4x-oversampled (true) peak reached +0.46 / +0.57 dBTP on KU100 licking / earpick, at -2 dBFS it stays at or under about -0.4 dBTP.
     // 3Dio head-shadow shelf (v7): y = g*x + (1-g)*LP(x), bilinear 1-pole LP at 1.45 kHz with a fixed pole,
     // so only g moves (no coefficient switching, no zipper). The shelf midpoint sits near fc/sqrt(g) (~2 kHz at -6 dB).
     { const Kt = Math.tan(Math.PI * 1450 / fs); this.shB = Kt / (1 + Kt); this.shA = (Kt - 1) / (Kt + 1); }
@@ -2002,212 +2014,95 @@ for (const [k, id] of Object.entries(RB_IDS)) $(id).addEventListener('click', ()
 $('rbFr').addEventListener('change', () => setRubF(rbStep(Number($('rbFr').value))));
 $('rbFr').addEventListener('input', () => { $('rbF').textContent = `中心 ${(rbStep(Number($('rbFr').value)) / 1000).toFixed(2)} kHz`; });
 $('rbFdef').addEventListener('click', () => setRubF(1130));
-// ===== 頭の大きさ (src/head.js, shared with the ExoSpace app through one saved value) =====
-// head.js - 頭の大きさ: measure the head (a photo with an ID-1 card, or values the listener already knows) and keep ONE value
-// for the ExoSpace app and ExoSpace ASMR (same site -> the same localStorage key). build.js pastes this file into both pages.
-// The size -> the equivalent sphere radius of Algazi, Avendano & Duda (2001): a = 0.51 X1 + 0.019 X2 + 0.18 X3 + 3.2 cm
-// (X = half width / height / depth; the height from the CIPIC mean, 21.5 cm). Lateral ITD by Woodworth: a / c * (pi/2 + 1).
-const ExoHead = (() => {
-  const KEY = 'exospace.head', CARD_MM = 85.6, H_CM = 21.5, D_AVG = 200, R_DW = 1.25;
-  const W_LO = 110, W_HI = 210, D_LO = 150, D_HI = 240, C_LO = 420, C_HI = 720;
-  const PI = Math.PI;
-  // the head seen from above as an ellipse (width W, depth D): Ramanujan's perimeter
-  const ellC = (W, D) => { const a = W / 2, b = D / 2; return PI * (3 * (a + b) - Math.sqrt((3 * a + b) * (a + 3 * b))); };
-  function solve(fn, target, lo, hi) { for (let i = 0; i < 60; i++) { const m = 0.5 * (lo + hi); if (fn(m) < target) lo = m; else hi = m; } return 0.5 * (lo + hi); }
-  /** {w, d, c} in mm (any can be missing) -> the width and depth to use, and where they came from */
-  function resolve(v) {
-    let w = v.w > 0 ? v.w : null, d = v.d > 0 ? v.d : null, wFrom = v.src || 'tape', dFrom = d ? 'tape' : null;
-    const c = v.c > 0 ? v.c : null;
-    if (!w && c) {
-      if (d) w = solve((x) => ellC(x, d), c, 0.4 * d, 1.2 * d);
-      else { w = c / ellC(1, R_DW); d = R_DW * w; dFrom = 'circ'; }
-      wFrom = 'circ';
-    }
-    if (w && !d && c) { d = solve((x) => ellC(w, x), c, 0.8 * w, 2.0 * w); dFrom = 'circ'; }
-    if (w && !d) { d = D_AVG; dFrom = 'avg'; }
-    return { w, d, c, wFrom, dFrom };
-  }
-  function calc(wmm, dmm) {
-    const W = wmm / 10, D = (dmm || D_AVG) / 10;
-    const a = 0.51 * W / 2 + 0.019 * H_CM / 2 + 0.18 * D / 2 + 3.2;
-    return { a, itd: a / 100 / 343 * (PI / 2 + 1) * 1e6 };
-  }
-  function load() {
-    try { const v = JSON.parse(localStorage.getItem(KEY) || 'null'); if (v && (v.w >= W_LO && v.w <= W_HI || v.c >= C_LO && v.c <= C_HI)) return v; } catch (e) { /* none */ }
-    return null;
-  }
-  /** everything the pages show / use, or null when nothing is saved */
-  function info() {
-    const v = load(); if (!v) return null;
-    const r = resolve(v); if (!(r.w >= 90 && r.w <= 230)) return null;
-    const k = calc(r.w, r.d);
-    return Object.assign({ t: v.t || 0, src: v.src || 'tape' }, r, k, { radiusM: Math.round(k.a * 10) / 1000 });
-  }
-  const radiusM = () => { const i = info(); return i ? i.radiusM : null; };
-  function check(v) {
-    if (v.w != null && !(v.w >= W_LO && v.w <= W_HI)) return `頭の幅は ${W_LO}〜${W_HI} mm の範囲で入れてください。`;
-    if (v.d != null && !(v.d >= D_LO && v.d <= D_HI)) return `奥行きは ${D_LO}〜${D_HI} mm の範囲で入れてください (空欄でも構いません)。`;
-    if (v.c != null && !(v.c >= C_LO && v.c <= C_HI)) return `頭囲は ${C_LO}〜${C_HI} mm の範囲で入れてください (空欄でも構いません)。`;
-    if (v.w == null && v.c == null) return '頭の幅か頭囲のどちらかを入れてください。';
-    return '';
-  }
-  const listeners = new Set();
-  const fire = () => { const i = info(); for (const f of listeners) { try { f(i); } catch (e) { console.warn(e); } } };
-  function save(v) {
-    const e = check(v); if (e) return e;
-    const o = { w: v.w == null ? null : Math.round(v.w), d: v.d == null ? null : Math.round(v.d), c: v.c == null ? null : Math.round(v.c), src: v.src || 'tape', t: Date.now() };
-    try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (err) { return 'この端末では保存できませんでした (ブラウザの保存が止められています)。'; }
-    fire(); return '';
-  }
-  function clear() { try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ } fire(); }
-  window.addEventListener('storage', (e) => { if (e.key === KEY || e.key === null) fire(); });   // the other page changed it
-  window.addEventListener('pageshow', (e) => { if (e.persisted) fire(); });
-
-  const CSS = `.hd-h{margin:14px 0 4px;font-size:13px;font-weight:700}
-.hd-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.hd-fld{display:block;font-size:12px;color:var(--muted)}.hd-fld .srch{margin:4px 0 8px;color:var(--ink)}
-.hd-cv{display:block;width:100%;height:auto;max-width:100%;border-radius:10px;background:var(--line);margin:8px 0;touch-action:none;cursor:crosshair}
-.hd-stats{display:grid;grid-template-columns:minmax(0,1fr) auto;margin:8px 0 0;border-top:1px solid var(--line)}
-.hd-stats dt,.hd-stats dd{margin:0;padding:7px 0;border-bottom:1px solid var(--line);font-size:13px}
-.hd-stats dt{color:var(--muted);padding-right:10px}.hd-stats dt small{display:block;font-size:11px;margin-top:1px}
-.hd-stats dd{font-family:var(--font-num);font-variant-numeric:tabular-nums;text-align:right}
-.hd-acts{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
-.hd-msg{font-size:13px;margin:6px 0 0}.hd-msg.err{color:var(--warn-ink)}
-@media (max-width:420px){.hd-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}`;
-  const SRC = { photo: 'カードと一緒の写真から', tape: '入れた値', circ: '頭囲からの見積もり', avg: '空欄のため平均値 (CIPIC)' };
-  const STEPS = ['カードの左端をタップしてください。', 'カードの右端をタップしてください。', '頭の左の輪郭 (耳のすぐ上) をタップしてください。', '頭の右の輪郭 (耳のすぐ上) をタップしてください。'];
-
-  /** builds the whole UI inside `root`. opts.extra(el, info) adds the page's own lines under the numbers. */
-  function mount(root, opts) {
-    opts = opts || {};
-    if (!document.getElementById('hd-css')) { const st = document.createElement('style'); st.id = 'hd-css'; st.textContent = CSS; document.head.append(st); }
-    root.innerHTML = `<div class="hd-res"></div>
-<div class="hd-h">写真で測る</div>
-<div class="hint">大きさの決まったカード (幅 85.6 mm。交通系 IC カードやポイントカードなど) と一緒に正面から撮った写真で、頭の幅を測ります。カードは番号の見えない裏面を向けてください。写真はこのページの中だけで使い、どこにも送らず保存もしません。残るのは測った数値だけです。</div>
-<details><summary>撮り方</summary><ul class="hint" style="padding-left:18px;margin:6px 0">
-<li>カードは横長にして、<b>耳のすぐ横 (顔の輪郭の外側)</b> に、正面をカメラに向けて持ちます。カードと耳を同じ奥行きにするためです。おでこに当てると耳より手前になり、幅が 1〜2 割小さく出ます。</li>
-<li>カメラは顔の正面、目の高さで、<b>1 m 以上離して</b>撮ります (ズームやセルフタイマーを使うか、誰かに撮ってもらう)。近いと遠近の差で誤差が増えます。</li>
-<li>髪は耳にかけて、耳のすぐ上の頭の輪郭が見えるようにします。</li></ul></details>
-<div class="hd-acts"><label class="btn small" style="display:inline-flex;align-items:center;cursor:pointer">写真を選ぶ / 撮る<input type="file" class="hd-file" accept="image/*" hidden></label><button class="btn small hd-clr" hidden>写真を消す</button></div>
-<canvas class="hd-cv" hidden aria-label="写真。カードの両端と頭の両側をタップします"></canvas>
-<div class="hint hd-step" role="status"></div>
-<div class="hd-acts"><button class="btn small hd-undo" hidden>1 つ戻す</button><button class="btn small hd-use" hidden>この幅を使う</button></div>
-<details class="hd-man"><summary>分かっている値を入れる (メジャー・頭囲)</summary>
-<div class="hint">頭の幅は、耳の穴のすぐ上で左右を測ります (髪の分は除く)。奥行きは眉間から後頭部まで。頭囲は帽子のサイズ (例: 57 cm = 570 mm) でも構いません。幅か頭囲のどちらかがあれば計算できます。足りない値は、頭を上から見た楕円として補います。</div>
-<div class="hd-row">
-<label class="hd-fld">幅 (mm)<input class="srch hd-w" type="number" inputmode="decimal" min="${W_LO}" max="${W_HI}" step="1" placeholder="例: 155"></label>
-<label class="hd-fld">奥行き (mm、任意)<input class="srch hd-d" type="number" inputmode="decimal" min="${D_LO}" max="${D_HI}" step="1" placeholder="例: 195"></label>
-<label class="hd-fld">頭囲 (mm、任意)<input class="srch hd-c" type="number" inputmode="decimal" min="${C_LO}" max="${C_HI}" step="1" placeholder="例: 570"></label>
-</div><div class="hd-acts"><button class="btn small hd-man-use">この値を使う</button><button class="btn small hd-del">保存した値を消す</button></div></details>
-<div class="hd-msg" role="status" hidden></div>`;
-    const q = (s) => root.querySelector(s), cv = q('.hd-cv');
-    const msg = (t, err) => { const m = q('.hd-msg'); m.textContent = t; m.hidden = !t; m.classList.toggle('err', !!err); };
-    const HW = { img: null, w: 0, h: 0, pts: [], drag: -1, loupe: -1, mm: null };
-    function show() {
-      const i = info(), el = q('.hd-res'); el.textContent = '';
-      if (!i) { const p = document.createElement('div'); p.className = 'hint'; p.textContent = 'まだ測っていません。'; el.append(p); }
-      else {
-        const dl = document.createElement('dl'); dl.className = 'hd-stats';
-        const add = (t, sm, v) => { const dt = document.createElement('dt'); dt.textContent = t; if (sm) { const s2 = document.createElement('small'); s2.textContent = sm; dt.append(s2); } const dd = document.createElement('dd'); dd.textContent = v; dl.append(dt, dd); };
-        add('頭の幅', SRC[i.wFrom] || SRC.tape, `${Math.round(i.w)} mm`);
-        add('頭の奥行き', SRC[i.dFrom] || SRC.tape, `${Math.round(i.d)} mm`);
-        if (i.c) add('頭囲', '入れた値', `${Math.round(i.c)} mm`);
-        add('同じ聞こえ方の球の半径', 'Algazi ほか (2001) の式', `${i.a.toFixed(1)} cm`);
-        add('真横の音の左右の時間差', 'Woodworth の式', `約 ${Math.round(i.itd)} µs`);
-        el.append(dl);
-      }
-      if (opts.extra) opts.extra(el, i);
-      const v = load();
-      for (const [cls, k] of [['.hd-w', 'w'], ['.hd-d', 'd'], ['.hd-c', 'c']]) { const inp = q(cls); if (inp !== document.activeElement) inp.value = v && v[k] ? v[k] : ''; }
-      q('.hd-del').hidden = !v;
-    }
-    function draw() {
-      if (!HW.img) return;
-      const cssW = cv.clientWidth || 360, dpr = window.devicePixelRatio || 1, sc = cssW / HW.w, cssH = HW.h * sc;
-      cv.width = Math.round(cssW * dpr); cv.height = Math.round(cssH * dpr);
-      const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.drawImage(HW.img, 0, 0, cssW, cssH);
-      const cs = getComputedStyle(document.documentElement), tok = (a, b, d) => cs.getPropertyValue(a).trim() || cs.getPropertyValue(b).trim() || d;
-      const colA = tok('--left', '--wall', '#1d6a86'), colB = tok('--right', '--floor', '#bf5b25');
-      const P = HW.pts.map((p) => [p[0] * sc, p[1] * sc]);
-      const line = (a, b, col) => { g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); };
-      if (P.length >= 2) line(P[0], P[1], colA); if (P.length >= 4) line(P[2], P[3], colB);
-      P.forEach((p, i) => { g.fillStyle = i < 2 ? colA : colB; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(p[0], p[1], 7, 0, PI * 2); g.fill(); g.stroke(); });
-      if (HW.loupe >= 0 && HW.pts[HW.loupe]) {     // magnifier in the top-left corner while placing / dragging
-        const p = HW.pts[HW.loupe], R = 56, z = 3, cx = R + 8, cy = R + 8;
-        g.save(); g.beginPath(); g.arc(cx, cy, R, 0, PI * 2); g.clip();
-        g.drawImage(HW.img, p[0] - R / (z * sc), p[1] - R / (z * sc), 2 * R / (z * sc), 2 * R / (z * sc), cx - R, cy - R, 2 * R, 2 * R);
-        g.strokeStyle = '#fff'; g.lineWidth = 1; g.beginPath(); g.moveTo(cx - R, cy); g.lineTo(cx + R, cy); g.moveTo(cx, cy - R); g.lineTo(cx, cy + R); g.stroke();
-        g.restore(); g.strokeStyle = HW.loupe < 2 ? colA : colB; g.lineWidth = 3; g.beginPath(); g.arc(cx, cy, R, 0, PI * 2); g.stroke();
-      }
-      status();
-    }
-    function status() {
-      const n = HW.pts.length; q('.hd-undo').hidden = !n; HW.mm = null;
-      if (n < 4) { q('.hd-step').textContent = `${n + 1} / 4: ${STEPS[n]}`; q('.hd-use').hidden = true; return; }
-      const dd = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), card = dd(HW.pts[0], HW.pts[1]), head = dd(HW.pts[2], HW.pts[3]);
-      if (card < HW.w * 0.03) { q('.hd-step').textContent = 'カードが小さすぎて正確に測れません。カードがもっと大きく写るように撮り直してください。'; q('.hd-use').hidden = true; return; }
-      HW.mm = head / card * CARD_MM;
-      const ok = HW.mm >= W_LO && HW.mm <= W_HI;
-      q('.hd-step').textContent = `頭の幅 約 ${Math.round(HW.mm)} mm${ok ? '' : ' (人の頭としては範囲外です。点の位置か撮り方を見直してください)'}。点はドラッグで動かせます。`;
-      q('.hd-use').hidden = !ok;
-    }
-    const pos = (e) => { const r = cv.getBoundingClientRect(), sc = r.width / HW.w; return [(e.clientX - r.left) / sc, (e.clientY - r.top) / sc]; };
-    const clip = (x, a, b) => Math.min(b, Math.max(a, x));
-    function clearPhoto() { HW.img = null; HW.pts = []; cv.width = cv.height = 0; cv.hidden = true; q('.hd-clr').hidden = true; q('.hd-use').hidden = true; q('.hd-undo').hidden = true; q('.hd-step').textContent = ''; }
-    q('.hd-file').addEventListener('change', (ev) => {
-      const inp = ev.currentTarget, f = inp.files && inp.files[0]; if (!f) return;
-      const url = URL.createObjectURL(f), im = new Image();
-      im.onload = () => { HW.img = im; HW.w = im.naturalWidth; HW.h = im.naturalHeight; HW.pts = []; HW.loupe = -1; cv.hidden = false; q('.hd-clr').hidden = false; draw(); URL.revokeObjectURL(url); };
-      im.onerror = () => { URL.revokeObjectURL(url); msg('この画像は読み込めませんでした。', true); };
-      im.src = url; inp.value = '';
-    });
-    cv.addEventListener('pointerdown', (e) => {
-      if (!HW.img) return; e.preventDefault(); const p = pos(e), sc = cv.getBoundingClientRect().width / HW.w;
-      let best = -1, bd = 22 / sc; HW.pts.forEach((pp, i) => { const d = Math.hypot(pp[0] - p[0], pp[1] - p[1]); if (d < bd) { bd = d; best = i; } });
-      if (best < 0 && HW.pts.length < 4) { HW.pts.push(p); best = HW.pts.length - 1; }
-      if (best >= 0) { HW.drag = best; HW.loupe = best; try { cv.setPointerCapture(e.pointerId); } catch (err) { /* synthetic */ } draw(); }
-    });
-    cv.addEventListener('pointermove', (e) => { if (HW.drag < 0) return; const p = pos(e); HW.pts[HW.drag] = [clip(p[0], 0, HW.w), clip(p[1], 0, HW.h)]; draw(); });
-    const up = () => { if (HW.drag < 0) return; HW.drag = -1; HW.loupe = -1; draw(); };
-    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-    q('.hd-undo').addEventListener('click', () => { HW.pts.pop(); draw(); });
-    q('.hd-clr').addEventListener('click', clearPhoto);
-    q('.hd-use').addEventListener('click', () => {
-      if (!HW.mm) return; const old = load();
-      // a new photo width keeps a depth typed earlier; a circumference typed earlier would contradict it, so it goes
-      const e = save({ w: HW.mm, d: old && old.d ? old.d : null, c: null, src: 'photo' });
-      if (e) msg(e, true); else { msg(`頭の幅 ${Math.round(HW.mm)} mm を保存しました。`); clearPhoto(); }
-    });
-    const num = (cls) => { const t = q(cls).value.trim(); return t === '' ? null : parseFloat(t); };
-    q('.hd-man-use').addEventListener('click', () => {
-      const v = { w: num('.hd-w'), d: num('.hd-d'), c: num('.hd-c'), src: 'tape' };
-      const e = save(v); if (e) { msg(e, true); return; }
-      const i = info(); msg(`保存しました: 頭の幅 ${Math.round(i.w)} mm、奥行き ${Math.round(i.d)} mm (球の半径 ${i.a.toFixed(1)} cm)。`);
-    });
-    q('.hd-del').addEventListener('click', () => { clear(); msg('保存した頭の大きさを消しました。'); });
-    window.addEventListener('resize', () => { if (HW.img) draw(); });
-    listeners.add(show);
-    show();
-    return { show };
-  }
-  const onChange = (f) => listeners.add(f);
-  return { KEY, calc, resolve, info, radiusM, load, save, clear, mount, onChange, ellC };
-})();
-
-// KU100: about 742 us at 90 deg (Arend, Neidhardt & Poerschmann 2016), which is a sphere of about 9.9 cm by the same formula.
-const KU_ITD = 742;
-{ const ow = store.get('headW', null);     // v22 kept the width in this page's own storage: move it to the shared value once
-  if (ow && !ExoHead.load()) ExoHead.save({ w: ow, d: store.get('headD', null), c: null, src: store.get('headSrc', '') === 'photo' ? 'photo' : 'tape' }); }
-ExoHead.mount($('headBox'), { extra(el, i) {
-  if (!i) return;
-  const dl = el.querySelector('dl'), r = KU_ITD / i.itd - 1;
-  if (dl) { const dt = document.createElement('dt'); dt.textContent = '同じ時間差 (KU100)'; const sm = document.createElement('small'); sm.textContent = 'Arend ほか (2016) の実測'; dt.append(sm); const dd = document.createElement('dd'); dd.textContent = `約 ${KU_ITD} µs`; dl.append(dt, dd); }
-  const p = document.createElement('div'); p.className = 'hint'; p.style.marginTop = '6px';
+// ===== v22 頭の幅を測る (photo with an ID-1 card, 85.6 mm) =====
+// Equivalent sphere radius: Algazi, Avendano & Duda (2001), a = 0.51 X1 + 0.019 X2 + 0.18 X3 + 3.2 cm (X = half width / height / depth),
+// height and (if not given) depth from the CIPIC means (about 21.5 cm and 20 cm). Lateral ITD by Woodworth: a / c * (pi/2 + 1).
+// KU100: the paper's 742 us is the NEAR-field maximum (0.25 m). The listener value is far-field, so compare with the far-field
+// KU100 maximum instead: 702-710 us at 1.5 m (threshold-onset method, 10x oversampling, on the Arend et al. NF150 HRIRs).
+const HW = { img: null, w: 0, h: 0, pts: [], drag: -1, loupe: -1, mm: null };
+const CARD_MM = 85.6, KU_ITD = 705;
+function hwCalc(wmm, dmm) {
+  const W = wmm / 10, H = 21.5, D = (dmm || 200) / 10;
+  const a = 0.51 * W / 2 + 0.019 * H / 2 + 0.18 * D / 2 + 3.2;
+  return { a, itd: a / 100 / 343 * (Math.PI / 2 + 1) * 1e6 };
+}
+function hwShow() {
+  const w = store.get('headW', null), d = store.get('headD', null), el = $('hwRes'); el.textContent = '';
+  if (!w) { el.innerHTML = '<div class="sub">まだ測っていません。</div>'; return; }
+  const c = hwCalc(w, d), r = KU_ITD / c.itd - 1;
+  const dl = document.createElement('dl'); dl.className = 'stats';
+  const add = (t, sm, v) => { const dt = document.createElement('dt'); dt.textContent = t; if (sm) { const s2 = document.createElement('small'); s2.textContent = sm; dt.append(s2); } const dd = document.createElement('dd'); dd.textContent = v; dl.append(dt, dd); };
+  add('頭の幅', store.get('headSrc', '') === 'photo' ? 'カードと一緒の写真から' : 'メジャーで測った値', `${Math.round(w)} mm`);
+  add('頭の奥行き', d ? 'メジャーで測った値' : '空欄のため平均値 (CIPIC)', `${Math.round(d || 200)} mm`);
+  add('同じ聞こえ方の球の半径', 'Algazi ほか (2001) の式', `${c.a.toFixed(1)} cm`);
+  add('真横の音の左右の時間差 (あなたの頭)', 'Woodworth の式', `約 ${Math.round(c.itd)} µs`);
+  add('同じ時間差 (KU100)', 'Arend ほか (2016) の 1.5 m の HRIR から計算', `約 ${KU_ITD} µs`);
+  el.append(dl);
+  const p = document.createElement('div'); p.className = 'hint';
   p.textContent = (Math.abs(r) < 0.1 ? `KU100 の録音に入っている左右の時間差は、あなた自身の頭とほぼ同じです (差は約 ${Math.round(Math.abs(r) * 100)}%)。`
     : `KU100 の録音に入っている左右の時間差は、あなた自身の頭より約 ${Math.round(Math.abs(r) * 100)}% ${r > 0 ? '大きい' : '小さい'}見込みです。${r > 0 ? '横の音が、自分の頭で聞くより少し外側に広がって聞こえる方向です。' : '横の音が、自分の頭で聞くより少し内側に寄って聞こえる方向です。'}`)
     + ' どちらも計算式による概算なので、10% 前後の差は誤差の範囲です。';
   el.append(p);
-} });
+}
+function hwSave(wmm, dmm, src) {
+  if (!(wmm >= 110 && wmm <= 210)) { showMsg($('hwMsg'), '頭の幅は 110〜210 mm の範囲で入れてください。', true); return false; }
+  if (dmm != null && !(dmm >= 150 && dmm <= 240)) { showMsg($('hwMsg'), '奥行きは 150〜240 mm の範囲で入れてください (空欄でも構いません)。', true); return false; }
+  store.set('headW', Math.round(wmm)); store.set('headD', dmm == null ? null : Math.round(dmm)); store.set('headSrc', src);
+  showMsg($('hwMsg'), `頭の幅 ${Math.round(wmm)} mm を保存しました。`); hwShow(); return true;
+}
+const HW_STEPS = ['カードの左端をタップしてください。', 'カードの右端をタップしてください。', '頭の左の輪郭 (耳のすぐ上) をタップしてください。', '頭の右の輪郭 (耳のすぐ上) をタップしてください。'];
+function hwDraw() {
+  const cv = $('hwCv'); if (!HW.img) return;
+  const cssW = cv.clientWidth || 360, dpr = window.devicePixelRatio || 1, sc = cssW / HW.w, cssH = HW.h * sc;
+  cv.width = Math.round(cssW * dpr); cv.height = Math.round(cssH * dpr);
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.drawImage(HW.img, 0, 0, cssW, cssH);
+  const cs = getComputedStyle(document.documentElement), colA = cs.getPropertyValue('--left').trim() || '#1d6a86', colB = cs.getPropertyValue('--right').trim() || '#bf5b25';
+  const P = HW.pts.map((q) => [q[0] * sc, q[1] * sc]);
+  const line = (a, b, col) => { g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); };
+  if (P.length >= 2) line(P[0], P[1], colA); if (P.length >= 4) line(P[2], P[3], colB);
+  P.forEach((q, i) => { g.fillStyle = i < 2 ? colA : colB; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(q[0], q[1], 7, 0, Math.PI * 2); g.fill(); g.stroke(); });
+  if (HW.loupe >= 0 && HW.pts[HW.loupe]) { // magnifier in the top-left corner while placing / dragging
+    const q = HW.pts[HW.loupe], R = 56, z = 3, cx = R + 8, cy = R + 8;
+    g.save(); g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.clip();
+    g.drawImage(HW.img, q[0] - R / (z * sc) * 1, q[1] - R / (z * sc), 2 * R / (z * sc), 2 * R / (z * sc), cx - R, cy - R, 2 * R, 2 * R);
+    g.strokeStyle = '#fff'; g.lineWidth = 1; g.beginPath(); g.moveTo(cx - R, cy); g.lineTo(cx + R, cy); g.moveTo(cx, cy - R); g.lineTo(cx, cy + R); g.stroke();
+    g.restore(); g.strokeStyle = HW.loupe < 2 ? colA : colB; g.lineWidth = 3; g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.stroke();
+  }
+  hwStatus();
+}
+function hwStatus() {
+  const n = HW.pts.length; $('hwUndo').hidden = !n; HW.mm = null;
+  if (n < 4) { $('hwStep').textContent = `${n + 1} / 4: ${HW_STEPS[n]}`; $('hwUse').hidden = true; return; }
+  const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), card = d(HW.pts[0], HW.pts[1]), head = d(HW.pts[2], HW.pts[3]);
+  if (card < HW.w * 0.03) { $('hwStep').textContent = 'カードが小さすぎて正確に測れません。カードがもっと大きく写るように撮り直してください。'; $('hwUse').hidden = true; return; }
+  HW.mm = head / card * CARD_MM;
+  const ok = HW.mm >= 110 && HW.mm <= 210;
+  $('hwStep').textContent = `頭の幅 約 ${Math.round(HW.mm)} mm${ok ? '' : ' (人の頭としては範囲外です。点の位置か撮り方を見直してください)'}。点はドラッグで動かせます。`;
+  $('hwUse').hidden = !ok;
+}
+function hwPos(e) { const cv = $('hwCv'), r = cv.getBoundingClientRect(), sc = r.width / HW.w; return [(e.clientX - r.left) / sc, (e.clientY - r.top) / sc]; }
+$('hwFile').addEventListener('change', () => {
+  const f = $('hwFile').files && $('hwFile').files[0]; if (!f) return;
+  const url = URL.createObjectURL(f), im = new Image();
+  im.onload = () => { HW.img = im; HW.w = im.naturalWidth; HW.h = im.naturalHeight; HW.pts = []; HW.loupe = -1; $('hwCv').hidden = false; $('hwClear').hidden = false; hwDraw(); URL.revokeObjectURL(url); };
+  im.onerror = () => { URL.revokeObjectURL(url); showMsg($('hwMsg'), 'この画像は読み込めませんでした。', true); };
+  im.src = url; $('hwFile').value = '';
+});
+$('hwCv').addEventListener('pointerdown', (e) => {
+  if (!HW.img) return; e.preventDefault(); const q = hwPos(e), sc = $('hwCv').getBoundingClientRect().width / HW.w;
+  let best = -1, bd = 22 / sc; HW.pts.forEach((p, i) => { const dd = Math.hypot(p[0] - q[0], p[1] - q[1]); if (dd < bd) { bd = dd; best = i; } });
+  if (best < 0 && HW.pts.length < 4) { HW.pts.push(q); best = HW.pts.length - 1; }
+  if (best >= 0) { HW.drag = best; HW.loupe = best; $('hwCv').setPointerCapture(e.pointerId); hwDraw(); }
+});
+$('hwCv').addEventListener('pointermove', (e) => { if (HW.drag < 0) return; const q = hwPos(e); HW.pts[HW.drag] = [clamp(q[0], 0, HW.w), clamp(q[1], 0, HW.h)]; hwDraw(); });
+const hwUp = () => { if (HW.drag < 0) return; HW.drag = -1; HW.loupe = -1; hwDraw(); };
+$('hwCv').addEventListener('pointerup', hwUp); $('hwCv').addEventListener('pointercancel', hwUp);
+$('hwUndo').addEventListener('click', () => { HW.pts.pop(); hwDraw(); });
+$('hwClear').addEventListener('click', () => { HW.img = null; HW.pts = []; const cv = $('hwCv'); cv.width = cv.height = 0; cv.hidden = true; $('hwClear').hidden = true; $('hwUse').hidden = true; $('hwUndo').hidden = true; $('hwStep').textContent = ''; });
+$('hwUse').addEventListener('click', () => { if (HW.mm && hwSave(HW.mm, store.get('headD', null), 'photo')) $('hwClear').click(); });
+$('hwManUse').addEventListener('click', () => { const w = parseFloat($('hwMan').value), dv = $('hwDep').value.trim(), d = dv === '' ? null : parseFloat(dv); hwSave(w, d, 'tape'); });
+window.addEventListener('resize', () => { if (HW.img) hwDraw(); });
+hwShow();
 
 // v20 耳舐めプリセット: values from the 8 measured licking sources (rub centre = A-weighted centre of that kind of sound)
 function lickPresets() { return [
@@ -2608,5 +2503,4 @@ loadRuns();
 getDl().then((d) => { if (!d) for (const b of document.querySelectorAll('.dlb')) b.hidden = true; });
 })();
 </script>
-<script>if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));}</script>
 </body></html>
