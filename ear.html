@@ -226,8 +226,8 @@ code { font-family: var(--f-mono); font-size: .8em; background: var(--sunk); bor
   </section>
 
   <div class="col">
-    <section class="card quick" id="quickCard" aria-label="写真を貼るだけで ExoSpace へ">
-      <h2>写真を貼るだけ <small>耳の写真 → AIが輪郭 → HRTF → ExoSpace</small></h2>
+    <section class="card quick" id="quickCard" aria-label="写真からかんたん作成して ExoSpace へ">
+      <h2>写真からかんたん作成 <small>耳の写真 → AIが輪郭 → HRTF → ExoSpace</small></h2>
       <div class="row">
         <label class="btn primary filebtn">耳の写真を選ぶ<input id="qPhoto" type="file" accept="image/*"></label>
         <span class="tag">貼り付け（Ctrl+V・長押し→貼り付け）でも可</span>
@@ -235,7 +235,7 @@ code { font-family: var(--f-mono); font-size: .8em; background: var(--sunk); bor
       </div>
       <div class="row">
         <button class="btn" id="qEasy" type="button">かんたん（4か所タップ・無料）</button>
-        <a class="btn" id="qClaude" href="https://claude.ai/artifact/AAp4mvuTAf4dRHuNzHtQem" target="_blank" rel="noopener" hidden>claude.ai の自動版を開く（追加料金なし）</a>
+        <a class="btn" id="qClaude" href="https://claude.ai/artifact/AAp4mvuTAf4dRHuNzHtQem" target="_blank" rel="noopener" hidden>claude.ai 版を開く（API キー不要）</a>
       </div>
       <details class="adv" id="qGuide" open>
         <summary>4か所の場所（見本）</summary>
@@ -257,17 +257,17 @@ code { font-family: var(--f-mono); font-size: .8em; background: var(--sunk); bor
       </details>
       <div class="fields">
         <label class="field">耳の長さ（上端〜耳たぶの下端）<span class="in"><input id="qEarMm" type="number" min="40" max="90" step="0.5" value="65"><span class="unit">mm</span></span></label>
-        <label class="field">ノッチのQ<span class="in"><select id="qQ"><option value="16">Q 16（鋭い・いまの設定）</option><option value="8">Q 8（なだらか）</option></select></span></label>
+        <label class="field">ノッチのQ<span class="in"><select id="qQ"><option value="16">Q 16（鋭い・標準）</option><option value="8">Q 8（なだらか）</option></select></span></label>
       </div>
       <p class="cap">耳の長さは定規で一度測ってください（成人でおよそ 60〜70 mm）。これがノッチの周波数をそのまま決めます。値はこの端末に覚えておきます。</p>
       <p class="progress" id="qMsg" aria-live="polite"></p>
       <div class="row">
         <a class="btn primary" id="qSend" rel="noopener" hidden>ExoSpace で使う（開いて自動で読み込み）</a>
-        <button class="btn" id="qCopy" type="button" hidden>HRTF の文字をコピー</button>
+        <button class="btn" id="qCopy" type="button" hidden>HRTF 設定テキストをコピー</button>
       </div>
       <details class="adv" id="qKeyBox" hidden>
         <summary>ここでAIを使う（Claude API キー・有料）</summary>
-        <p class="cap">この場所（GitHub など）では claude.ai の AI が使えないので、自分の Claude API キーを入れると、そのキーで AI に耳の写真を送って輪郭を自動で置きます。キーはこの端末のこのブラウザにだけ保存し、写真とキーは Anthropic の API（api.anthropic.com）にだけ送ります。料金は使った分だけ API の請求に入ります（1枚につき問い合わせ2回）。キーは console.anthropic.com で作れます。</p>
+        <p class="cap">このページで自動読み取りを使うには Claude API キーが必要です。自分の Claude API キーを入れると、そのキーで AI に耳の写真を送って輪郭を自動で置きます。キーはこの端末のこのブラウザにだけ保存し、写真とキーは Anthropic の API（api.anthropic.com）にだけ送ります。料金は使った分だけ API の請求に入ります（1枚につき問い合わせ2回）。キーは console.anthropic.com で作れます。</p>
         <label class="field">API キー<span class="in"><input id="qKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-..." style="width:100%;min-width:0;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-family:var(--f-mono);font-size:.85rem"></span></label>
         <label class="field">モデル<span class="in"><select id="qModel"><option value="claude-sonnet-5-5">Claude Sonnet 5.5（おすすめ）</option><option value="claude-opus-5-5">Claude Opus 5.5（より正確・高い）</option><option value="claude-haiku-5-5">Claude Haiku 5.5（速い・安い）</option></select></span></label>
         <div class="row"><button class="btn primary" id="qKeySave" type="button">保存して使う</button><button class="btn" id="qKeyDel" type="button">キーを消す</button></div>
@@ -386,7 +386,7 @@ code { font-family: var(--f-mono); font-size: .8em; background: var(--sunk); bor
         <summary>使い方</summary>
         <div class="howto">
           <p><b>GraphicEQ（音色を変える）</b><br>保存した .txt を <code>C:\Program Files\EqualizerAPO\config</code> に置き、<code>config.txt</code> の最後に <code>Include: ファイル名.txt</code> を1行足します。左耳の特性が L、右耳の特性が R に入ります。「スピーカー ±30°」は左右のスピーカーをそれぞれ同じ側の耳で聞いたときの音色、「正面 0°」は正面の音源の音色です。</p>
-          <p><b>HeSuVi（頭の外に音を出す）</b><br>zip の <code>hrir</code> フォルダの中身を <code>C:\Program Files\EqualizerAPO\config\HeSuVi\hrir</code> にコピーし（44.1 kHz 用は <code>hrir\44</code>）、HeSuVi の Virtualization で <code>ear-hrtf</code> を選びます。前 ±30°、横 ±90°、後 ±150°、センターの各スピーカーを自分の耳形で畳み込みます。</p>
+          <p><b>HeSuVi（頭の外に音を出す）</b><br>zip の <code>hrir</code> フォルダーの中身を <code>C:\Program Files\EqualizerAPO\config\HeSuVi\hrir</code> にコピーし（44.1 kHz 用は <code>hrir\44</code>）、HeSuVi の Virtualization で <code>ear-hrtf</code> を選びます。前 ±30°、横 ±90°、後 ±150°、センターの各スピーカーを自分の耳形で畳み込みます。</p>
           <p>どちらもヘッドホンがほぼ平坦（拡散音場）という前提です。ヘッドホン自体の補正（AutoEq など）を先に入れておくと効果がわかりやすくなります。</p>
         </div>
       </details>
@@ -904,8 +904,8 @@ hrir/ear-hrtf.wav      48 kHz, 14ch, 32bit float
 hrir/44/ear-hrtf.wav   44.1 kHz 版
 
 入れ方
-  1. hrir フォルダの中身を C:\\Program Files\\EqualizerAPO\\config\\HeSuVi\\hrir に
-     コピーします（44 フォルダもそのまま）。
+  1. hrir フォルダーの中身を C:\\Program Files\\EqualizerAPO\\config\\HeSuVi\\hrir に
+     コピーします（44 フォルダーもそのまま）。
   2. HeSuVi を開き、Virtualization タブで ear-hrtf を選びます。
   3. 再生デバイスのサンプリング周波数は 48000 Hz か 44100 Hz にします。
 
@@ -2211,7 +2211,7 @@ const ExoHead = (() => {
   $('qQ').addEventListener('change', () => { qSet({ q: +$('qQ').value }); qRefresh(); });
   $('qApp').addEventListener('change', () => { qSet({ app: $('qApp').value.trim() }); qRefresh(); });
   $('qCopy').addEventListener('click', () => {
-    navigator.clipboard.writeText(qText).then(() => qMsg('HRTF の文字をコピーしました。ExoSpace の HRTF 欄に貼り付けても使えます。'), () => qMsg('コピーできませんでした。'));
+    navigator.clipboard.writeText(qText).then(() => qMsg('HRTF 設定テキストをコピーしました。ExoSpace の HRTF 欄に貼り付けても使えます。'), () => qMsg('コピーできませんでした。'));
   });
   document.addEventListener('paste', (e) => {
     const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;

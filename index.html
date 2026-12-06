@@ -178,7 +178,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     </div>
     <div class="err" id="err" role="status" hidden></div>
     <div class="err" id="speedWarn" role="status" hidden><span id="speedTxt"></span>
-      <div class="row"><button class="btn small" id="speedFix" type="button">音の出口を作り直す</button><button class="btn small" id="speedReload" type="button">アプリを開き直す</button></div></div>
+      <div class="row"><button class="btn small" id="speedFix" type="button">音声出力を再起動</button><button class="btn small" id="speedReload" type="button">アプリを開き直す</button></div></div>
     <div class="msg" id="speedNote" role="status" hidden></div>
     <div class="err" id="overload" role="status" hidden>この端末では処理が間に合わず、音が途切れたりノイズになったりしています。空間モードを軽いもの (Pro 11 v4・Pro 15・クロスフィードのみ など) にするか、HRTFを切ってください。</div>
   </section>
@@ -246,7 +246,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     </div>
     <div class="notice" id="tapsNote" hidden>
       <div id="tapsNoteText"></div>
-      <button class="btn" id="loadTaps">taps.json を読み込む</button>
+      <button class="btn" id="loadTaps">反射データ (taps.json) を読み込む</button>
     </div>
     <input type="file" id="tapsFile" accept=".json,application/json" hidden>
   </section>
@@ -330,14 +330,14 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
 
   <section class="group" aria-label="EQとHRTF" id="postSec">
     <h2>EQ・EX・HRTF</h2>
-    <label class="chk"><input type="checkbox" id="eqFirst" checked><span>EQを空間処理の前に掛ける (PC版と同じ順番)<br><span class="hint">PC版は「EQ → クロスフィード・空間 → EX → HRTF」の順です。切ると、EQは空間処理のあと (前の版の順番) になります。</span></span></label>
+    <label class="chk"><input type="checkbox" id="eqFirst" checked><span>EQを空間処理の前に掛ける (PC版と同じ順番)<br><span class="hint">PC版は「EQ → クロスフィード・空間 → EX → HRTF」の順です。切ると、EQは空間処理のあと (以前の順番) になります。</span></span></label>
     <div class="sw">
       <div class="t"><b>EQファイル</b><span id="eqMsg" class="msg">まだ読み込んでいません。</span></div>
       <button class="tog" id="eqOn" aria-pressed="false" aria-label="EQ"></button>
     </div>
     <div class="ctl"><label for="eqEngine">EQの掛け方</label><select id="eqEngine">
-      <option value="min">低遅延 (最小位相のフィルタ)</option>
-      <option value="pc">PC版と同じ (長いFIR・fir_design.py)</option></select></div>
+      <option value="min">低遅延 (最小位相のフィルター)</option>
+      <option value="pc">PC版と同じ (長いFIR)</option></select></div>
     <div class="ctl" id="pcHpfBox" hidden><label for="pcHpf">低音のカット (HPF)</label><select id="pcHpf">
       <option value="">設定ファイルのまま</option>
       <option value="20">20 Hz (PC版の初期値)</option>
@@ -362,11 +362,11 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
 
     <div class="sub2">EXエキサイター (高域の倍音)</div>
     <div class="sw">
-      <div class="t"><b>EXエキサイター</b><span>3 kHz より上の音から2次・3次の倍音を作り、8 kHz より上に空気感の成分を足します。PC版の postfx.py と同じ計算です。</span></div>
+      <div class="t"><b>EXエキサイター</b><span>3 kHz より上の音から2次・3次の倍音を作り、8 kHz より上に空気感の成分を足します。PC版と同じ計算です。</span></div>
       <button class="tog" id="exOn" aria-pressed="false" aria-label="EXエキサイター"></button>
     </div>
     <div class="seg3" role="group" aria-label="EXの方式"><button id="exStd" aria-pressed="true">標準</button><button id="exQuad" aria-pressed="false">quadrature (90°)</button></div>
-    <div class="hint">quadrature は、足す倍音の位相を90°回してから足します (127タップのヒルベルトフィルタ。全体が 63 サンプル遅れます)。</div>
+    <div class="hint">quadrature は、足す倍音の位相を90°回してから足します (127タップのヒルベルトフィルター。全体が 63 サンプル遅れます)。</div>
     <div id="exBox"></div>
 
     <div class="sub2">HRTF (個人の耳の補正)</div>
@@ -398,7 +398,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       <textarea id="hrText" spellcheck="false" placeholder="Preamp: -2.0 dB&#10;Channel: L&#10;GraphicEQ: 20 0.0; 1000 0.5; 8000 -6.0; 19897 -1.9&#10;Channel: R&#10;GraphicEQ: 20 0.0; 1000 0.4; 8300 -7.0; 19897 -2.0"></textarea>
       <button class="btn small" id="hrPaste">貼り付けた内容を読み込む</button>
     </details>
-    <div class="hint">ear-hrtf-lab などで作った、「Channel: L / R」と「GraphicEQ:」の行のテキストを読み込みます。左右の耳ごとに、位相が遅れない(最小位相の)フィルタにして、EQのあとに掛けます。方向ごとの測定データ(SOFAファイルなど)には対応していません。</div>
+    <div class="hint">ear-hrtf-lab などで作った、「Channel: L / R」と「GraphicEQ:」の行のテキストを読み込みます。左右の耳ごとに、遅れを最小限に抑えた (最小位相の) フィルターにして、EQのあとに掛けます。方向ごとの測定データ(SOFAファイルなど)には対応していません。</div>
   </section>
 
   <section class="group" aria-label="頭の大きさ" id="headSec">
@@ -420,7 +420,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       <summary>詳細設定</summary>
       <div style="display:grid; gap:6px; padding-top:8px">
         <div class="sw">
-          <div class="t"><b>聴こえかたの調整 (ch)</b><span>下の5つを、モードごとの設定に反映します。</span></div>
+          <div class="t"><b>聴こえかたの調整</b><span>下の5つを、モードごとの設定に反映します。</span></div>
           <button class="tog" id="chOn" aria-pressed="true" aria-label="ch"></button>
         </div>
         <div class="ctl"><label for="p_front">正面感</label><output id="o_p_front"></output>
@@ -435,15 +435,15 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
           <input type="range" id="p_height" min="0" max="100" step="1"></div>
         <button class="btn" id="reset">PC版の初期値に戻す</button>
         <div class="sub2">PC版の設定を読み込む</div>
-        <div class="hint">PC版の ExoSpace が保存する <b>eq_settings_v27.json</b> を読み込むと、空間モード・クロスフィード・ROOM / Pro22 の部屋・EX の設定を、この画面に入れます。EQファイルとHRTFファイルは、上の「EQ・EX・HRTF」で別に読み込んでください。</div>
+        <div class="hint">PC版の ExoSpace が保存する設定ファイル (<b>eq_settings_v27.json</b> など) を読み込むと、空間モード・クロスフィード・ROOM / Pro22 の部屋・EX の設定を、この画面に入れます。EQファイルとHRTFファイルは、上の「EQ・EX・HRTF」で別に読み込んでください。</div>
         <button class="btn" id="pcPick">PC版の設定ファイルを選ぶ</button>
         <input type="file" id="pcFile" accept=".json,application/json" hidden>
         <div class="msg" id="pcMsg" hidden></div>
         <div class="sub2">スマホ全体に掛ける (Android・JamesDSP 用)</div>
         <div class="hint">スマホのブラウザは、ほかのアプリやタブの音を取り込めません (Android の Chrome も iPhone も、取り込みの機能がありません)。
           代わりに、いまの ROOM / Pro22 の設定 (PC方式のEQ・部屋・HRTF・クロスフィードまで) を「インパルス応答」のファイルに書き出せます。
-          Android の <b>RootlessJamesDSP</b> (root 不要・無料) の「コンボルバー」に読み込むと、YouTube アプリなど、スマホで鳴る音の多くに同じ処理が掛かります。
-          EX (倍音) と、ROOM Ver 3/4 の中央スピーカー (音に合わせて中央を取り出す処理) は入りません。iPhone は、ほかのアプリの音を処理する仕組み自体がないため使えません。</div>
+          Android の <b>RootlessJamesDSP</b> (root 化不要) の「コンボルバー」に読み込むと、YouTube アプリなど、スマホで鳴る音の多くに同じ処理が掛かります。
+          EX (倍音) と、ROOM Ver 3/4 の中央スピーカー (音に合わせて中央を取り出す処理) は入りません。iPhone・iPad は、OS の仕様でほかのアプリの音に処理を掛けられないため使えません。</div>
         <div class="ctl"><label for="irDelay">遅れ</label><span></span><select id="irDelay">
           <option value="min">遅れなし (おすすめ・動画とずれない)</option>
           <option value="lin">PC版と同じ位相 (約 0.45 秒遅れる)</option></select></div>
@@ -454,7 +454,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
         <div class="msg" id="irMsg" role="status" hidden></div>
         <a class="btn" id="irSave" hidden>ファイルを保存</a>
         <div class="sub2">いまの状態を書き出す</div>
-        <div class="hint">音の違いを調べる時に使います。空間モード・EQ・部屋・処理の周波数など、いま実際に動いている状態を文字で出します。そのまま貼り付けて送れます。</div>
+        <div class="hint">音の違いを調べる時に使います。空間モード・EQ・部屋・処理の周波数など、いま実際に動いている状態を文字で出します。コピーして、不具合の報告や検証メモに貼り付けられます。</div>
         <button class="btn" id="diagBtn">いまの状態を書き出す</button>
         <textarea id="diagOut" readonly rows="8" hidden style="width:100%;font:12px ui-monospace,monospace;margin-top:8px"></textarea>
       </div>
@@ -6186,7 +6186,7 @@ async function speedTrouble(r) {
   spLast = now;
   $('speedWarn').hidden = false;
   $('speedTxt').textContent = `再生速度が約 ${x}になっています（正しくは 1.00 倍）。スマホの出力（Bluetooth・USB DAC など）の周波数と、このアプリの音の周波数（${ctx ? (ctx.sampleRate / 1000).toFixed(1) : '?'} kHz）が合っていません。` +
-    '「音の出口を作り直す」で直らないときは、「アプリを開き直す」を押してください（曲は最初からになります）。イヤホンやDACをつなぎ替えた直後に起きやすいです。';
+    '「音声出力を再起動」で直らないときは、「アプリを開き直す」を押してください（曲は最初からになります）。イヤホンやDACをつなぎ替えた直後に起きやすいです。';
 }
 setInterval(() => {
   if (!ctx || audio.paused || audio.seeking || audio.playbackRate !== 1 || ctx.state !== 'running' || audio.readyState < 3) { spSamples = []; spBad = 0; return; }
@@ -6873,7 +6873,7 @@ function pushPost(now) {
 function eqLoad(text, name, quiet) {
   let P = null;
   try { P = DSP.parseEQ(text); if (!P.filters.length && !P.graphic) P = null; } catch (e) { P = null; }
-  if (!P) { postErr.eq = '使えるフィルタが見つかりませんでした。'; renderPostMsgs(); return false; }
+  if (!P) { postErr.eq = '使えるフィルターが見つかりませんでした。'; renderPostMsgs(); return false; }
   postErr.eq = ''; EQ = P; EQ_TEXT = text; S.eqName = name || '';
   if (!quiet) { S.eqOn = true; lsSet(LS_EQ, text.length < 400000 ? text : ''); save(); pushPost(true); }
   renderPost(); return true;
@@ -6928,7 +6928,7 @@ function renderPostMsgs() {
   else if (!EQ) em.textContent = 'まだ読み込んでいません。';
   else {
     const pre = DSP.eqPreDb(EQ, S.eqPre, postFs());
-    em.textContent = (S.eqName ? S.eqName + '：' : '') + 'フィルタ ' + EQ.filters.length + ' 個' + (EQ.graphic ? '、GraphicEQ ' + EQ.graphic.length + ' 点' : '') + '。プリアンプ ' + pre.toFixed(1) + ' dB。' + (EQ.notes.length ? ' ' + EQ.notes.join(' / ') : '');
+    em.textContent = (S.eqName ? S.eqName + '：' : '') + 'フィルター ' + EQ.filters.length + ' 個' + (EQ.graphic ? '、GraphicEQ ' + EQ.graphic.length + ' 点' : '') + '。プリアンプ ' + pre.toFixed(1) + ' dB。' + (EQ.notes.length ? ' ' + EQ.notes.join(' / ') : '');
   }
   if (postErr.hr) hm.textContent = postErr.hr;
   else if (!HR) hm.textContent = 'まだ読み込んでいません。';
@@ -7225,7 +7225,7 @@ function firShow() {
   el.hidden = S.eq_engine !== 'pc'; $('pcHpfBox').hidden = el.hidden; $('pcHpf').value = S.pc_hpf == null ? '' : String(S.pc_hpf); if (el.hidden) return;
   const c = firCfg(), wn = { '1': 'Kaiser', '2': 'Nuttall', '3': 'Hamming', '4': 'Blackman', '5': 'Hann', '6': 'Blackman-Harris', '14': 'DPSS (NW 3)', '15': 'DPSS (NW 4)' }[String(c.window_idx)] || '窓 ' + c.window_idx;
   let t = `PC方式: ${Number(c.taps) + 1} タップ・${wn}・補間 ${c.interp_mode}・位相 ${c.phase_mode}・正規化 ${c.norm_mode}・${Number(c.hpf) > 1 ? c.hpf + ' Hz' : '低音カットなし'}〜${c.lpf} Hz`;
-  if (!S.eqOn) t += ' ｜ EQは切れています (上のスイッチで入れると、EQファイルがなくても、フィルタと位相モードの整形が掛かります)';
+  if (!S.eqOn) t += ' ｜ EQは切れています (上のスイッチで入れると、EQファイルがなくても、フィルターと位相モードの整形が掛かります)';
   else if (!ctx) t += ' ｜ 再生を始めると作ります';
   else if (firStat.err) t += ' ｜ 作れませんでした: ' + firStat.err;
   else if (firBusy || firQueued) t += ' ｜ 作成中 …';

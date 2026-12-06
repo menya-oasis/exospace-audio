@@ -222,12 +222,12 @@ details.card > summary { font-weight: 600; }
         <ol class="tipList">
           <li>下の「ChatGPT・Gemini で読む写真を選ぶ」で耳の写真を選びます。</li>
           <li>写真の、耳の真ん中をタップします。耳のまわりが切り抜かれ、目盛りが入ります。</li>
-          <li>「画像を保存」して、ChatGPT か Gemini にその画像と下の頼む文を貼って送ります。</li>
+          <li>「画像を保存」して、ChatGPT か Gemini にその画像と下の AI への指示文を貼って送ります。</li>
           <li>返ってきた答え（<span class="mono">{</span> から <span class="mono">}</span> まで）を、アプリの欄に貼って「答えを読み込む」を押します。</li>
         </ol>
         <div class="row">
           <label class="btn primary" for="photoIn" id="photoLblExt" tabindex="0">ChatGPT・Gemini で読む写真を選ぶ</label>
-          <button class="btn" id="extCopy0" type="button">頼む文をコピー</button>
+          <button class="btn" id="extCopy0" type="button">AI への指示文をコピー</button>
         </div>
         <textarea id="extPrompt0" readonly spellcheck="false" aria-label="ChatGPT・Gemini に送る文"></textarea>
         <p class="cap">元の写真ではなく、アプリで目盛りを入れて保存した画像を貼ってください。目盛りがあると、AI が位置を読み違えにくくなります。</p>
@@ -289,13 +289,13 @@ details.card > summary { font-weight: 600; }
         <img id="extImg" class="extImg" alt="AI に添付する、目盛りを描いた耳の画像">
         <p class="cap"><b>2.</b> この画像を保存します（「画像を保存」か、画像の長押し・右クリック）。AI には、必ずこの画像を添付してください。元の写真だと、点の位置が合いません。</p>
         <div class="row"><button class="btn" id="extSave" type="button" hidden>画像を保存</button></div>
-        <p class="cap"><b>3.</b> 頼む文をコピーし、ChatGPT か Gemini に画像を添付して、貼り付けて送ります。無料プランで使えます。</p>
+        <p class="cap"><b>3.</b> AI への指示文をコピーし、ChatGPT か Gemini に画像を添付して、貼り付けて送ります。それぞれの標準のプランでも使えます (回数や画像の上限は各サービスの決まりによります)。</p>
         <div class="row">
-          <button class="btn" id="extCopy" type="button">頼む文をコピー</button>
+          <button class="btn" id="extCopy" type="button">AI への指示文をコピー</button>
           <a class="btn" href="https://chatgpt.com/" target="_blank" rel="noopener">ChatGPT を開く</a>
           <a class="btn" href="https://gemini.google.com/app" target="_blank" rel="noopener">Gemini を開く</a>
         </div>
-        <details><summary>頼む文を見る</summary><textarea id="extPrompt" readonly spellcheck="false" aria-label="ChatGPT・Gemini に送る文"></textarea></details>
+        <details><summary>AI への指示文を見る</summary><textarea id="extPrompt" readonly spellcheck="false" aria-label="ChatGPT・Gemini に送る文"></textarea></details>
         <p class="cap"><b>4.</b> 返ってきた答え（<span class="mono">{</span> から <span class="mono">}</span> まで）をコピーして、ここに貼り付けます。</p>
         <textarea id="extAns" spellcheck="false" placeholder='{"canal":{"x":612,"y":498}, …}' aria-label="AI の答え"></textarea>
         <div class="row"><button class="btn primary" id="extRead" type="button">答えを読み込む</button></div>
@@ -381,7 +381,7 @@ details.card > summary { font-weight: 600; }
     <p class="msg" id="prepMsg"></p>
     <div class="status"><span id="stepLabel"><b>まだ始めていません</b></span><div class="progress" id="progress" aria-hidden="true"></div></div>
     <p class="question">正面・目の高さに聞こえたのは、どっち？</p>
-    <p class="cap">A と B の順に、ザーッという音が鳴ります。上にずれる、後ろに回る、頭の中にこもる、のではないほうを選びます。迷ったら「同じ」で構いません。</p>
+    <p class="cap">A と B の順に、ピンクノイズ (ザーッという音) が鳴ります。上にずれる、後ろに回る、頭の中にこもる、のではないほうを選びます。迷ったら「同じ」で構いません。</p>
     <div class="ab">
       <button class="abBtn" id="aBtn" type="button" disabled><span class="big">A</span><span class="sub">先に鳴った音</span></button>
       <button class="abBtn" id="bBtn" type="button" disabled><span class="big">B</span><span class="sub">あとに鳴った音</span></button>
@@ -633,7 +633,7 @@ const ExoHead = (() => {
   if (STANDALONE) {
     const b = document.createElement('a'); b.href = './'; b.className = 'btn back'; b.textContent = '← ExoSpace に戻る'; document.querySelector('.top').prepend(b);
     $('sendLink').removeAttribute('target');
-    const old = document.createElement('p'); old.className = 'cap'; old.innerHTML = '前の「耳形HRTFラボ」は <a href="ear.html">こちら</a> です。'; $('advBox').querySelector('.inner').appendChild(old);
+    const old = document.createElement('p'); old.className = 'cap'; old.innerHTML = '詳しい版 (耳形HRTFラボ) は <a href="ear.html">こちら</a> です。'; $('advBox').querySelector('.inner').appendChild(old);
   }
   const LS = 'n1n2-tuner-v1';
   const store = (() => { try { return JSON.parse(localStorage.getItem(LS) || '{}') || {}; } catch (e) { return {}; } })();
@@ -1401,11 +1401,11 @@ const ExoHead = (() => {
     if (both) {
       lr.textContent = '右耳の写真を選ぶ' + (BV.R ? ' ✓' : ''); ll.textContent = '左耳の写真を選ぶ' + (BV.L ? ' ✓' : '');
       lr.classList.toggle('primary', nextSide === 'R'); ll.classList.toggle('primary', nextSide === 'L');
-      $('earNote').textContent = '右耳と左耳を1枚ずつ撮り、それぞれ点を確かめます。左右で違う値になります。インカメで反転した写真もそのままで大丈夫です。' + (BV.R && BV.L ? '（両方できています）' : BV.R ? '（右耳はできています）' : BV.L ? '（左耳はできています）' : '');
+      $('earNote').textContent = '右耳と左耳を1枚ずつ撮り、それぞれ点を確かめます。左右で違う値になります。前面カメラ (自撮り)で反転した写真もそのままで大丈夫です。' + (BV.R && BV.L ? '（両方できています）' : BV.R ? '（右耳はできています）' : BV.L ? '（左耳はできています）' : '');
     } else {
       lr.textContent = e === 'L' ? '左耳の写真を選ぶ' : '右耳の写真を選ぶ'; lr.classList.add('primary');
       $('earNote').textContent = `${sideJa(e)}の写真1枚から作り、左右の耳に同じ値を使います。左右で耳の形が違うと感じるなら「両耳」を選んでください。`;
-      $('earNote').textContent += ' インカメで撮って左右が反転した写真でも、そのままで大丈夫です（値は変わりません）。';
+      $('earNote').textContent += ' 前面カメラ (自撮り)で撮って左右が反転した写真でも、そのままで大丈夫です（値は変わりません）。';
     }
     demoSvg($('tipSvg'), null);
   }
@@ -1581,11 +1581,11 @@ const ExoHead = (() => {
     catch (e) { if (e && e.code !== 'declined') $('photoMsg').textContent = '保存できませんでした。画像を長押し（PC は右クリック）して保存してください。'; }
   };
   $('extCopy0').onclick = () => {
-    const t = $('extPrompt0'), ok = () => { $('extCopy0').textContent = 'コピーしました'; setTimeout(() => { $('extCopy0').textContent = '頼む文をコピー'; }, 2000); };
+    const t = $('extPrompt0'), ok = () => { $('extCopy0').textContent = 'コピーしました'; setTimeout(() => { $('extCopy0').textContent = 'AI への指示文をコピー'; }, 2000); };
     try { navigator.clipboard.writeText(t.value).then(ok, () => { t.focus(); t.select(); }); } catch (e) { t.focus(); t.select(); }
   };
   $('extCopy').onclick = () => {
-    const t = $('extPrompt'), ok = () => { $('extCopy').textContent = 'コピーしました'; setTimeout(() => { $('extCopy').textContent = '頼む文をコピー'; }, 2000); };
+    const t = $('extPrompt'), ok = () => { $('extCopy').textContent = 'コピーしました'; setTimeout(() => { $('extCopy').textContent = 'AI への指示文をコピー'; }, 2000); };
     const fb = () => { t.closest('details').open = true; t.focus(); t.select(); $('photoMsg').textContent = 'コピーできなかったので、文を選択しました。長押しまたは Ctrl+C でコピーしてください。'; };
     try { navigator.clipboard.writeText(t.value).then(ok, fb); } catch (e) { fb(); }
   };
@@ -1765,10 +1765,10 @@ const ExoHead = (() => {
       if (lopsided) why.push('右耳と左耳の値が大きく違います。ふつうは左右でそれほど変わらないので、両方の写真の点を見直してください。');
       const v = $('verdict');
       v.className = typical && !shaky && !lopsided ? 'verdict' : 'verdict warn';
-      v.textContent = !typical || lopsided ? (!typical ? '日本人の大人の耳でよくある範囲から外れています。' : '') + why.join('') + '「写真の点を直す」で確かめるか、聴いて仕上げてください。'
+      v.textContent = !typical || lopsided ? (!typical ? '日本人成人の測定データ (54 耳) でよくある範囲から外れています。' : '') + why.join('') + '「写真の点を直す」で確かめるか、聴いて仕上げてください。'
         : shaky ? '聴き比べの2回の答えが少し違いました。もう一度聴き比べると、より確かになります。このまま使っても構いません。'
-        : src === 'listen' ? '聴き比べで決めた値です。日本人の大人の耳でよくある範囲に入っています。「ExoSpace で使う」を押してください。'
-        : '日本人の大人の耳でよくある範囲に入っています。まず「ExoSpace で使う」で聴いてみてください。';
+        : src === 'listen' ? '聴き比べで決めた値です。日本人成人の測定データ (54 耳) でよくある範囲に入っています。「ExoSpace で使う」を押してください。'
+        : '日本人成人の測定データ (54 耳) でよくある範囲に入っています。まず「ExoSpace で使う」で聴いてみてください。';
     }
     const text = eqTextFor(cur.n1, cur.n2, cur.o, cur.side); $('eqText').value = text;
     drawPlot();
