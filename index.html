@@ -344,6 +344,14 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       <option value="30">30 Hz</option>
       <option value="40">40 Hz</option>
       <option value="0">切らない</option></select></div>
+    <div class="ctl" id="pcPhaseBox" hidden><label for="pcPhase">位相</label><select id="pcPhase">
+      <option value="">設定ファイルのまま</option>
+      <option value="pure">PURE (リニア位相)</option>
+      <option value="hybrid5">HYBRID5 (知覚適応)</option>
+      <option value="mask2">MASK 2 ms (このアプリの方式・遅れ 2 ms)</option>
+      <option value="mask4">MASK 4 ms (このアプリの方式・遅れ 4 ms)</option>
+      <option value="mask8">MASK 8 ms (このアプリの方式・遅れ 8 ms)</option></select></div>
+    <div class="hint" id="pcPhaseHint" hidden>PURE は左右に同じフィルターを掛け、音色に色を足しません。HYBRID5 は必要なときだけ低域を最小位相にし、3〜8 kHz に左右で最大 3.5 dB ほどの差を付けて広がりを足します。量は PC版の設定 (頭の非対称・耳介の深さ) に従います。MASK は左右に同じフィルターを掛け、中高域は PURE と同じ形のまま、前鳴りが長くなる低域 (低音のカットや鋭い低域の EQ) だけを、響きが音のあとに来る形に変えます。前鳴りは選んだ時間 (2 / 4 / 8 ms) 以内に収まり、耳が聞き取りにくい範囲に入ります。音の遅れも PURE の約 0.45 秒からその時間まで減ります。HRTF の左右の手がかりには触りません。切り替えるとフィルターを作り直すので、数秒かかります。</div>
     <div class="msg" id="firInfo" hidden></div>
     <div class="row">
       <button class="btn" id="eqPick">EQファイルを選ぶ</button>
@@ -4983,6 +4991,37 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     for (let k = 1; k < nb; k++) { const d1 = w[k] * tau[k] - lam * wF[k], d0 = w[k - 1] * tau[k - 1] - lam * wF[k - 1]; acc += (d1 + d0) * 0.5 * dOm; phi[k] = -acc; }
     return phi;
   }
+  // ---- MASK (this app's own phase mode): pre-ringing kept inside the backward-masking window -----------------------------
+  // Same magnitude as the linear-phase FIR. Per frequency, the ringing time r(f) of the EQ shape is read from the group
+  // delay of its minimum-phase version (smoothed over 1/6 octave). Where r <= W/2 (W = the allowed pre-ringing, mask_ms)
+  // the phase stays linear around a common peak at D = W samples, so its pre-ringing ends inside W; where r >= W (steep
+  // low-frequency shapes, the low cut) it turns minimum-phase starting at D, so it rings only after the sound, where
+  // forward masking hides it. The group delay (not the phase) is blended, D + w(f) tau_min(f), then integrated, so the
+  // two never cancel. Both ears get the same filter (no interaural change). Delay: W instead of half the FIR.
+  function fpMaskPhase(raw, N, fs, maskMs) {
+    const nfft = 1 << Math.ceil(Math.log2(N * 4)), H = rmRfft(raw, nfft), nb = H.re.length, dOm = 2 * Math.PI / nfft;
+    const T = new Float64Array(nb); let pk = 0; for (let k = 0; k < nb; k++) { T[k] = Math.hypot(H.re[k], H.im[k]); pk = Math.max(pk, T[k]); }
+    const lm = new Float64Array(nb); for (let k = 0; k < nb; k++) lm[k] = Math.log(Math.max(T[k], pk * 1e-5));
+    const cep = rmIrfft(lm, new Float64Array(nb), nfft);
+    for (let i = 1; i < nfft / 2; i++) cep[i] *= 2.0; for (let i = nfft / 2 + 1; i < nfft; i++) cep[i] = 0.0;
+    const phiMin = rmRfft(cep, nfft).im, tauMin = fpGradient(phiMin, dOm); for (let k = 0; k < nb; k++) tauMin[k] = Math.max(0, -tauMin[k]);
+    // ringing time per frequency: mean of tau_min over +-1/12 octave (prefix sums on the linear grid)
+    const cs = new Float64Array(nb + 1); for (let k = 0; k < nb; k++) cs[k + 1] = cs[k] + tauMin[k];
+    const oct = (y, frac) => { const o = new Float64Array(nb), r = Math.pow(2, frac / 2); for (let k = 0; k < nb; k++) { const lo = Math.max(0, Math.floor(k / r)), hi = Math.min(nb - 1, Math.ceil(k * r)); o[k] = (y(hi + 1) - y(lo)) / (hi + 1 - lo); } return o; };
+    const ring = oct((i) => cs[i], 1 / 6);
+    const W = Math.max(16, Math.round(maskMs * 1e-3 * fs)), w0 = new Float64Array(nb);
+    for (let k = 0; k < nb; k++) { const x = Math.min(Math.max((ring[k] - 0.25 * W) / (0.35 * W), 0), 1); w0[k] = x * x * (3 - 2 * x); }
+    const cw = new Float64Array(nb + 1); for (let k = 0; k < nb; k++) cw[k + 1] = cw[k] + w0[k];
+    const w = oct((i) => cw[i], 1 / 3);                                   // soft edges between the linear and the minimum-phase parts
+    const phi = new Float64Array(nb); let acc = 0, tPrev = W + w[0] * tauMin[0];
+    for (let k = 1; k < nb; k++) { const t = W + w[k] * tauMin[k]; acc += (t + tPrev) * 0.5 * dOm; tPrev = t; phi[k] = -acc; }
+    const re = new Float64Array(nb), im = new Float64Array(nb);
+    for (let k = 0; k < nb; k++) { re[k] = T[k] * Math.cos(phi[k]); im[k] = T[k] * Math.sin(phi[k]); }
+    const h = rmIrfft(re, im, nfft).slice(0, N), tap = Math.max(8, Math.floor(N * 0.02));
+    for (let i = 0; i < tap; i++) h[N - 1 - i] *= 0.5 - 0.5 * Math.cos(Math.PI * i / tap);   // fade the far tail
+    let minPart = 0, tot = 0; for (let k = 0; k < nb; k++) { minPart += w[k] * T[k] * T[k]; tot += T[k] * T[k]; }
+    return { h, delay: W, minShare: tot > 0 ? minPart / tot : 0 };
+  }
   function fpHybrid5Shaping(f, pa, ha) {
     const z = fpErbRate(f), pres = Math.max(1.0 - 0.37 * pa * Math.exp(-0.5 * Math.pow((z - fpErbRate(3500.0)) / 1.8, 2)), 0.25);
     const win = Math.min(Math.max((z - fpErbRate(1500.0)) / 2.0, 0), 1) * Math.min(Math.max((fpErbRate(10000.0) - z) / 2.0, 0), 1);
@@ -5033,7 +5072,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     if (!(c.single_pass === undefined || c.single_pass) && jnd !== 'off') notes.push('JND分割 → 一括 (この版は一括のみ)');
     if (c.sigma_enabled) notes.push('Lanczos σ は未対応');
     const raw = fpFastFir(N, target, win);
-    let L = raw, R = raw, Cc = null;
+    let L = raw, R = raw, Cc = null, delaySamples = (N - 1) / 2;
     if (phase === 'hybrid4' || phase === 'hybrid5') {
       const nfft = 1 << Math.ceil(Math.log2(N * 4)), H = rmRfft(raw, nfft), nb = H.re.length, df = 1.0 / (nfft * (1.0 / fs));
       const outs = { l: [new Float64Array(nb), new Float64Array(nb)], r: [new Float64Array(nb), new Float64Array(nb)], c: [new Float64Array(nb), new Float64Array(nb)] };
@@ -5054,7 +5093,10 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       }
       L = rmIrfft(outs.l[0], outs.l[1], nfft).slice(0, N); R = rmIrfft(outs.r[0], outs.r[1], nfft).slice(0, N);
       if (phase === 'hybrid5') Cc = rmIrfft(outs.c[0], outs.c[1], nfft).slice(0, N);
-    } else if (phase !== 'pure') notes.push('位相モード ' + phase + ' → pure (この版は pure / hybrid4 / hybrid5)');
+    } else if (phase === 'mask') {
+      const mk = fpMaskPhase(raw, N, fs, Number(c.mask_ms != null ? c.mask_ms : 4));
+      L = R = mk.h; delaySamples = mk.delay;
+    } else if (phase !== 'pure') notes.push('位相モード ' + phase + ' → pure (この版は pure / hybrid4 / hybrid5 / mask)');
     const mode = c.norm_mode || 'off';
     let gL = 1.0, gR = 1.0;
     if (phase === 'hybrid5') {
@@ -5065,7 +5107,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       }
     } else { gL = fpApplyNormGain(L, fs, mode); gR = phase === 'hybrid4' ? fpApplyNormGain(R, fs, mode) : gL; }
     const l = Float64Array.from(L, (v) => v * gL), r = Float64Array.from(R, (v) => v * gR);
-    return { l, r, info: { taps: N, delay_ms: 1000 * (N - 1) / 2 / fs, gain_db: 20 * Math.log10(gL), notes } };
+    return { l, r, delay: delaySamples, info: { taps: N, delay_ms: 1000 * delaySamples / fs, gain_db: 20 * Math.log10(gL), notes } };
   }
   /** fir_design.parse_eq_file on a text: GraphicEQ, or 'freq gain' per line (Filter lines are skipped) -> [freqs, gains] or null */
   function parseEqPc(text) {
@@ -5474,7 +5516,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     let fir = null, firLen = 0, firDelay = 0;
     if (o.fir) {
       const eq = o.fir.text ? parseEqPc(o.fir.text) : null, d = designFirPair(o.fir.cfg, fs, eq ? [eq] : []);
-      if (d) { let l = d.l, rr = d.r; if (o.minPhase) { l = irMinPhase(l); rr = irMinPhase(rr); } else firDelay = (l.length - 1) / 2;
+      if (d) { let l = d.l, rr = d.r; if (o.minPhase && d.delay === (l.length - 1) / 2) { l = irMinPhase(l); rr = irMinPhase(rr); } else firDelay = d.delay != null ? d.delay : (l.length - 1) / 2;   // MASK is already short-delay: kept as designed
         fir = { l, r: rr }; firLen = l.length; }
     }
     const firPlan = () => { const p = roomConvPlan([[fir.l, new Float64Array(fir.l.length)], [new Float64Array(fir.r.length), fir.r]], 128); p.diag = true; return p; };
@@ -5537,7 +5579,7 @@ const DEFAULTS = {
   bauer_method: 'exo',
   eqOn: false, eqPre: true, eqName: '', hrOn: false, hrSync: true, hrName: '', hr_mode: 'keep',
   p21_air_db_per_m: [0.0, 0.01, 0.04, 0.10],
-  eq_first: true, eq_engine: 'min', pc_hpf: '', pcfir: { taps: 43200, window_idx: '1', kaiser_beta: 8.6, hpf: 20.0, lpf: 20000.0, filter_ver: 2, interp_mode: 'hermite', phase_mode: 'pure', norm_mode: 'off', h4_ha_weight: 1.0, h4_pa_depth: 1.0, h5_min_hz: 80.0, mix_mode: 'avg' },
+  eq_first: true, eq_engine: 'min', pc_hpf: '', pc_phase: '', pcfir: { taps: 43200, window_idx: '1', kaiser_beta: 8.6, hpf: 20.0, lpf: 20000.0, filter_ver: 2, interp_mode: 'hermite', phase_mode: 'pure', norm_mode: 'off', h4_ha_weight: 1.0, h4_pa_depth: 1.0, h5_min_hz: 80.0, mix_mode: 'avg' },
   ex_enabled: false, ex_mode: 'standard', room_material: 'standard', room_version: 4, room_layout: '3-2', room_rt: 0,
 };
 // ROOM (and the room size / distance Pro 21 and Pro 22 share): the listener's own tuned room is this app's start, not the PC's
@@ -7043,7 +7085,7 @@ self.onmessage = (ev) => {
       const eq = text ? ExoDSP.parseEqPc(text) : null, r = ExoDSP.designFirPair(cfg, fs, eq ? [eq] : []);
       if (!r) { self.postMessage({ kind: 'fir', id, plan: null }); return; }
       const plan = ExoDSP.roomConvPlan([[r.l, new Float64Array(r.l.length)], [new Float64Array(r.r.length), r.r]], 128); plan.diag = true;
-      self.postMessage({ kind: 'fir', id, plan, delay: (r.l.length - 1) / 2, info: Object.assign({ eq: !!eq }, r.info) }, plan.tiers.map((t) => t.H.buffer));
+      self.postMessage({ kind: 'fir', id, plan, delay: r.delay != null ? r.delay : (r.l.length - 1) / 2, info: Object.assign({ eq: !!eq }, r.info) }, plan.tiers.map((t) => t.H.buffer));
     } catch (e) { self.postMessage({ kind: 'fir', id, error: String(e && e.message || e) }); }
     return;
   }
@@ -7182,6 +7224,8 @@ let firBusy = false, firQueued = null, firApplied = '', firStat = { info: null, 
 function firCfg() {                      // the imported PC settings, with the app's own low-cut choice on top
   const c = Object.assign({}, S.pcfir || DEFAULTS.pcfir);
   if (S.pc_hpf !== '' && S.pc_hpf != null && isFinite(Number(S.pc_hpf))) c.hpf = Number(S.pc_hpf);
+  if (S.pc_phase === 'pure' || S.pc_phase === 'hybrid5') c.phase_mode = S.pc_phase;   // the app's own phase choice
+  const mk = /^mask(\d+)$/.exec(S.pc_phase || ''); if (mk) { c.phase_mode = 'mask'; c.mask_ms = Number(mk[1]); }
   return c;
 }
 function firRequest() {
@@ -7205,7 +7249,7 @@ function firKick() {
       const eq = q.req.text ? DSP.parseEqPc(q.req.text) : null, r = DSP.designFirPair(q.req.cfg, q.req.fs, eq ? [eq] : []);
       if (!r) { firDone({ kind: 'fir', plan: null }); return; }
       const plan = DSP.roomConvPlan([[r.l, new Float64Array(r.l.length)], [new Float64Array(r.r.length), r.r]], 128); plan.diag = true;
-      firDone({ kind: 'fir', plan, delay: (r.l.length - 1) / 2, info: Object.assign({ eq: !!eq }, r.info) });
+      firDone({ kind: 'fir', plan, delay: r.delay != null ? r.delay : (r.l.length - 1) / 2, info: Object.assign({ eq: !!eq }, r.info) });
     } catch (e) { firDone({ kind: 'fir', error: String(e && e.message || e) }); }
   }, 30);
 }
@@ -7222,18 +7266,21 @@ function firDone(m) {
 function firShow() {
   const el = $('firInfo'); if (!el) return;
   $('eqEngine').value = S.eq_engine === 'pc' ? 'pc' : 'min';
-  el.hidden = S.eq_engine !== 'pc'; $('pcHpfBox').hidden = el.hidden; $('pcHpf').value = S.pc_hpf == null ? '' : String(S.pc_hpf); if (el.hidden) return;
+  el.hidden = S.eq_engine !== 'pc'; $('pcHpfBox').hidden = el.hidden; $('pcHpf').value = S.pc_hpf == null ? '' : String(S.pc_hpf);
+  $('pcPhaseBox').hidden = el.hidden; $('pcPhaseHint').hidden = el.hidden; $('pcPhase').options[0].textContent = `設定ファイルのまま (${String((S.pcfir || DEFAULTS.pcfir).phase_mode || 'pure').toUpperCase()})`; $('pcPhase').value = ['pure', 'hybrid5', 'mask2', 'mask4', 'mask8'].includes(S.pc_phase) ? S.pc_phase : ''; if (el.hidden) return;
   const c = firCfg(), wn = { '1': 'Kaiser', '2': 'Nuttall', '3': 'Hamming', '4': 'Blackman', '5': 'Hann', '6': 'Blackman-Harris', '14': 'DPSS (NW 3)', '15': 'DPSS (NW 4)' }[String(c.window_idx)] || '窓 ' + c.window_idx;
-  let t = `PC方式: ${Number(c.taps) + 1} タップ・${wn}・補間 ${c.interp_mode}・位相 ${c.phase_mode}・正規化 ${c.norm_mode}・${Number(c.hpf) > 1 ? c.hpf + ' Hz' : '低音カットなし'}〜${c.lpf} Hz`;
+  let t = `PC方式: ${Number(c.taps) + 1} タップ・${wn}・補間 ${c.interp_mode}・位相 ${c.phase_mode === 'mask' ? 'MASK ' + c.mask_ms + ' ms' : c.phase_mode}・正規化 ${c.norm_mode}・${Number(c.hpf) > 1 ? c.hpf + ' Hz' : '低音カットなし'}〜${c.lpf} Hz`;
   if (!S.eqOn) t += ' ｜ EQは切れています (上のスイッチで入れると、EQファイルがなくても、フィルターと位相モードの整形が掛かります)';
   else if (!ctx) t += ' ｜ 再生を始めると作ります';
   else if (firStat.err) t += ' ｜ 作れませんでした: ' + firStat.err;
   else if (firBusy || firQueued) t += ' ｜ 作成中 …';
   else if (firStat.info) t += ` ｜ 動作中: 遅れ ${firStat.info.delay_ms.toFixed(0)} ms・音量 ${firStat.info.gain_db.toFixed(1)} dB` + (firStat.info.eq ? '' : '・EQファイルなし (GraphicEQ の行が必要です)') + (firStat.info.notes.length ? '・' + firStat.info.notes.join('・') : '');
-  t += ' ｜ 長いFIRなので、音が出るまで約 ' + ((Number(c.taps) / 2) / (ctx ? ctx.sampleRate : 44100)).toFixed(2) + ' 秒遅れます (動画の音もずれます)。';
+  if (c.phase_mode === 'mask') t += ` ｜ MASK: 前鳴りと音の遅れは約 ${c.mask_ms} ms です。`;
+  else t += ' ｜ 長いFIRなので、音が出るまで約 ' + ((Number(c.taps) / 2) / (ctx ? ctx.sampleRate : 44100)).toFixed(2) + ' 秒遅れます (動画の音もずれます)。';
   el.textContent = t;
 }
 $('pcHpf').onchange = () => { S.pc_hpf = $('pcHpf').value; save(); firRequest(); firShow(); };
+$('pcPhase').onchange = () => { S.pc_phase = $('pcPhase').value; save(); firRequest(); firShow(); };
 $('eqEngine').onchange = () => { S.eq_engine = $('eqEngine').value; save(); pushPost(true); renderPost(); firShow(); };
 
 // ---- EX exciter controls ------------------------------------------------------------------------------------------------
