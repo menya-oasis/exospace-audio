@@ -2818,7 +2818,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       this.umLp = new Float64Array(15); this.umEnv = new Float64Array(12); this.umG = new Float64Array(6).fill(1.0);
       this.dirLen = a8Pow2(Math.trunc(0.002 * fs) + 8); this.dirMask = this.dirLen - 1; this.dirL = new Float64Array(this.dirLen); this.dirR = new Float64Array(this.dirLen);
       this.extSt = new Float64Array(8);
-      this.cohLen = Math.max(64, Math.trunc(0.010 * fs)) | 1; this.cohM = new Float64Array(2 * this.cohLen); this.cohS = new Float64Array(2 * this.cohLen); this.cohPos = 0;
+      this.cohLen = Math.max(64, Math.trunc(0.010 * fs)) | 1; this._cohInit();
       this.gainCur = new Float64Array(A8_N_SMOOTH);
       this.n = 0; this.lc = 0;
       this.wetL = new Float64Array(256); this.wetR = new Float64Array(256);
@@ -2844,8 +2844,10 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       for (const k of A8_CH_KEYS) c[k] = chValue(prm, k, k in D ? D[k] : num(k, A8_CORE_DEFAULTS[k]));
       return c;
     }
-    set(prm) {
-      const c = this.config(prm), sig = JSON.stringify(c);
+    set(prm) { this.setCore(this.config(prm)); }
+    /** the core's own configuration (A8_CORE_DEFAULTS keys); Pro 20 drives its AIR5 room through this */
+    setCore(c) {
+      const sig = JSON.stringify(c);
       if (sig === this.sig && this.sn) return;
       this.sig = sig;
       this.sn = a8Derive(c, this.fs, this.cache);
@@ -2861,21 +2863,75 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       const sn = this.sn;
       this._kernel(n, inL, inR, outL, outR, this.wetL, this.wetR);
       const wl = this.wetL, wr = this.wetR, hm = sn.cohHm, hs = sn.cohHs;
-      if (!hm) { for (let i = 0; i < n; i++) { outL[i] += wl[i]; outR[i] += wr[i]; } this.cohM.fill(0.0); this.cohS.fill(0.0); }
+      if (!hm) { for (let i = 0; i < n; i++) { outL[i] += wl[i]; outR[i] += wr[i]; } if (this.cohKey) this._cohInit(); }
       else {
-        const T = this.cohLen, cm = this.cohM, cs = this.cohS; let pos = this.cohPos;
+        // the late-field coherence filters (cohLen taps, mid / side): the first 128 taps directly, the rest by uniformly
+        // partitioned FFT convolution (overlap-save, 256 points) - the same sums as the direct form, about a third of the work
+        if (hm !== this.cohKey) this._cohSpectra(hm, hs);
+        const B = 128, hb = Math.min(B, this.cohLen), rm = this.cohRm, rs = this.cohRs, cur = this.cohCur, tl = this.cohTail;
+        let pos = this.cohPos, r = this.cohR;
         for (let i = 0; i < n; i++) {
-          cm[pos] = cm[pos + T] = 0.5 * (wl[i] + wr[i]); cs[pos] = cs[pos + T] = 0.5 * (wl[i] - wr[i]);
-          let ym = 0.0, ys = 0.0; const base = pos + T;
-          for (let k = 0; k < T; k++) { ym += hm[k] * cm[base - k]; ys += hs[k] * cs[base - k]; }
+          const m = 0.5 * (wl[i] + wr[i]), s = 0.5 * (wl[i] - wr[i]);
+          rm[pos] = rm[pos + B] = m; rs[pos] = rs[pos + B] = s; cur[0][r] = m; cur[1][r] = s;
+          let ym = tl[0][r], ys = tl[1][r]; const base = pos + B;
+          for (let k = 0; k < hb; k++) { ym += hm[k] * rm[base - k]; ys += hs[k] * rs[base - k]; }
           outL[i] += ym + ys; outR[i] += ym - ys;
-          if (++pos === T) pos = 0;
+          if (++pos === B) pos = 0;
+          if (++r === B) { this._cohSegment(); r = 0; }
         }
-        this.cohPos = pos;
+        this.cohPos = pos; this.cohR = r;
       }
       if (sn.cer > 0.0 || this.cer || this.cerOld || this.cerK !== 1.0) this._centre(n, inL, inR, outL, outR, sn);
       if (!this.lfsan) this.lfsan = new A8LfSan(this.fs);
       if (this.lfsan.active(sn.lfsan)) this.lfsan.apply(outL, outR, n, sn.lfsan, sn.lfsanR0);
+    }
+    _cohInit() {
+      const B = 128, P = Math.max(1, Math.ceil(this.cohLen / B)), Z = () => new Float64Array(256);
+      this.cohP = P; this.cohRm = new Float64Array(2 * B); this.cohRs = new Float64Array(2 * B); this.cohPos = 0; this.cohR = 0;
+      this.cohCur = [new Float64Array(B), new Float64Array(B)]; this.cohPrev = [new Float64Array(B), new Float64Array(B)]; this.cohTail = [new Float64Array(B), new Float64Array(B)];
+      this.cohFdl = Array.from({ length: Math.max(1, P - 1) }, () => [Z(), Z(), Z(), Z()]); this.cohFp = 0;
+      this.cohZr = Z(); this.cohZi = Z(); this.cohKey = null; this.cohH = null;
+    }
+    /** spectra (256 points) of the tail partitions 1..P-1 of both filters */
+    _cohSpectra(hm, hs) {
+      const B = 128, T = this.cohLen, P = this.cohP, H = [];
+      for (let p = 1; p < P; p++) {
+        const e = [];
+        for (const h of [hm, hs]) {
+          const re = new Float64Array(256), im = new Float64Array(256);
+          for (let k = 0; k < B && p * B + k < T; k++) re[k] = h[p * B + k];
+          rmFft(re, im, false); e.push(re, im);
+        }
+        H.push(e);
+      }
+      this.cohH = H; this.cohKey = hm;
+    }
+    /** a 128-sample segment is complete: its spectrum enters the delay line, the tail of the next segment is computed */
+    _cohSegment() {
+      const B = 128, P = this.cohP, prev = this.cohPrev, cur = this.cohCur, re = this.cohZr, im = this.cohZi, tl = this.cohTail;
+      if (P > 1) {
+        for (let j = 0; j < B; j++) { re[j] = prev[0][j]; im[j] = prev[1][j]; re[B + j] = cur[0][j]; im[B + j] = cur[1][j]; }
+        rmFft(re, im, false);
+        const L = P - 1, slot = this.cohFdl[this.cohFp];
+        for (let k = 0; k < 256; k++) {
+          const k2 = (256 - k) & 255;
+          slot[0][k] = 0.5 * (re[k] + re[k2]); slot[1][k] = 0.5 * (im[k] - im[k2]); slot[2][k] = 0.5 * (im[k] + im[k2]); slot[3][k] = -0.5 * (re[k] - re[k2]);
+        }
+        re.fill(0.0); im.fill(0.0);
+        for (let p = 1; p < P; p++) {
+          const x = this.cohFdl[(this.cohFp - (p - 1) + L) % L], h = this.cohH[p - 1], hmr = h[0], hmi = h[1], hsr = h[2], hsi = h[3];
+          const mr = x[0], mi = x[1], sr = x[2], si = x[3];
+          for (let k = 0; k < 256; k++) {
+            const ar = hmr[k] * mr[k] - hmi[k] * mi[k], ai = hmr[k] * mi[k] + hmi[k] * mr[k];
+            const br = hsr[k] * sr[k] - hsi[k] * si[k], bi = hsr[k] * si[k] + hsi[k] * sr[k];
+            re[k] += ar - bi; im[k] += ai + br;            // Y = A_mid + i A_side
+          }
+        }
+        this.cohFp = (this.cohFp + 1) % L;
+        rmFft(re, im, true);
+        for (let j = 0; j < B; j++) { tl[0][j] = re[B + j] / 256; tl[1][j] = im[B + j] / 256; }
+      }
+      this.cohPrev = cur; this.cohCur = prev;
     }
     _newCer(sn) {
       const fs = this.fs;
@@ -3650,6 +3706,620 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   }
 
   // ======================================================================================================================
+  // Pro 20 (exospace_pro20.py and the Pro18 / Pro19 / LFSan modules it builds on; the AIR5 room is the AIR 8 core with the
+  // AIR6..8 additions at their neutral values, which the PC documents as "reproduces AIR5 exactly").  Float64 like the PC.
+  // Head tracking (pro19_tracking) is not ported: the phone has no OpenTrack input, and yaw 0 is the PC's default.
+  // ======================================================================================================================
+  const P19_DEFAULTS = {
+    extract: 0.60, low_hz: 150.0, transient_guard: 0.70, smooth_ms: 40.0, fsmooth: 0.0, bias: 0.0,
+    itd_track: 1.0, direct_floor_db: -15.0, amb_delay_ms: 2.0, diffuse: 1.0, corr_min: 0.0,
+    corr_clamp: 0.3, center: 0.5, direct_render: 1.0, layout: 7, rear: 0.40, rear_eq_db: 2.0,
+    head: 0.8, hf_shadow_db: 14.0, notch: 1.0, n2: 0.7, p1: 0.5, notch_hz: 0.0,
+    er_profile: 1, bloom: 1.0, synth: 0.6, amb_gain_db: 2.5, direct_gain_db: 0.0, wet_trim_db: 0.0,
+    width: 0.75, low_bypass_hz: 120.0, preset: 0, smear_gate: 1.0, smear_gate_k: 2.0, smear_gate_ms: 2.0,
+    cer: 0.0, cer_ms: 11.0, cer_comp: 1.0,
+  };
+  const P20_DEFAULTS = { cer: 1.0, cer_ms: 11.0, cer_comp: 1.0, auto_amb: 0.5, amb_target: 0.25, auto_max_db: 6.0, amb_delay_ms: 8.0, spk_deg: 30.0, center_db: 0.0, lfsan: 0.0, lfsan_r0: 10.0 };
+  const P19_PRESETS = {
+    1: { center: 0.7, rear: 0.25, er_profile: 0, bloom: 0.7, amb_gain_db: 1.0 },
+    2: { center: 0.0, rear: 0.50, layout: 7, bloom: 1.2, amb_gain_db: 3.5, er_profile: 1 },
+    3: { center: 0.5, rear: 0.40, layout: 9, bloom: 1.0, amb_gain_db: 2.5 },
+    4: { synth: 1.0, extract: 0.4, bloom: 1.0 },
+  };
+  const P19_ER_PROFILES = { 0: [12.0, 0.20, -8.0, 0.60], 1: [12.5, 0.30, -5.0, 0.60], 2: [15.0, 0.80, -5.0, 0.40] };
+  const P19_AP_CHAINS = {
+    a: [[2.9, 4.3, 6.1], [3.7, 5.3, 7.9]], b: [[1.9, 3.3, 5.3], [2.3, 4.1, 6.7]], m: [[1.3, 2.7, 4.7], [1.7, 3.1, 5.9]],
+    h: [[2.1, 3.9, 5.7], [2.7, 4.7, 7.3]], c: [[1.1, 2.5, 4.9], [1.5, 3.5, 6.3]],
+  };
+  // the AIR5 room = the AIR 8 core with every AIR6 / AIR7 / AIR8 addition at its neutral value
+  const P20_AIR5_NEUTRAL = {
+    air6_head_v2: 0.0, air6_shape: 0.0, air6_distance: 1.2, air6_morph: 0.0, air7_contra_db: 0.0, air7_el_tilt: 0.0, air7_ic_model: 0.0, air7_ic_link: 0.0,
+    air8_main_db: 0.0, air8_tail_db: 0.0, air8_lf_decor: 0.0, air8_cer: 0.0, air8_lfsan: 0.0,
+  };
+  const P20_AUTO_STAT_S = 2.0, P20_AUTO_BAND = [300.0, 4000.0], P20_AUTO_GAIN_S = 1.0, P18_NEFF_T = 0.5, P19_SHIFT = 2.0;
+
+  function p18Pow2Near(n) { let p = 1; while (p < n) p <<= 1; return (p - n) <= (n - (p >> 1)) ? p : (p >> 1); }
+  /** scipy.signal.butter(2, fc, 'low', output='sos') (one section) */
+  function p19Lp2(fc, fs) {
+    const K = Math.tan(PI * fc / fs), n = 1.0 / (1.0 + Math.SQRT2 * K + K * K);
+    return [K * K * n, 2.0 * K * K * n, K * K * n, 1.0, 2.0 * (K * K - 1.0) * n, (1.0 - Math.SQRT2 * K + K * K) * n];
+  }
+  /** a sos cascade (flat rows of 6) over x[0..n) into y (may be x); z: 2 states per row */
+  function p19Sos(sos, rows, z, x, y, n) {
+    if (rows === 0) { if (y !== x) for (let i = 0; i < n; i++) y[i] = x[i]; return; }
+    for (let s = 0; s < rows; s++) {                     // section by section over the block (same sums, state in registers)
+      const o = 6 * s, b0 = sos[o], b1 = sos[o + 1], b2 = sos[o + 2], a1 = sos[o + 4], a2 = sos[o + 5], src = s === 0 ? x : y;
+      let z0 = z[2 * s], z1 = z[2 * s + 1];
+      for (let i = 0; i < n; i++) { const v = src[i], out = b0 * v + z0; z0 = b1 * v - a1 * out + z1; z1 = b2 * v - a2 * out; y[i] = out; }
+      z[2 * s] = z0; z[2 * s + 1] = z1;
+    }
+  }
+  const p19Wrap = (d) => ((((d + 180.0) % 360.0) + 360.0) % 360.0) - 180.0;
+
+  // ---- head model (Pro19 HeadModel) ----------------------------------------------------------------------------------------
+  function p19Chain(hm, az, el, ear) {
+    const fs = hm.fs;
+    az = p19Wrap(az);
+    const lat = Math.asin(clip(Math.sin(az * PI / 180.0) * Math.cos(el * PI / 180.0), -1.0, 1.0)) * 180.0 / PI;
+    const isNear = (lat >= 0.0 ? 'R' : 'L') === ear;
+    const theta = clip(ear === 'R' ? 90.0 - lat : 90.0 + lat, 0.0, 180.0);
+    const alpha = 1.0 + (a8BdAlpha(theta) - 1.0) * hm.head;
+    const beta = 2.0 * A8_C / hm.headA, K = 2.0 * fs, den = K + beta;
+    const sec = [[(alpha * K + beta) / den, (beta - alpha * K) / den, 0.0, 1.0, (beta - K) / den, 0.0]];
+    sec.push(isNear ? A8_ID.slice() : a8Hshelf(fs, A8_SHELF_HZ, -hm.hfDb * Math.abs(Math.sin(lat * PI / 180.0)), 1.0));
+    const c = Math.cos(az * PI / 180.0), rw = Math.max(0.0, -c), fw = Math.max(0.0, c), E = hm.eq;
+    sec.push(a8Peq(fs, 1200.0, E * rw, 1.0)); sec.push(a8Peq(fs, 4000.0, -E * rw + 0.5 * E * fw, 1.0));
+    sec.push(a8Peq(fs, 11000.0, E * rw, 1.0)); sec.push(a8Peq(fs, 420.0, 0.5 * E * fw, 1.0));
+    const wear = isNear ? 1.0 : 1.0 - 0.5 * Math.min(1.0, Math.abs(lat) / 30.0);
+    const sc = hm.hrtf ? clip(Math.abs(el) / 30.0 + rw, 0.0, 1.0) : 1.0;
+    const f1 = clip(hm.notch0 + (el >= 0.0 ? PINNA_UP : PINNA_DOWN) * el, 3500.0, Math.min(13000.0, 0.42 * fs)), f2 = Math.min(1.35 * f1, 14500.0, 0.45 * fs);
+    const d = 8.0 * hm.pinna * wear * sc;
+    sec.push(a8Peq(fs, f1, -d, 3.5)); sec.push(a8Peq(fs, f2, -d * hm.n2, 3.5)); sec.push(a8Peq(fs, 4000.0, 3.0 * hm.p1 * hm.pinna * wear * fw * sc, 2.0));
+    const act = [], rows = [];
+    sec.forEach((s) => { if (!(s[0] === 1 && s[1] === 0 && s[2] === 0 && s[3] === 1 && s[4] === 0 && s[5] === 0)) { act.push(s); } rows.push(s); });
+    const sos = new Float64Array(6 * act.length); act.forEach((s, i) => sos.set(s, 6 * i));
+    const latR = Math.abs(lat) * PI / 180.0;
+    return { all: rows, sos, rows: act.length, delay: isNear ? 0.0 : hm.headA / A8_C * (latR + Math.sin(latR)) * fs };
+  }
+  /** complex response of a chain (all sections) incl. its delay + pre (samples) at w (rad / sample) -> [re, im] */
+  function p19Tf(ch, pre, w) {
+    let hr = 1.0, hi = 0.0;
+    const c1 = Math.cos(w), s1 = -Math.sin(w), c2 = Math.cos(2 * w), s2 = -Math.sin(2 * w);
+    for (const s of ch.all) {
+      const nr = s[0] + s[1] * c1 + s[2] * c2, ni = s[1] * s1 + s[2] * s2, dr = s[3] + s[4] * c1 + s[5] * c2, di = s[4] * s1 + s[5] * s2, dd = dr * dr + di * di;
+      const qr = (nr * dr + ni * di) / dd, qi = (ni * dr - nr * di) / dd, t = hr * qr - hi * qi; hi = hr * qi + hi * qr; hr = t;
+    }
+    const ph = -w * (ch.delay + pre), er = Math.cos(ph), ei = Math.sin(ph);
+    return [hr * er - hi * ei, hr * ei + hi * er];
+  }
+
+  // ---- virtual speakers -> two ears (Pro19 _Rig, no yaw) ---------------------------------------------------------------------
+  class P19Rig {
+    constructor(fs, hm, sources, histS) {
+      this.fs = fs; this.src = sources;
+      this.size = a8Pow2(Math.trunc(histS * fs) + 8 + 1032); this.mask = this.size - 1; this.rings = {}; this.pos = 0; this.names = [];
+      for (const s of sources) {
+        if (!this.rings[s.inp]) { this.rings[s.inp] = new Float64Array(this.size); this.names.push(s.inp); }
+        s.ring = this.rings[s.inp];
+        s.ch = ['L', 'R'].map((ear) => { const c = p19Chain(hm, s.az, s.el, ear); c.z = new Float64Array(2 * c.rows); return c; });
+        s.pre0 = null;
+      }
+      this.y = new Float64Array(1024);
+    }
+    reset() { for (const k of this.names) this.rings[k].fill(0.0); for (const s of this.src) { for (const c of s.ch) c.z.fill(0.0); s.pre0 = null; } }
+    /** inputs: {name: Float64Array}; adds every source into outL / outR (n <= 1024) */
+    render(inputs, n, outL, outR) {
+      const mask = this.mask, S = this.pos, y = this.y;
+      const names = this.names, src = this.src;
+      for (let j = 0; j < names.length; j++) { const r = this.rings[names[j]], x = inputs[names[j]]; for (let i = 0; i < n; i++) r[(S + i) & mask] = x[i]; }
+      for (let si = 0; si < src.length; si++) {
+        const s = src[si], ring = s.ring, pre = s.pre, pre0 = s.pre0 === null ? pre : s.pre0;
+        s.pre0 = pre;
+        for (let e = 0; e < 2; e++) {
+          const c = s.ch[e], D0 = c.delay + pre0, D1 = c.delay + pre, out = e === 0 ? outL : outR;
+          if (D0 === D1) {                                 // constant delay: one set of Lagrange weights for the block
+            const q = -(D0 + P19_SHIFT), q0 = Math.floor(q), f = q - q0;
+            const cm = -f * (f - 1.0) * (f - 2.0) * (1.0 / 6.0), c0 = (f + 1.0) * (f - 1.0) * (f - 2.0) * 0.5, c1 = -(f + 1.0) * f * (f - 2.0) * 0.5, c2 = (f + 1.0) * f * (f - 1.0) * (1.0 / 6.0);
+            for (let i = 0; i < n; i++) { const b = S + i + q0; y[i] = cm * ring[(b - 1) & mask] + c0 * ring[b & mask] + c1 * ring[(b + 1) & mask] + c2 * ring[(b + 2) & mask]; }
+          } else {
+            for (let i = 0; i < n; i++) {
+              const d = D0 + (D1 - D0) * ((i + 1) / n) + P19_SHIFT, q = i - d, q0 = Math.floor(q), f = q - q0, b = S + q0;
+              const cm = -f * (f - 1.0) * (f - 2.0) * (1.0 / 6.0), c0 = (f + 1.0) * (f - 1.0) * (f - 2.0) * 0.5, c1 = -(f + 1.0) * f * (f - 2.0) * 0.5, c2 = (f + 1.0) * f * (f - 1.0) * (1.0 / 6.0);
+              y[i] = cm * ring[(b - 1) & mask] + c0 * ring[b & mask] + c1 * ring[(b + 1) & mask] + c2 * ring[(b + 2) & mask];
+            }
+          }
+          p19Sos(c.sos, c.rows, c.z, y, y, n);
+          const g = s.gain; for (let i = 0; i < n; i++) out[i] += g * y[i];
+        }
+      }
+      this.pos = (S + n) & mask;
+    }
+  }
+  /** Schroeder all-pass y[n] = -g x[n] + x[n-D] + g y[n-D] */
+  class P19Ap {
+    constructor(d, g) { this.d = Math.max(2, Math.trunc(d)); this.g = g; this.xb = new Float64Array(this.d); this.yb = new Float64Array(this.d); this.p = 0; }
+    run(x, y, n) {
+      const d = this.d, g = this.g, xb = this.xb, yb = this.yb; let p = this.p;
+      for (let i = 0; i < n; i++) { const xi = x[i], v = -g * xi + xb[p] + g * yb[p]; xb[p] = xi; yb[p] = v; y[i] = v; if (++p === d) p = 0; }
+      this.p = p;
+    }
+  }
+  /** plain integer delay */
+  class P19Delay {
+    constructor(d) { this.d = d; this.b = new Float64Array(Math.max(1, d)); this.p = 0; }
+    run(x, y, n) {
+      const d = this.d; if (d === 0) { if (y !== x) y.set(x.subarray(0, n)); return; }
+      const b = this.b; let p = this.p;
+      for (let i = 0; i < n; i++) { const v = b[p]; b[p] = x[i]; y[i] = v; if (++p === d) p = 0; }
+      this.p = p;
+    }
+  }
+
+  class Pro20 {
+    constructor(fs) {
+      this.fs = fs; this.replaces = true; this.nativeDir = true;
+      const N = this.N = Math.max(512, p18Pow2Near(Math.trunc(0.0213 * fs))), H = this.H = N / 4, nb = this.nb = N / 2 + 1;
+      this.win = new Float64Array(N); for (let j = 0; j < N; j++) this.win[j] = Math.sqrt(0.5 - 0.5 * Math.cos(2.0 * PI * j / N));
+      const ola = new Float64Array(N); for (let k = 0; k < N; k += H) for (let j = 0; j < N; j++) ola[(j + k) % N] += this.win[j] * this.win[j];
+      let m = 0; for (let j = 0; j < N; j++) m += ola[j]; this.olaNorm = 1.0 / (m / N);
+      const val = 1.0 / (N * (1.0 / fs)); this.freqs = new Float64Array(nb); for (let k = 0; k < nb; k++) this.freqs[k] = k * val;
+      const A = () => new Float64Array(nb);
+      this.S0 = A(); this.S1 = A(); this.S2 = A(); this.Si = A(); this.tau = 0.0;
+      this.xlr = A(); this.xli = A(); this.xrr = A(); this.xri = A(); this.pl = A(); this.pr = A(); this.prev = A();
+      this.sll = A(); this.srr = A(); this.slr = A(); this.sli = A();
+      this.ka = A(); this.kbr = A(); this.kbi = A(); this.kcr = A(); this.kci = A(); this.kd = A(); this.g = A(); this.tmp = A();
+      this.cmp = Array.from({ length: 10 }, A);       // re / im of the 5 components
+      this.sg0 = A(); this.sg1 = A(); this.wgt = A(); this.neff = A(); this.cs = new Float64Array(4 * (nb + 1));
+      this.zr = new Float64Array(N); this.zi = new Float64Array(N);
+      this.frL = new Float64Array(N); this.frR = new Float64Array(N); this.pdL = new Float64Array(H); this.pdR = new Float64Array(H); this.fill = 0;
+      this.acc = Array.from({ length: 5 }, () => new Float64Array(N));
+      this.qSize = a8Pow2(N + 2048 + H); this.qMask = this.qSize - 1; this.q = Array.from({ length: 5 }, () => new Float64Array(this.qSize)); this.qw = H; this.qr = 0;
+      this.d = Array.from({ length: 5 }, () => new Float64Array(1024));
+      // smear gate
+      this.gx = [new P19Delay(N), new P19Delay(N)]; this.gxl = new Float64Array(1024); this.gxr = new Float64Array(1024); this.genv = new Float64Array(7);
+      // automatic ambience amount
+      this.autoBp = a8BandPass2(P20_AUTO_BAND[0], Math.min(P20_AUTO_BAND[1], 0.45 * fs), fs); this.autoZ = null; this.autoS = [0.0, 0.0, 0.0]; this.autoG = 1.0; this.autoT = 1.0;
+      // rendering
+      this.dly = { dl: new P19Delay(2), dr: new P19Delay(2), al: new P19Delay(2), ar: new P19Delay(2), lo: new P19Delay(2) };
+      const B = () => new Float64Array(1024);
+      this.b = { ol: B(), or: B(), rl: B(), rr: B(), tl: B(), tr: B(), el: B(), er: B(), ein: B(), xin: B(), t1: B(), t2: B(), lol: B(), lor: B(), ahl: B(), ahr: B(), low: B(), bl: B(), br: B(), yl: B(), yr: B(), dld: B(), drd: B() };
+      this.inD = { L: null, R: null, C: null }; this.inE = { E: null };
+      this.inp = {}; for (const k of ['aL', 'aR', 'bL', 'bR', 'cL', 'cR', 'mL', 'mR', 'hL', 'hR', 'cB']) this.inp[k] = B();
+      this.rigs = null; this.rigKey = null; this.chains = null; this.chainKey = null;
+      this.clZ = [new Float64Array(2), new Float64Array(2)]; this.bpZ = [new Float64Array(2), new Float64Array(2)]; this.lpCache = {};
+      this.corr = [0.0, 0.0, 0.0]; this.beta = 0.0;
+      this.cer = null; this.cerOld = null; this.cerIn = 0; this.cerZ = null; this.cerK = 1.0; this.cerP = [0.0, 0.0];
+      this.cerBp = a8BandPass2(A8_CER_BAND[0], Math.min(A8_CER_BAND[1], 0.45 * fs), fs);
+      this.lfsan = new A8LfSan(fs);
+      this.bloom = new Air8(fs);
+      this.sn = null; this.sig = ''; this.gains = {};
+    }
+    get latency() { return this.N + P19_SHIFT; }
+    // ---- parameters ---------------------------------------------------------------------------------------------------------
+    set(prm) {
+      const num = (v, d) => { const x = Number(v); return v != null && v !== '' && x === x ? x : d; };
+      const p20 = (k) => num(prm['pro20_' + k], P20_DEFAULTS[k]);
+      const preset = Math.trunc(num(prm.pro19_preset, 0)), pr = P19_PRESETS[preset];
+      const raw19 = (k) => (k === 'cer' || k === 'cer_ms' || k === 'cer_comp' || k === 'amb_delay_ms') ? p20(k) : num(prm['pro19_' + k], P19_DEFAULTS[k]);
+      const f = (k) => (pr && k in pr ? pr[k] : raw19(k));
+      const bloomCore = this._bloomCore(prm, f('er_profile'));
+      const key = { v19: Object.keys(P19_DEFAULTS).map(f), v20: Object.keys(P20_DEFAULTS).map(p20), head: headRadiusOf(prm), bloomCore };
+      const sig = JSON.stringify(key);
+      if (sig === this.sig && this.sn) return;
+      this.sig = sig;
+      const fs = this.fs, N = this.N, H = this.H, nb = this.nb, fr = this.freqs;
+      const extract = clip(f('extract'), 0.0, 1.0), low = clip(f('low_hz'), 20.0, 1000.0);
+      const lowgate = new Float64Array(nb);
+      for (let k = 0; k < nb; k++) { const v = clip((fr[k] - 0.6 * low) / (0.4 * low), 0.0, 1.0); lowgate[k] = v * v * (3.0 - 2.0 * v); }
+      const tauS = clip(f('smooth_ms'), 5.0, 300.0) * 1e-3, trim = Math.pow(10.0, f('wet_trim_db') / 20.0), fsm = clip(f('fsmooth'), 0.0, 2.0), df = fs / N;
+      let fsLo = null, fsHi = null, fsW = null;
+      if (fsm > 0.0) {
+        fsLo = new Int32Array(nb); fsHi = new Int32Array(nb); fsW = new Float64Array(nb);
+        for (let k = 0; k < nb; k++) {
+          const erb = 24.7 * (4.37 * fr[k] / 1000.0 + 1.0), half = Math.max(0, pyRound(0.5 * fsm * erb / df - 0.5));
+          fsLo[k] = Math.max(k - half, 0); fsHi[k] = Math.min(k + half, nb - 1); fsW[k] = fsHi[k] - fsLo[k] + 1;
+        }
+      }
+      const lay = Math.round(f('layout'));
+      this.sn = {
+        fsLo, fsHi, fsW, bias: clip(f('bias'), 0.0, 1.0), itd: f('itd_track') > 0.5, gamma: extract, lowgate,
+        aS: Math.exp(-(H / fs) / tauS), guard: clip(f('transient_guard'), 0.0, 1.0), width: clip(f('width'), 0.0, 1.0),
+        ambG: Math.pow(10.0, clip(f('amb_gain_db'), -60.0, 12.0) / 20.0) * trim, dirG: Math.pow(10.0, clip(f('direct_gain_db'), -24.0, 12.0) / 20.0),
+        bloom: clip(f('bloom'), 0.0, 2.0) * trim, synth: clip(f('synth'), 0.0, 1.0),
+        floor: Math.pow(10.0, clip(f('direct_floor_db'), -60.0, 0.0) / 20.0),
+        diffuse: clip(f('diffuse'), 0.0, 1.0), corrMin: clip(f('corr_min'), -1.0, 1.0), corrClamp: clip(f('corr_clamp'), 0.0, 1.0),
+        center: clip(f('center'), 0.0, 1.0), dr: clip(f('direct_render'), 0.0, 1.0), layout: lay <= 5 ? 5 : (lay <= 7 ? 7 : 9),
+        rear: clip(f('rear'), 0.0, 1.0), rearEq: clip(f('rear_eq_db'), 0.0, 6.0), head: clip(f('head'), 0.0, 1.0), hfDb: clip(f('hf_shadow_db'), 0.0, 24.0),
+        notch: clip(f('notch'), 0.0, 1.0), n2: clip(f('n2'), 0.0, 1.0), p1: clip(f('p1'), 0.0, 1.0), notchHz: f('notch_hz'),
+        lowBp: clip(f('low_bypass_hz'), 0.0, 400.0), gate: clip(f('smear_gate'), 0.0, 1.0), gateK: clip(f('smear_gate_k'), 1.0, 8.0), gateTau: clip(f('smear_gate_ms'), 0.3, 10.0) * 1e-3,
+        cer: clip(f('cer'), 0.0, 1.5), cerMs: clip(f('cer_ms'), 5.0, 20.0), cerComp: clip(f('cer_comp'), 0.0, 1.0),
+        ambDly: clip(p20('amb_delay_ms'), 0.0, 40.0) * 1e-3 * fs, spkDeg: clip(p20('spk_deg'), 20.0, 60.0), centerDb: clip(p20('center_db'), -9.0, 6.0),
+        autoAmb: clip(p20('auto_amb'), 0.0, 1.0), ambTarget: clip(p20('amb_target'), 0.02, 0.8), autoGmax: Math.pow(10.0, clip(p20('auto_max_db'), 0.0, 12.0) / 20.0),
+        lfsan: clip(p20('lfsan'), 0.0, 2.0), lfsanR0: clip(p20('lfsan_r0'), 3.0, 12.0), headA: headRadiusOf(prm),
+      };
+      const q = this.sn;
+      q.rigKey = [q.layout, q.rear, q.head, q.hfDb, q.notch, q.n2, q.p1, q.rearEq, q.notchHz, q.spkDeg, q.centerDb, q.headA].join('|');
+      this.bloom.setCore(bloomCore);
+    }
+    /** main_engine's AIR bridge for the room (space_density = fdn_mix x 3, pro15_*, ch couplings) + Pro19's room profile */
+    _bloomCore(prm, prof) {
+      const num = (k, d) => { const v = Number(prm[k]); return prm[k] != null && v === v ? v : d; };
+      const c = Object.assign({}, A8_CORE_DEFAULTS, P20_AIR5_NEUTRAL);
+      const D = {
+        space_density: num('fdn_mix', 0.15) * 3.0, pro15_low_cutoff: num('pro15_low_cutoff', 90.0), pro15_darkness: num('pro15_darkness', 0.30),
+        pro15_airiness: num('pro15_airiness', 0.55), pro15_air_asw: num('pro15_air_asw', 0.55), pro15_air_lev: num('pro15_air_lev', 0.45),
+        pro15_air_tep: num('pro15_air_tep', 0.80), pro15_air_natural: num('pro15_air_natural', 0.35),
+      };
+      for (const k of Object.keys(D)) c[k] = chValue(prm, k, D[k]);
+      const er = P19_ER_PROFILES[Math.round(prof)] || P19_ER_PROFILES[1];
+      c.air5_itdg_ms = er[0]; c.air5_er_style = er[1]; c.air5_late_er_db = er[2]; c.air5_ceiling = er[3];
+      if (prm.head_a != null && headRadiusOf(prm) !== HEAD_RADIUS_M) c.head_a = headRadiusOf(prm);
+      return c;
+    }
+    // ---- rigs -----------------------------------------------------------------------------------------------------------------
+    _ensureRigs(sn) {
+      const key = sn.rigKey;
+      if (key === this.rigKey && this.rigs) return this.rigs;
+      const fs = this.fs, hrtf = sn.notchHz > 0.0;
+      const hm = { fs, head: sn.head, hfDb: sn.hfDb, pinna: 0.6 * sn.notch, n2: sn.n2, p1: sn.p1, eq: sn.rearEq, notch0: hrtf ? sn.notchHz : 7500.0, hrtf, headA: sn.headA };
+      const fg = geomspace(100.0, 12000.0, 96), wg = Array.from(fg, (v) => 2.0 * PI * v / fs);
+      const pw = (az, el, ear, pre) => { const ch = p19Chain(hm, az, el, ear); return wg.map((w) => p19Tf(ch, pre || 0.0, w)); };
+      const spk = sn.spkDeg, mean = (a) => a.reduce((s, v) => s + v, 0.0) / a.length;
+      const ha = pw(-spk, 0, 'L'), hb = pw(spk, 0, 'L');
+      const gs = 1.0 / Math.sqrt(mean(ha.map((h, i) => h[0] * h[0] + h[1] * h[1] + hb[i][0] * hb[i][0] + hb[i][1] * hb[i][1])));
+      const coh = mean(ha.map((h, i) => { const r = gs * (h[0] + hb[i][0]), m = gs * (h[1] + hb[i][1]); return r * r + m * m; }));
+      const h0 = pw(0, 0, 'L'), gc = Math.sqrt(coh / mean(h0.map((h) => h[0] * h[0] + h[1] * h[1]))) * Math.pow(10.0, sn.centerDb / 20.0);
+      const src = (inp, az, el, gain, pre) => ({ inp, az, el, gain, pre, base: pre, pre0: null });
+      const rigD = new P19Rig(fs, hm, [src('L', -spk, 0.0, gs, 0.0), src('R', spk, 0.0, gs, 0.0), src('C', 0.0, 0.0, gc, 0.0)], 0.024);
+      const R = sn.rear, lay = sn.layout, Hs = lay >= 9 ? 0.15 : 0.0, base = (1.0 - R) * (1.0 - Hs), groups = [];
+      if (lay >= 7) { groups.push([base * 0.65, [['a', -100.0, 0.0, 0.0], ['a', 100.0, 0.0, 0.0]]]); groups.push([base * 0.35, [['m', -65.0, 0.0, 0.0], ['m', 65.0, 0.0, 0.0]]]); }
+      else groups.push([base, [['a', -100.0, 0.0, 0.0], ['a', 100.0, 0.0, 0.0]]]);
+      groups.push([R * (1.0 - Hs) * 0.6, [['b', -145.0, 0.0, 9.1], ['b', 145.0, 0.0, 11.3]]]);
+      groups.push([R * (1.0 - Hs) * 0.4, [['cB', 180.0, 0.0, 10.2]]]);
+      if (lay >= 9) groups.push([Hs, [['h', -45.0, 30.0, 5.4], ['h', 45.0, 30.0, 6.6]]]);
+      const asrc = [], shares = [];
+      for (const [share, members] of groups) { if (share <= 0.0) continue; for (const m of members) { asrc.push(m); shares.push(share / members.length); } }
+      let T = 0.0; asrc.forEach(([, az, el], i) => { T += shares[i] * mean(pw(az, el, 'L').map((h) => h[0] * h[0] + h[1] * h[1])); });
+      const c = 1.0 / Math.sqrt(Math.max(T, 1e-12)), ms = fs * 1e-3;
+      const rigA = new P19Rig(fs, hm, asrc.map(([inp, az, el, pre], i) => src(inp === 'cB' ? 'cB' : inp + (az < 0 ? 'L' : 'R'), az, el, c * Math.sqrt(shares[i]), pre * ms)), 0.060);
+      this.rigs = { rigD, rigA, hm, gc, key };
+      this.rigKey = key; this.gains.gs = gs; this.gains.gc = gc; this.gains.c_amb = c;
+      return this.rigs;
+    }
+    _ensureChains(sn) {
+      const key = sn.diffuse + '|' + sn.layout;
+      if (key !== this.chainKey || !this.chains) {
+        const ch = {}, names = ['a', 'b', 'c'].concat(sn.layout >= 7 ? ['m'] : [], sn.layout >= 9 ? ['h'] : []);
+        for (const nm of names) { const [dl, dr] = P19_AP_CHAINS[nm]; ch[nm + 'L'] = dl.map((d) => new P19Ap(d * 1e-3 * this.fs, 0.6 * sn.diffuse)); ch[nm + 'R'] = dr.map((d) => new P19Ap(d * 1e-3 * this.fs, 0.6 * sn.diffuse)); }
+        this.chains = ch; this.chainKey = key;
+      }
+      return this.chains;
+    }
+    _retireCer() { if (this.cer) { this.cerOld = { rig: this.cer.rig, left: Math.trunc(A8_CER_FADE_S * this.fs) }; this.cer = null; } }
+    _ensureCer(sn, rigs) {
+      if (sn.cer <= 0.0) { this._retireCer(); return null; }
+      let c = this.cer;
+      if (!c || c.rigs !== rigs || c.ms !== sn.cerMs) {
+        this._retireCer();
+        const fs = this.fs, srcs = A8_CER_TAPS.map(([az, el, tr]) => ({ inp: 'E', az, el, gain: 0.0, pre: tr * sn.cerMs * 1e-3 * fs, base: 0.0, pre0: null }));
+        c = this.cer = { rig: new P19Rig(fs, rigs.hm, srcs, 0.060), gc: rigs.gc, amount: null, rigs, ms: sn.cerMs };
+        this.cerIn = 0;
+      }
+      if (c.amount !== sn.cer) { c.rig.src.forEach((s, i) => { s.gain = sn.cer * A8_CER_TAPS[i][3] * c.gc; }); c.amount = sn.cer; }
+      return c;
+    }
+    // ---- STFT decomposition (Pro18 / Pro19 _hop) ------------------------------------------------------------------------------
+    _refine(sn) {
+      const N = this.N, nb = this.nb, fr = this.freqs, fs = this.fs, sll = this.sll, srr = this.srr, slr = this.slr, sli = this.sli, neff = this.neff;
+      neff.fill(1.0);
+      if (sn.fsLo) {
+        if (sn.itd) {
+          const re = this.cmp[0], im = this.cmp[1];
+          for (let k = 0; k < nb; k++) { const d = Math.sqrt(sll[k] * srr[k] + 1e-20); re[k] = slr[k] / d; im[k] = sli[k] / d; }
+          const g = this._irfft1(re, im), m = Math.trunc(fs * 1.0e-3) + 1, L = 2 * m + 1;
+          const seg = (j) => (j < m ? g[N - m + j] : g[j - m]);
+          let k = 0, pk = -1.0; for (let j = 0; j < L; j++) { const v = Math.abs(seg(j)); if (v > pk) { pk = v; k = j; } }
+          let tau = 0.0, wgt = 0.0;
+          if (k > 0 && k < L - 1 && pk > 0.12) {
+            const y0 = Math.abs(seg(k - 1)), y1 = Math.abs(seg(k)), y2 = Math.abs(seg(k + 1)), den = y0 - 2.0 * y1 + y2;
+            const off = Math.abs(den) > 1e-12 ? 0.5 * (y0 - y2) / den : 0.0;
+            tau = -((k - m) + clip(off, -0.5, 0.5)); wgt = Math.min(1.0, (pk - 0.12) / 0.25);
+          }
+          this.tau += 0.25 * wgt * (tau - this.tau) + 0.05 * (1.0 - wgt) * (0.0 - this.tau);
+        }
+        const cs = this.cs, lo = sn.fsLo, hi = sn.fsHi, w = sn.fsW, rr = this.tmp, ri = this.g;
+        cs[0] = cs[1] = cs[2] = cs[3] = 0.0;
+        for (let k = 0; k < nb; k++) {
+          const ph = -2.0 * PI * fr[k] * this.tau / fs; rr[k] = Math.cos(ph); ri[k] = Math.sin(ph);
+          const cr = slr[k] * rr[k] - sli[k] * ri[k], ci = slr[k] * ri[k] + sli[k] * rr[k], o = 4 * (k + 1);
+          cs[o] = cs[o - 4] + sll[k]; cs[o + 1] = cs[o - 3] + srr[k]; cs[o + 2] = cs[o - 2] + cr; cs[o + 3] = cs[o - 1] + ci;
+        }
+        for (let k = 0; k < nb; k++) {
+          const a = 4 * (hi[k] + 1), b = 4 * lo[k];
+          sll[k] = (cs[a] - cs[b]) / w[k]; srr[k] = (cs[a + 1] - cs[b + 1]) / w[k];
+          const mr = (cs[a + 2] - cs[b + 2]) / w[k], mi = (cs[a + 3] - cs[b + 3]) / w[k];
+          slr[k] = mr * rr[k] + mi * ri[k]; sli[k] = mi * rr[k] - mr * ri[k];
+          neff[k] = Math.max(1.0, w[k] / 1.5);
+        }
+      }
+      if (sn.bias > 0.0) {
+        const a = sn.aS;
+        for (let k = 0; k < nb; k++) {
+          const ne = Math.max(P18_NEFF_T * (1.0 + a) / (1.0 - a) * neff[k], 2.0), c2 = slr[k] * slr[k] + sli[k] * sli[k];
+          const corr = Math.max(c2 - sll[k] * srr[k] / ne, 0.0) * ne / (ne - 1.0), ratio = Math.sqrt(corr / Math.max(c2, 1e-30)), s = 1.0 - sn.bias + sn.bias * ratio;
+          slr[k] *= s; sli[k] *= s;
+        }
+      }
+    }
+    /** irfft of one half spectrum (numpy semantics) -> this.zr (length N) */
+    _irfft1(re, im) {
+      const N = this.N, h = N / 2, zr = this.zr, zi = this.zi;
+      for (let k = 0; k <= h; k++) { zr[k] = re[k]; zi[k] = (k === 0 || k === h) ? 0.0 : im[k]; }
+      for (let k = 1; k < h; k++) { zr[N - k] = re[k]; zi[N - k] = -im[k]; }
+      rmFft(zr, zi, true);
+      for (let j = 0; j < N; j++) zr[j] /= N;
+      return zr;
+    }
+    /** irfft of two half spectra at once (p + i q) -> zr = p, zi = q */
+    _irfft2(pr, pi, qr, qi) {
+      const N = this.N, h = N / 2, zr = this.zr, zi = this.zi;
+      for (let k = 0; k <= h; k++) {
+        const a = pr[k], b = (k === 0 || k === h) ? 0.0 : pi[k], c = qr ? qr[k] : 0.0, d = qr && k !== 0 && k !== h ? qi[k] : 0.0;
+        zr[k] = a - d; zi[k] = b + c;
+        if (k > 0 && k < h) { zr[N - k] = a + d; zi[N - k] = -b + c; }
+      }
+      rmFft(zr, zi, true);
+    }
+    _hop() {
+      const sn = this.sn, N = this.N, H = this.H, nb = this.nb, w = this.win, zr = this.zr, zi = this.zi;
+      for (let j = 0; j < N; j++) { zr[j] = this.frL[j] * w[j]; zi[j] = this.frR[j] * w[j]; }
+      rmFft(zr, zi, false);
+      const xlr = this.xlr, xli = this.xli, xrr = this.xrr, xri = this.xri, pl = this.pl, pr = this.pr, prev = this.prev;
+      const S0 = this.S0, S1 = this.S1, S2 = this.S2, Si = this.Si, a = sn.aS, b1 = 1.0 - a;
+      const sll = this.sll, srr = this.srr, slr = this.slr, sli = this.sli;
+      for (let k = 0; k < nb; k++) {
+        const k2 = (N - k) & (N - 1), Zr = zr[k], Zi = zi[k], Wr = zr[k2], Wi = zi[k2];
+        const lr = 0.5 * (Zr + Wr), li = 0.5 * (Zi - Wi), rr = 0.5 * (Zi + Wi), ri = -0.5 * (Zr - Wr);
+        xlr[k] = lr; xli[k] = li; xrr[k] = rr; xri[k] = ri;
+        const p1 = lr * lr + li * li, p2 = rr * rr + ri * ri; pl[k] = p1; pr[k] = p2;
+        prev[k] = S0[k] + S1[k];
+        S0[k] = a * S0[k] + b1 * p1; S1[k] = a * S1[k] + b1 * p2;
+        S2[k] = a * S2[k] + b1 * (lr * rr + li * ri); Si[k] = a * Si[k] + b1 * (li * rr - lr * ri);
+        sll[k] = S0[k]; srr[k] = S1[k]; slr[k] = S2[k]; sli[k] = Si[k];
+      }
+      if (sn.fsLo || sn.bias > 0.0) this._refine(sn);
+      const ka = this.ka, kbr = this.kbr, kbi = this.kbi, kcr = this.kcr, kci = this.kci, kd = this.kd, g = this.g, gam = sn.gamma, eps = 1e-20, guard = sn.guard, lg = sn.lowgate;
+      for (let k = 0; k < nb; k++) {
+        const L = sll[k], R = srr[k], cr = slr[k], ci = sli[k], clr2 = cr * cr + ci * ci;
+        let sa = 0.5 * ((L + R) - Math.sqrt((L - R) * (L - R) + 4.0 * clr2)); sa = Math.min(Math.max(sa, 0.0), 0.98 * Math.min(L, R));
+        const det = Math.max(L * R - clr2, eps);
+        let av = sa * R / det, br = -sa * cr / det, bi = -sa * ci / det, dv = sa * L / det, cR = -sa * cr / det, cI = sa * ci / det;
+        if (gam > 0.0) {
+          const kl = Math.min(Math.pow(Math.max(av, 1e-6), -0.5 * gam), 4.0), kr = Math.min(Math.pow(Math.max(dv, 1e-6), -0.5 * gam), 4.0);
+          av *= kl; br *= kl; bi *= kl; cR *= kr; cI *= kr; dv *= kr;
+        }
+        ka[k] = av; kbr[k] = br; kbi[k] = bi; kcr[k] = cR; kci[k] = cI; kd[k] = dv;
+        let gv = lg[k];
+        if (guard > 0.0) { const ratio = (pl[k] + pr[k]) / (prev[k] + eps), tg = clip((ratio - 1.5) * 0.5, 0.0, 1.0) * guard; gv = gv * (1.0 - tg); }
+        g[k] = gv;
+      }
+      const tmp = this.tmp, sm3 = (arr) => { tmp.set(arr); for (let k = 1; k < nb - 1; k++) arr[k] = 0.25 * tmp[k - 1] + 0.5 * tmp[k] + 0.25 * tmp[k + 1]; };
+      sm3(ka); sm3(kbr); sm3(kbi); sm3(kcr); sm3(kci); sm3(kd);
+      const c = this.cmp, sg0 = this.sg0, sg1 = this.sg1, wgt = this.wgt, fl = 1.0 - sn.floor;
+      for (let k = 0; k < nb; k++) {
+        const gv = g[k];
+        const a0r = (ka[k] * xlr[k] + kbr[k] * xrr[k] - kbi[k] * xri[k]) * gv, a0i = (ka[k] * xli[k] + kbr[k] * xri[k] + kbi[k] * xrr[k]) * gv;
+        const a1r = (kcr[k] * xlr[k] - kci[k] * xli[k] + kd[k] * xrr[k]) * gv, a1i = (kcr[k] * xli[k] + kci[k] * xlr[k] + kd[k] * xri[k]) * gv;
+        c[6][k] = a0r; c[7][k] = a0i; c[8][k] = a1r; c[9][k] = a1i;
+        sg0[k] = Math.min(1.0, fl * Math.sqrt(pl[k]) / Math.max(Math.sqrt(a0r * a0r + a0i * a0i), 1e-30));
+        sg1[k] = Math.min(1.0, fl * Math.sqrt(pr[k]) / Math.max(Math.sqrt(a1r * a1r + a1i * a1i), 1e-30));
+      }
+      sm3(sg0); sm3(sg1);
+      for (let k = 0; k < nb; k++) {
+        const a0r = c[6][k] * sg0[k], a0i = c[7][k] * sg0[k], a1r = c[8][k] * sg1[k], a1i = c[9][k] * sg1[k];
+        c[6][k] = a0r; c[7][k] = a0i; c[8][k] = a1r; c[9][k] = a1i;
+        const dlr = xlr[k] - a0r, dli = xli[k] - a0i, drr = xrr[k] - a1r, dri = xri[k] - a1i;
+        c[0][k] = dlr; c[1][k] = dli; c[2][k] = drr; c[3][k] = dri;
+        const den = dlr * dlr + dli * dli + drr * drr + dri * dri + 1e-30, v = clip(2.0 * (dlr * drr + dli * dri) / den, 0.0, 1.0);
+        wgt[k] = v * v;
+      }
+      sm3(wgt);
+      const ctr = sn.center;
+      for (let k = 0; k < nb; k++) {
+        const s = ctr * wgt[k] * 0.5, cr = s * (c[0][k] + c[2][k]), ci = s * (c[1][k] + c[3][k]);
+        c[0][k] -= cr; c[1][k] -= ci; c[2][k] -= cr; c[3][k] -= ci; c[4][k] = cr; c[5][k] = ci;
+      }
+      // components 0 (L'), 1 (R'), 2 (C), 3 (ambience L), 4 (ambience R): inverse FFTs in pairs
+      const acc = this.acc, on = this.olaNorm, q = this.q, qm = this.qMask, qw = this.qw, inv = 1.0 / N;
+      for (let pi = 0; pi < 3; pi++) {
+        const i0 = 2 * pi;
+        this._irfft2(c[2 * i0], c[2 * i0 + 1], pi < 2 ? c[2 * i0 + 2] : null, pi < 2 ? c[2 * i0 + 3] : null);
+        const A0 = acc[i0];
+        if (pi < 2) { const A1 = acc[i0 + 1]; for (let j = 0; j < N; j++) { const ww = inv * w[j]; A0[j] += zr[j] * ww; A1[j] += zi[j] * ww; } }
+        else for (let j = 0; j < N; j++) A0[j] += zr[j] * inv * w[j];
+      }
+      for (let ch = 0; ch < 5; ch++) {
+        const A = acc[ch], Q = q[ch];
+        for (let j = 0; j < H; j++) Q[(qw + j) & qm] = A[j] * on;
+        A.copyWithin(0, H); A.fill(0.0, N - H);
+      }
+      this.qw = qw + H;
+    }
+    _decompose(inL, inR, n) {
+      const H = this.H, N = this.N;
+      for (let i = 0; i < n; i++) {
+        this.pdL[this.fill] = inL[i]; this.pdR[this.fill] = inR[i];
+        if (++this.fill === H) {
+          this.fill = 0;
+          this.frL.copyWithin(0, H); this.frR.copyWithin(0, H); this.frL.set(this.pdL, N - H); this.frR.set(this.pdR, N - H);
+          this._hop();
+        }
+      }
+      const q = this.q, qm = this.qMask, d = this.d, r = this.qr;
+      for (let ch = 0; ch < 5; ch++) { const Q = q[ch], D = d[ch]; for (let i = 0; i < n; i++) D[i] = Q[(r + i) & qm]; }
+      this.qr = r + n;
+      const sn = this.sn;
+      // ---- Pro19: time-domain smear limiter
+      if (sn.gate > 0.0) {
+        this.gx[0].run(inL, this.gxl, n); this.gx[1].run(inR, this.gxr, n);
+        const a = 1.0 - Math.exp(-1.0 / (sn.gateTau * this.fs)), b = 1.0 - a, k2 = sn.gateK * sn.gateK, e = this.genv, gt = sn.gate;
+        for (let i = 0; i < n; i++) {
+          const xl = this.gxl[i], xr = this.gxr[i];
+          e[0] = a * xl * xl + b * e[0]; e[1] = a * xr * xr + b * e[1];
+          const lim0 = e[0], lim1 = e[1], lim2 = Math.max(e[0], e[1]);
+          for (let ch = 0; ch < 5; ch++) {
+            const v = d[ch][i], pc = e[2 + ch] = a * v * v + b * e[2 + ch];
+            const lim = ch === 0 || ch === 3 ? lim0 : (ch === 1 || ch === 4 ? lim1 : lim2);
+            const gg = Math.sqrt(Math.min(1.0, (k2 * lim + 1e-14) / (pc + 1e-14)));
+            d[ch][i] = v * (1.0 - gt * (1.0 - gg));
+          }
+        }
+      }
+      // ---- Pro20: automatic ambience amount (measured on the input)
+      const k = sn.autoAmb;
+      if (k > 0.0 || this.autoG !== 1.0) {
+        const fs = this.fs, bp = this.autoBp;
+        if (!this.autoZ) this.autoZ = [new Float64Array(4), new Float64Array(4)];
+        const fl = this.b.t1, fr = this.b.t2;
+        p19Sos(bp, 2, this.autoZ[0], inL, fl, n); p19Sos(bp, 2, this.autoZ[1], inR, fr, n);
+        let sl = 0.0, sr = 0.0, sx = 0.0; for (let i = 0; i < n; i++) { sl += fl[i] * fl[i]; sr += fr[i] * fr[i]; sx += fl[i] * fr[i]; }
+        const a = 1.0 - Math.exp(-n / (P20_AUTO_STAT_S * fs)), S = this.autoS;
+        S[0] += a * (sl / n - S[0]); S[1] += a * (sr / n - S[1]); S[2] += a * (sx / n - S[2]);
+        let tg = 1.0;
+        if (k > 0.0 && S[0] * S[1] > 1e-18) {
+          const rho = clip(S[2] / Math.sqrt(S[0] * S[1]), 0.0, 1.0), u = clip(1.0 - rho, 0.01, 0.99), t = sn.ambTarget;
+          if (u < t) { const need = (t / (1.0 - t)) / (u / (1.0 - u)); tg = clip(Math.pow(need, 0.5 * k), 1.0, sn.autoGmax); }
+          this.gains.amb_share = u;
+        } else if (k > 0.0) tg = this.autoT;
+        this.autoT = tg;
+        const g0 = this.autoG; let g1 = g0 + (1.0 - Math.exp(-n / (P20_AUTO_GAIN_S * fs))) * (tg - g0);
+        if (Math.abs(g1 - 1.0) < 1e-4 && tg === 1.0) g1 = 1.0;
+        this.autoG = g1;
+        if (g0 !== 1.0 || g1 !== 1.0) for (let i = 0; i < n; i++) { const r = g0 + (g1 - g0) * ((i + 1) / n); d[3][i] *= r; d[4][i] *= r; }
+        this.gains.auto_amb_db = 20.0 * Math.log10(Math.max(g1, 1e-6));
+      }
+    }
+    // ---- ambience conditioning ---------------------------------------------------------------------------------------------
+    _condition(al, ar, n, sn) {
+      const ch = this._ensureChains(sn), out = this.inp, bypass = sn.diffuse < 0.05;
+      for (const nm of ['a', 'b', 'c', 'm', 'h']) {
+        if (!ch[nm + 'L']) continue;
+        const yl = out[nm + 'L'], yr = out[nm + 'R'];
+        if (bypass) { yl.set(al.subarray(0, n)); yr.set(ar.subarray(0, n)); continue; }
+        let src = al; for (const ap of ch[nm + 'L']) { ap.run(src, yl, n); src = yl; }
+        src = ar; for (const ap of ch[nm + 'R']) { ap.run(src, yr, n); src = yr; }
+      }
+      if (sn.corrClamp > 0.0) this._clamp(out.aL, out.aR, n, sn);
+      const cb = out.cB, cl = out.cL, cr = out.cR, s = 1.0 / Math.sqrt(2.0);
+      for (let i = 0; i < n; i++) cb[i] = (cl[i] + cr[i]) * s;
+      return out;
+    }
+    _clamp(xl, xr, n, sn) {
+      const fs = this.fs, sos = this._lp(1600.0), ll = this.b.t1, lr = this.b.t2;
+      p19Sos(sos, 1, this.clZ[0], xl, ll, n); p19Sos(sos, 1, this.clZ[1], xr, lr, n);
+      const a = Math.exp(-n / fs / 0.03), c = this.corr;
+      let s0 = 0.0, s1 = 0.0, s2 = 0.0; for (let i = 0; i < n; i++) { s0 += ll[i] * ll[i]; s1 += lr[i] * lr[i]; s2 += ll[i] * lr[i]; }
+      c[0] = a * c[0] + (1 - a) * (s0 / n); c[1] = a * c[1] + (1 - a) * (s1 / n); c[2] = a * c[2] + (1 - a) * (s2 / n);
+      const r = c[2] / Math.sqrt(c[0] * c[1] + 1e-30), tgt = sn.corrClamp * Math.max(0.0, sn.corrMin - r);
+      this.beta += 0.3 * (tgt - this.beta);
+      const b = this.beta;
+      if (b < 1e-4) return;
+      const k = 1.0 / Math.sqrt(1.0 + b * b + 2.0 * b * r);
+      for (let i = 0; i < n; i++) xr[i] = xr[i] + (k - 1.0) * lr[i] + k * b * ll[i];
+    }
+    _lp(fc) { const key = Math.round(fc * 1000) / 1000; let v = this.lpCache[key]; if (!v) { v = this.lpCache[key] = p19Lp2(key, this.fs); } return v; }
+    // ---- one block ------------------------------------------------------------------------------------------------------------
+    block(inL, inR, outL, outR, n) {
+      for (let o = 0; o < n; o += 1024) {
+        const m = Math.min(1024, n - o);
+        this._block(inL.subarray(o, o + m), inR.subarray(o, o + m), outL.subarray(o, o + m), outR.subarray(o, o + m), m);
+      }
+    }
+    _block(inL, inR, outL, outR, n) {
+      const sn = this.sn, fs = this.fs, B = this.b;
+      this._decompose(inL, inR, n);
+      const d = this.d, lp = d[0], rp = d[1], cc = d[2], al = d[3], ar = d[4];
+      const dlDry = B.dld, drDry = B.drd;
+      for (let i = 0; i < n; i++) { dlDry[i] = lp[i] + cc[i]; drDry[i] = rp[i] + cc[i]; }
+      const rigs = this._ensureRigs(sn), rigD = rigs.rigD, rigA = rigs.rigA, dr = sn.dr, w = sn.width;
+      const ol = B.ol, or = B.or;
+      if (dr < 1.0) {
+        this.dly.dl.run(dlDry, ol, n); this.dly.dr.run(drDry, or, n);
+        for (let i = 0; i < n; i++) { ol[i] *= (1.0 - dr); or[i] *= (1.0 - dr); }
+      } else { ol.fill(0.0, 0, n); or.fill(0.0, 0, n); }
+      // ---- direct
+      const cer = dr > 0.0 ? this._ensureCer(sn, rigs) : null;
+      if (dr > 0.0) {
+        const rl = B.rl, rr = B.rr; rl.fill(0.0, 0, n); rr.fill(0.0, 0, n);
+        const iD = this.inD; iD.L = lp; iD.R = rp; iD.C = cc;
+        rigD.render(iD, n, rl, rr);
+        let gT = 1.0; const old = this.cerOld, tl = B.tl, tr = B.tr;
+        if (cer || old) {
+          if (!this.cerZ) this.cerZ = new Float64Array(4);
+          const ein = B.ein; p19Sos(this.cerBp, 2, this.cerZ, cc, ein, n);
+          const el = B.el, er = B.er; el.fill(0.0, 0, n); er.fill(0.0, 0, n);
+          const nf = Math.max(1, Math.trunc(A8_CER_FADE_S * fs));
+          if (old) {
+            const a = B.t1, b = B.t2; a.fill(0.0, 0, n); b.fill(0.0, 0, n);
+            this.inE.E = ein; old.rig.render(this.inE, n, a, b);
+            for (let i = 0; i < n; i++) { const r = clip((old.left - (i + 1)) / nf, 0.0, 1.0); el[i] += a[i] * r; er[i] += b[i] * r; }
+            old.left -= n; if (old.left <= 0) this.cerOld = null;
+          }
+          if (cer) {
+            let x = ein;
+            if (this.cerIn < nf) { x = B.xin; for (let i = 0; i < n; i++) x[i] = ein[i] * clip((this.cerIn + i + 1) / nf, 0.0, 1.0); this.cerIn += n; }
+            this.inE.E = x; cer.rig.render(this.inE, n, el, er);
+          }
+          for (let i = 0; i < n; i++) { tl[i] = rl[i] + el[i]; tr[i] = rr[i] + er[i]; }
+        }
+        if (cer) {
+          const a = 1.0 - Math.exp(-n / (A8_CER_COMP_S * fs)), p = this.cerP;
+          let e0 = 0.0, e1 = 0.0; for (let i = 0; i < n; i++) { e0 += rl[i] * rl[i] + rr[i] * rr[i]; e1 += tl[i] * tl[i] + tr[i] * tr[i]; }
+          p[0] += a * (e0 / n - p[0]); p[1] += a * (e1 / n - p[1]);
+          if (p[1] > 1e-14) gT = clip(Math.pow(p[0] / p[1], 0.5 * sn.cerComp), 0.4, 1.0);
+        }
+        let ul = rl, ur = rr;
+        if (cer || old) { ul = tl; ur = tr; }
+        else if (this.cerZ) { this.cerZ = null; this.cer = null; this.cerP = [0.0, 0.0]; }
+        if (gT !== 1.0 || this.cerK !== 1.0) {
+          const k0 = this.cerK; for (let i = 0; i < n; i++) { const r = k0 + (gT - k0) * ((i + 1) / n); ul[i] *= r; ur[i] *= r; }
+          this.cerK = gT; this.gains.cer_trim_db = 20.0 * Math.log10(Math.max(gT, 1e-6));
+        }
+        for (let i = 0; i < n; i++) { ol[i] += dr * ul[i]; or[i] += dr * ur[i]; }
+      } else { rigD.reset(); this.cerK = 1.0; this.cerOld = null; }
+      const dg = sn.dirG; for (let i = 0; i < n; i++) { ol[i] *= dg; or[i] *= dg; }
+      // ---- ambience
+      const ag = sn.ambG, aol = B.yl, aor = B.yr;
+      this.dly.al.run(al, aol, n); this.dly.ar.run(ar, aor, n);
+      for (let i = 0; i < n; i++) { aol[i] *= (1.0 - w); aor[i] *= (1.0 - w); }
+      if (w > 0.0) {
+        let ahl = al, ahr = ar, low = null;
+        if (sn.lowBp > 20.0) {
+          const sos = this._lp(sn.lowBp), lol = B.lol, lor = B.lor; p19Sos(sos, 1, this.bpZ[0], al, lol, n); p19Sos(sos, 1, this.bpZ[1], ar, lor, n);
+          ahl = B.ahl; ahr = B.ahr; low = B.low;
+          for (let i = 0; i < n; i++) { ahl[i] = al[i] - lol[i]; ahr[i] = ar[i] - lor[i]; lol[i] = 0.5 * (lol[i] + lor[i]); }
+          this.dly.lo.run(lol, low, n);
+        }
+        const inp = this._condition(ahl, ahr, n, sn);
+        for (const s of rigA.src) s.pre = s.base + sn.ambDly;
+        const rl = B.rl, rr = B.rr; rl.fill(0.0, 0, n); rr.fill(0.0, 0, n);
+        rigA.render(inp, n, rl, rr);
+        for (let i = 0; i < n; i++) { const lw = low ? low[i] : 0.0; aol[i] += w * (rl[i] + lw); aor[i] += w * (rr[i] + lw); }
+      }
+      for (let i = 0; i < n; i++) { ol[i] += ag * aol[i]; or[i] += ag * aor[i]; }
+      // ---- AIR5 room on the ambience (+ some direct)
+      if (sn.bloom > 0.0) {
+        const bl = B.bl, br = B.br, yl = B.t1, yr = B.t2, sy = sn.synth, bg = sn.bloom;
+        for (let i = 0; i < n; i++) { bl[i] = al[i] + sy * dlDry[i]; br[i] = ar[i] + sy * drDry[i]; }
+        this.bloom.block(bl, br, yl, yr, n);
+        for (let i = 0; i < n; i++) { ol[i] += bg * (yl[i] - bl[i]); or[i] += bg * (yr[i] - br[i]); }
+      }
+      if (this.lfsan.active(sn.lfsan)) this.lfsan.apply(ol, or, n, sn.lfsan, sn.lfsanR0);
+      outL.set(ol.subarray(0, n)); outR.set(or.subarray(0, n));
+    }
+  }
+
+  // ======================================================================================================================
   // ExoSpace ROOM (exospace_room.py) and Pro22 (exospace_pro22.py): one room description -> one binaural room response
   // of two loudspeakers (2 speakers x 2 ears), the music convolved with it. buildRoom() is the PC's build_brir +
   // ExoSpaceRoomEngine._response, line by line (runs on the main thread or in a worker); RoomConv is a zero-latency
@@ -3778,13 +4448,14 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   function rmFft(re, im, inverse) {
     const n = re.length; if (n <= 1) return; const pl = rmPlan(n), rev = pl.rev, cs = pl.cs, sn = pl.sn;
     for (let i = 0; i < n; i++) { const j = rev[i]; if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+    for (let i = 0; i < n; i += 2) { const ar = re[i], ai = im[i], br = re[i + 1], bi = im[i + 1]; re[i] = ar + br; im[i] = ai + bi; re[i + 1] = ar - br; im[i + 1] = ai - bi; }
     const sg = inverse ? -1 : 1;
-    for (let len = 2; len <= n; len <<= 1) {
+    for (let len = 4; len <= n; len <<= 1) {               // twiddle outside, butterflies inside (same sums as before, fewer loads)
       const half = len >> 1, step = n / len;
-      for (let i = 0; i < n; i += len) {
-        for (let k = 0, t = 0; k < half; k++, t += step) {
-          const wr = cs[t], wi = sg * sn[t], a = i + k, b = a + half;
-          const tr = re[b] * wr - im[b] * wi, ti = re[b] * wi + im[b] * wr;
+      for (let k = 0; k < half; k++) {
+        const wr = cs[k * step], wi = sg * sn[k * step];
+        for (let a = k; a < n; a += len) {
+          const b = a + half, tr = re[b] * wr - im[b] * wi, ti = re[b] * wi + im[b] * wr;
           re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
         }
       }
@@ -5493,7 +6164,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       this.p = p; this.g = g; this.tgt = tgt; this.step = step; this.hold = hold; this.reduction = Math.min(this.reduction, minG);
     }
   }
-  const MODE_CLASSES = { room: RoomAlt, pro22: Pro22Alt, cfonly: CfOnly, pro10v3: Pro10V3, pro12v2: Pro12V2, pro13: Pro13, pro14v2: Pro14V2, pro15: Pro15, pro16: Pro16, pro17: Pro17, air8: Air8, pro21: Pro21 };
+  const MODE_CLASSES = { room: RoomAlt, pro22: Pro22Alt, cfonly: CfOnly, pro10v3: Pro10V3, pro12v2: Pro12V2, pro13: Pro13, pro14v2: Pro14V2, pro15: Pro15, pro16: Pro16, pro17: Pro17, air8: Air8, pro21: Pro21, pro20: Pro20 };
   function stepTo(cur, tgt, step) { return cur < tgt ? Math.min(tgt, cur + step) : Math.max(tgt, cur - step); }
 
   // ---- the current ROOM / Pro22 chain as an impulse response file, for a phone-wide convolver (JamesDSP) --------------
@@ -5551,7 +6222,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
 
   return {
     Engine, Limiter, MODE_CLASSES, buildSpeakerIr, EqFirStage, designFirPair, parseEqPc, fpDpss, fpRfft, fpIrfft, fpPchip, fpWindow, ExStage, exHilbert, exButterHp2,
-    RemoteRoomAlt, RoomRtServer, buildBrir, rmAssemble, CenterUpmix, CenterConv, rmCenterOf, rmCenterDelta, rmDefaultsFor, rmLayoutOf, rmRearShareOf, rmApplyRear, rmImagePart, rmTorsoReflection, RM_LAYOUTS, roomResponse, pro22Response, roomBuild, roomCoreConfig, roomConvPlan, RoomConv, RoomMode, rmRfft, rmIrfft, rmFft, sphereTable, sphBessel, rmParams, rmFaceMaterial, rmEyring, rmLayout, rmButterResp, rmMinPhase, ROOM_DEFAULTS, P22_DEFAULTS, Pro10V3, Pro12V2, Pro13, Pro14V2, Pro15, Pro16, Pro17, Air8, Pro21, WetShaper, wetShapeFir, directivityNodesDb, chValue, GainRamp,
+    RemoteRoomAlt, RoomRtServer, buildBrir, rmAssemble, CenterUpmix, CenterConv, rmCenterOf, rmCenterDelta, rmDefaultsFor, rmLayoutOf, rmRearShareOf, rmApplyRear, rmImagePart, rmTorsoReflection, RM_LAYOUTS, roomResponse, pro22Response, roomBuild, roomCoreConfig, roomConvPlan, RoomConv, RoomMode, rmRfft, rmIrfft, rmFft, sphereTable, sphBessel, rmParams, rmFaceMaterial, rmEyring, rmLayout, rmButterResp, rmMinPhase, ROOM_DEFAULTS, P22_DEFAULTS, Pro10V3, Pro12V2, Pro13, Pro14V2, Pro15, Pro16, Pro17, Air8, Pro21, Pro20, WetShaper, wetShapeFir, directivityNodesDb, chValue, GainRamp,
     BauerV3, Bs2b, Fdn, TapSet: makeTapSet, VertTaps, Cascade, calibrationScale,
     designBauerV3, normaliseParams, normaliseV4, headRadiusOf, levelsDb, rtScale, butterHP2, peaking, shelf, lowpass1,
     DEFAULTS, V4_DEFAULTS, ENGINE_DEFAULTS, FDN_MS, AP_MS,
@@ -5680,6 +6351,44 @@ const SPEC = {
   air8_cer_comp: ['CERの音量補正', 0, 1, 0.05, 1, '', 2],
   air8_lfsan: ['低域の整え (LFSan)', 0, 2, 0.05, 0, '', 2],
   air8_lfsan_r0: ['LFSanの壁までの距離', 3, 12, 0.5, 10, ' m', 1],
+  pro19_preset: ['プリセット (0 手動・1 近く・2 包まれる・3 高さ・4 ドライな録音)', 0, 4, 1, 0, '', 0],
+  pro19_amb_gain_db: ['取り出した響きの大きさ', -24, 12, 0.5, 2.5, ' dB', 1],
+  pro19_bloom: ['部屋 (AIR5) の量', 0, 2, 0.05, 1, '', 2],
+  pro19_er_profile: ['部屋の型 (0 近い・1 標準・2 大きい)', 0, 2, 1, 1, '', 0],
+  pro19_synth: ['直接音を部屋へ送る量 (響きの少ない録音向け)', 0, 1, 0.01, 0.6, '', 2],
+  pro19_extract: ['響きの取り出しの強さ', 0, 1, 0.01, 0.6, '', 2],
+  pro19_low_hz: ['響きを取り出さない低域', 50, 500, 10, 150, ' Hz', 0],
+  pro19_transient_guard: ['アタックを直接音に残す', 0, 1, 0.01, 0.7, '', 2],
+  pro19_smooth_ms: ['左右の似かたを測る時間', 5, 300, 5, 40, ' ms', 0],
+  pro19_direct_floor_db: ['直接音の下限', -60, 0, 1, -15, ' dB', 0],
+  pro19_smear_gate: ['にじみ止め (前後のエコーを抑える)', 0, 1, 0.01, 1, '', 2],
+  pro19_center: ['中央の音を中央スピーカーへ', 0, 1, 0.01, 0.5, '', 2],
+  pro19_direct_render: ['直接音を仮想スピーカーで鳴らす量', 0, 1, 0.01, 1, '', 2],
+  pro19_direct_gain_db: ['直接音の大きさ', -24, 12, 0.5, 0, ' dB', 1],
+  pro19_width: ['響きを横・後ろへ動かす量', 0, 1, 0.01, 0.75, '', 2],
+  pro19_layout: ['響きのスピーカー (5・7・9 本相当)', 5, 9, 2, 7, '', 0],
+  pro19_rear: ['後ろへ送る響きの割合', 0, 1, 0.01, 0.4, '', 2],
+  pro19_diffuse: ['響きのばらし (オールパス)', 0, 1, 0.01, 1, '', 2],
+  pro19_corr_clamp: ['響きの低域の左右相関の補正', 0, 1, 0.01, 0.3, '', 2],
+  pro19_low_bypass_hz: ['響きの低域をそのまま残す境目', 0, 400, 10, 120, ' Hz', 0],
+  pro19_wet_trim_db: ['響きと部屋をまとめて', -12, 6, 0.5, 0, ' dB', 1],
+  pro19_head: ['頭の影の強さ', 0, 1, 0.01, 0.8, '', 2],
+  pro19_hf_shadow_db: ['反対側の耳の高域の影', 0, 24, 0.5, 14, ' dB', 1],
+  pro19_rear_eq_db: ['前と後ろの音色の差', 0, 6, 0.25, 2, ' dB', 2],
+  pro19_notch: ['耳介の凹み', 0, 1, 0.01, 1, '', 2],
+  pro19_n2: ['第2の耳介ノッチ', 0, 1, 0.01, 0.7, '', 2],
+  pro19_p1: ['前方の 4 kHz の持ち上げ', 0, 1, 0.01, 0.5, '', 2],
+  pro20_cer: ['正面の初期反射 (CER)', 0, 1.5, 0.05, 1, '', 2],
+  pro20_cer_ms: ['CERの遅れ', 5, 20, 0.5, 11, ' ms', 1],
+  pro20_cer_comp: ['CERの音量補正', 0, 1, 0.05, 1, '', 2],
+  pro20_auto_amb: ['響きの自動持ち上げ (響きの少ない曲)', 0, 1, 0.05, 0.5, '', 2],
+  pro20_amb_target: ['自動持ち上げの目標 (響きの割合)', 0.02, 0.8, 0.01, 0.25, '', 2],
+  pro20_auto_max_db: ['自動持ち上げの上限', 0, 12, 0.5, 6, ' dB', 1],
+  pro20_amb_delay_ms: ['響きの遅れ', 0, 40, 0.5, 8, ' ms', 1],
+  pro20_spk_deg: ['左右の仮想スピーカーの角度', 20, 60, 1, 30, ' °', 0],
+  pro20_center_db: ['中央スピーカーの大きさ', -9, 6, 0.5, 0, ' dB', 1],
+  pro20_lfsan: ['低域の整え (LFSan)', 0, 2, 0.05, 0, '', 2],
+  pro20_lfsan_r0: ['LFSanの壁までの距離', 3, 12, 0.5, 10, ' m', 1],
   bauer_depth: ['深さ (回り込む量)', 0, 1.2, 0.01, 0.5, '', 2],
   bauer_fc: ['境目の高さ', 200, 1500, 5, 500, ' Hz', 0],
   bauer_angle: ['スピーカーの角度', 20, 90, 1, 30, ' °', 0],
@@ -5746,11 +6455,12 @@ for (const [k, v] of Object.entries(SPEC)) if (!(k in DEFAULTS)) DEFAULTS[k] = v
 const LOADS = {
   cfonly: [0, 0.2], pro10v3: [1, 0.6], pro15: [1, 0.6], pro17: [1, 0.7], pro16: [1, 0.8],
   pro12v2: [2, 0.9], pro13: [2, 0.9], pro11v4: [2, 1], pro14v2: [2, 1.1], pro21: [2, 1.2],
-  pro22: [3, 3], room: [4, 4], air8: [4, 4],
+  pro22: [3, 3], room: [4, 4], air8: [4, 4], pro20: [4, 7],
 };
 const LOAD_NAMES = ['とても軽い', '軽い', 'ふつう', '重い', 'とても重い'];
 const LOAD_EXTRA = { pro22: '部屋を作り直すたびに計算が約 1 秒かかります。', room: '部屋を作り直すたびに計算が約 3 秒かかり、中央スピーカーの分離も動きます。',
-  pro14v2: 'ときどき処理が一瞬集中します。' };
+  pro14v2: 'ときどき処理が一瞬集中します。',
+  pro20: '「部屋 (AIR5) の量」を 0 にすると約半分 (Pro 11 v4 の約 4 倍) になります。' };
 function loadText(k) {
   const L = LOADS[k]; if (!L) return '';
   const tail = L[0] >= 3 ? ' 古いスマホや安いスマホでは音が途切れることがあります。途切れたら軽いモードにしてください。' : '';
@@ -5798,6 +6508,16 @@ const MODES = {
       'air6_distance', 'air6_morph', 'air5_itdg_ms', 'air5_er_style', 'air5_ceiling', 'air5_late_er_db', 'air5_side_hf', 'air6_shape',
       'air4_head', 'air4_pinna', 'air6_head_v2', 'air6_hf_shadow_db', 'air6_n2', 'air7_contra_db', 'air7_el_tilt', 'air7_ic_model', 'air7_ic_link',
       'air4_unmask', 'air5_unmask_spread', 'air4_late_coh', 'air4_direct_ext'] },
+  pro20: { name: 'Pro 20', replace: true,
+    note: '曲を「直接音」と「録音に入っている響き」に分け、直接音は左・中央・右の3本の仮想スピーカー、響きは横と後ろの仮想スピーカーから鳴らし、響きに AIR5 の部屋を足します。正面の音が頭の中に入りやすいのを防ぐため、中央の音に左右の壁の初期反射 (CER) を足し、響きの少ない曲では響きを自動で持ち上げます。PC版の Pro20 (exospace_pro20.py) と同じ計算です (頭の追従は除く)。音は約 21 ms 遅れて鳴ります。クロスフィードは使いません。プリセットを 0 以外にすると、プリセットの値が一部のつまみより優先されます。',
+    main: ['pro19_amb_gain_db', 'pro19_bloom', 'pro20_cer', 'pro19_center'],
+    ctl: ['pro19_preset', 'pro19_amb_gain_db', 'pro19_bloom', 'pro19_er_profile', 'pro19_synth', 'pro20_cer', 'pro20_cer_ms', 'pro20_cer_comp',
+      'pro20_auto_amb', 'pro20_amb_target', 'pro20_auto_max_db', 'pro20_amb_delay_ms',
+      'pro19_center', 'pro20_center_db', 'pro20_spk_deg', 'pro19_direct_render', 'pro19_direct_gain_db',
+      'pro19_width', 'pro19_layout', 'pro19_rear', 'pro19_diffuse', 'pro19_corr_clamp', 'pro19_low_bypass_hz', 'pro19_wet_trim_db',
+      'pro19_extract', 'pro19_low_hz', 'pro19_transient_guard', 'pro19_smooth_ms', 'pro19_direct_floor_db', 'pro19_smear_gate',
+      'pro19_head', 'pro19_hf_shadow_db', 'pro19_rear_eq_db', 'pro19_notch', 'pro19_n2', 'pro19_p1', 'pro20_lfsan', 'pro20_lfsan_r0',
+      'fdn_mix', 'pro15_low_cutoff', 'pro15_darkness', 'pro15_airiness', 'pro15_air_asw', 'pro15_air_lev', 'pro15_air_tep', 'pro15_air_natural'] },
   pro21: { name: 'Pro 21', bauer: true, dir: true, extra: 'p21',
     note: '部屋の寸法と、左右2本の仮想スピーカー・聴き手の位置から、壁・床・天井の反射(1回と2回、最大48本)を計算します。残響は Pro 11 v3 と同じです。クロスフィードは直接音に掛けます。',
     main: ['p21_er_db', 'p21_order', 'late_db', 'rt_low'],
@@ -6086,7 +6806,7 @@ function buildParams() {
   prm.bauer_method = S.bauer_method === 'bs2b' ? 'bs2b' : 'exo';
   prm.p21_air_db_per_m = (S.p21_air_db_per_m || DEFAULTS.p21_air_db_per_m).map(Number);
   const nh = (HR && S.hrOn && S.hrSync && HR.notch) ? HR.notch : 0;       // the HRTF's own pinna notch moves the notches of the reflections
-  prm.notch_hz = nh; prm.pinna_notch_base_hz = nh; prm.air4_notch_hz = nh;
+  prm.notch_hz = nh; prm.pinna_notch_base_hz = nh; prm.air4_notch_hz = nh; if (nh) prm.pro19_notch_hz = nh;
   const ha = headA(); if (ha) { prm.head_a = ha; prm.bauer_radius = ha; prm.p21_head_radius = ha; }   // the listener's own head
   const geo = resolveGeo();
   const p = DSP.normaliseParams(prm), rs = DSP.rtScale(p);
@@ -7298,7 +8018,7 @@ $('exQuad').onclick = () => { S.ex_mode = 'quadrature'; save(); renderEx(); push
 $('eqFirst').onchange = () => { S.eq_first = $('eqFirst').checked; save(); pushParams(); };
 
 // ---- PC settings (eq_settings_v27.json) -----------------------------------------------------------------------------------
-const PC_MODE = { exospace_room: 'room', exospace_pro22: 'pro22', exospace_pro21: 'pro21', exospace_pro11_v4: 'pro11v4', exospace_air8: 'air8',
+const PC_MODE = { exospace_room: 'room', exospace_pro22: 'pro22', exospace_pro21: 'pro21', exospace_pro11_v4: 'pro11v4', exospace_air8: 'air8', exospace_pro20: 'pro20',
   exospace_pro10_v3: 'pro10v3', exospace_pro12_v2: 'pro12v2', exospace_pro13: 'pro13', exospace_pro14_v2: 'pro14v2', exospace_pro15: 'pro15', exospace_pro16: 'pro16', exospace_pro17: 'pro17' };
 function pcImport(cfg) {
   const done = [], skipped = [];
@@ -7312,7 +8032,7 @@ function pcImport(cfg) {
   let n = 0;
   for (const [k, v] of Object.entries(cfg)) {
     const room = /^(room_|p22_|p21_room_)/.test(k) || ['r_distance', 'air_temp', 'air_humidity', 'audience_absorb_low'].includes(k);
-    if (room || (SPEC[k] && typeof v === 'number') || /^ex_/.test(k) || k === 'mat_dir_on' || k === 'mat_dir_strength') {
+    if (room || (SPEC[k] && typeof v === 'number') || (/^pro(19|20)_/.test(k) && typeof v === 'number') || /^ex_/.test(k) || k === 'mat_dir_on' || k === 'mat_dir_strength') {
       if (v === null || v === undefined) { delete S[k]; continue; }
       if (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string') { S[k] = v; n++; }
     }
