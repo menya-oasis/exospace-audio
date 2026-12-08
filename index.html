@@ -2781,6 +2781,71 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     }
     return 1.0 / Math.sqrt(Math.max(e, 1e-12));
   }
+  // ---- centre early reflections as a stage on a mode's whole output (AIR8 _centre, for the light modes) ----------------------
+  // The mid (L + R) / 2 of the mode's input, band-passed 150 Hz - 8 kHz, through AIR8's four side-wall reflections with
+  // the head model (cer = 1: their power at the ears = the direct power); the output is trimmed slowly (1.5 s) so its
+  // power stays the same (cer_comp). `mix` (the space / 原音 crossfades and the output gain) scales the reflections.
+  class CerStage {
+    constructor(fs) {
+      this.fs = fs; this.bp = a8BandPass2(A8_CER_BAND[0], Math.min(A8_CER_BAND[1], 0.45 * fs), fs); this.z = new Float64Array(4);
+      this.cer = null; this.old = null; this.cerIn = 0; this.k = 1.0; this.p = [0.0, 0.0];
+      this.e = new Float64Array(256); this.lx = new Float64Array(256); this.rx = new Float64Array(256); this.o2 = new Float64Array(2);
+    }
+    get busy() { return !!(this.cer || this.old || this.k !== 1.0); }
+    process(n, inL, inR, outL, outR, sn, mix) {
+      const fs = this.fs, nf = Math.max(1, Math.trunc(A8_CER_FADE_S * fs));
+      if (this.e.length < n) { this.e = new Float64Array(n); this.lx = new Float64Array(n); this.rx = new Float64Array(n); }
+      let c = this.cer;
+      if (sn.cer > 0.0) {
+        const key = sn.cerMs + '|' + sn.notchHz + '|' + sn.headA;
+        if (!c || c.key !== key) {
+          if (c) this.old = { rig: c.rig, left: nf };
+          A8_HEAD_A = sn.headA;
+          const rig = new A8CerRig(fs, sn.cerMs, sn.notchHz);
+          c = this.cer = { rig, key, unit: a8CerUnit(rig, this.bp, fs), amount: -1 }; this.cerIn = 0;
+        }
+      } else if (c) { this.old = { rig: c.rig, left: nf }; this.cer = c = null; }
+      if (c && c.amount !== sn.cer) {
+        const jump = c.amount < 0;
+        c.rig.taps.forEach((t, i) => { t.tgt = sn.cer * A8_CER_TAPS[i][3] * c.unit; if (jump) t.gain = t.tgt; });
+        c.amount = sn.cer;
+      }
+      const old = this.old;
+      if (!c && !old && this.k === 1.0) return;
+      const bp = this.bp, zz = this.z, e = this.e, lx = this.lx, rx = this.rx, o2 = this.o2;
+      for (let i = 0; i < n; i++) {
+        let y = 0.5 * (inL[i] + inR[i]);
+        for (let s = 0; s < 2; s++) { const b = 6 * s, out = bp[b] * y + zz[2 * s]; zz[2 * s] = bp[b + 1] * y - bp[b + 4] * out + zz[2 * s + 1]; zz[2 * s + 1] = bp[b + 2] * y - bp[b + 5] * out; y = out; }
+        e[i] = y;
+      }
+      lx.fill(0.0, 0, n); rx.fill(0.0, 0, n);
+      if (old) {
+        for (let i = 0; i < n; i++) { const r = clip((old.left - (i + 1)) / nf, 0.0, 1.0); o2[0] = 0.0; o2[1] = 0.0; old.rig.step(e[i], o2); lx[i] += o2[0] * r; rx[i] += o2[1] * r; }
+        old.left -= n; if (old.left <= 0) this.old = null;
+      }
+      if (c) {
+        const fade = this.cerIn < nf;
+        for (let i = 0; i < n; i++) { const x = fade ? e[i] * clip((this.cerIn + i + 1) / nf, 0.0, 1.0) : e[i]; o2[0] = 0.0; o2[1] = 0.0; c.rig.step(x, o2); lx[i] += o2[0]; rx[i] += o2[1]; }
+        if (fade) this.cerIn += n;
+      }
+      let pd = 0.0, pt = 0.0;
+      for (let i = 0; i < n; i++) { lx[i] *= mix; rx[i] *= mix; const dl = outL[i], dr = outR[i], tl = dl + lx[i], tr = dr + rx[i]; pd += dl * dl + dr * dr; pt += tl * tl + tr * tr; }
+      pd /= n; pt /= n;
+      let gTgt = 1.0;
+      if (c) {
+        const a = 1.0 - Math.exp(-n / (A8_CER_COMP_S * fs)), p = this.p;
+        p[0] += a * (pd - p[0]); p[1] += a * (pt - p[1]);
+        if (p[1] > 1e-14) gTgt = clip(Math.pow(p[0] / p[1], 0.5 * sn.cerComp), 0.4, 1.0);
+      } else this.p = [0.0, 0.0];
+      const k0 = this.k;
+      for (let i = 0; i < n; i++) {
+        let tl = outL[i] + lx[i], tr = outR[i] + rx[i];
+        if (gTgt !== 1.0 || k0 !== 1.0) { const g = k0 + (gTgt - k0) * ((i + 1) / n); tl *= g; tr *= g; }
+        outL[i] = tl; outR[i] = tr;
+      }
+      this.k = gTgt;
+    }
+  }
   // ---- LFSan (Zotter & Frank 2018) --------------------------------------------------------------------------------------------
   class A8LfSan {
     constructor(fs) {
@@ -5892,12 +5957,14 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
         if (!this.altCache[mode]) this.altCache[mode] = new MODE_CLASSES[mode](this.fs);
         this.alt = this.altCache[mode];
         this.alt.set(e, cal);
+        this.cerSn = mode === 'pro14v2' ? { cer: clip(Number(e.p14v2_cer) || 0, 0, 1.5), cerMs: clip(Number(e.p14v2_cer_ms) || 16, 5, 20), cerComp: 1.0,
+          notchHz: Number(e.air4_notch_hz) > 0 ? Number(e.air4_notch_hz) : 0.0, headA: headRadiusOf(e) } : null;
         const generic = !this.alt.replaces && !this.alt.nativeDir;
         this.shaper.set(generic && e.mat_dir_on ? directivityNodesDb(e.mat_dir_strength != null ? e.mat_dir_strength : 1.0) : null, this.first);
         this.first = false;
         return;
       }
-      this.mode = 'pro11v4'; this.alt = null;
+      this.mode = 'pro11v4'; this.alt = null; this.cerSn = null;
       this.shaper.set(null);
       const p = normaliseParams(prm), v4 = normaliseV4(prm);
       if (p.hp_hz !== this.hpFc) { this.hpFc = p.hp_hz; for (const c of this.hpC) { const s = butterHP2(p.hp_hz, this.fs); c.c.set([s[0], s[1], s[2], s[4], s[5]]); } }
@@ -6075,6 +6142,11 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       const g = this.gainNow;
       outL[i] = (xl + this.mixBypass * (pL - xl)) * g;
       outR[i] = (xr + this.mixBypass * (pR - xr)) * g;
+    }
+    const cs = this.cerSn;                                 // centre early reflections on the whole output (Pro 14 v2)
+    if ((cs && cs.cer > 0) || (this.cerStage && this.cerStage.busy)) {
+      if (!this.cerStage) this.cerStage = new CerStage(this.fs);
+      this.cerStage.process(n, inL, inR, outL, outR, cs || { cer: 0 }, this.mixBypass * this.mixSpace * this.gainNow);
     }
   };
   WetShaper.exact = false;
@@ -6446,6 +6518,8 @@ const SPEC = {
   pro19_n2: ['第2の耳介ノッチ', 0, 1, 0.01, 0.7, '', 2],
   pro19_p1: ['前方の 4 kHz の持ち上げ', 0, 1, 0.01, 0.5, '', 2],
   pro20_cer: ['正面の初期反射 (CER)', 0, 1.5, 0.05, 1.5, '', 2],
+  p14v2_cer: ['正面の初期反射 (CER・試験)', 0, 1.5, 0.05, 0, '', 2],
+  p14v2_cer_ms: ['CERの遅れ', 5, 20, 0.5, 16, ' ms', 1],
   pro20_cer_ms: ['CERの遅れ', 5, 20, 0.5, 11, ' ms', 1],
   pro20_cer_comp: ['CERの音量補正', 0, 1, 0.05, 1, '', 2],
   pro20_auto_amb: ['響きの自動持ち上げ (響きの少ない曲)', 0, 1, 0.05, 0.5, '', 2],
@@ -6526,7 +6600,7 @@ const LOADS = {
 };
 const LOAD_NAMES = ['とても軽い', '軽い', 'ふつう', '重い', 'とても重い'];
 const LOAD_EXTRA = { pro22: '部屋を作り直すたびに計算が約 1 秒かかります。', room: '部屋を作り直すたびに計算が約 3 秒かかり、中央スピーカーの分離も動きます。',
-  pro14v2: 'ときどき処理が一瞬集中します。',
+  pro14v2: 'ときどき処理が一瞬集中します。正面の初期反射 (CER) を入れると約 2 倍になります。',
   pro20: '「部屋 (AIR5) の量」を 0 にすると約半分 (Pro 11 v4 の約 4 倍) になります。' };
 function loadText(k) {
   const L = LOADS[k]; if (!L) return '';
@@ -6552,7 +6626,7 @@ const MODES = {
     note: 'Pro 13 の残響に、頭部モデルの8つの新しい反射と、左右にばらけた残響を足した版。',
     main: ['geom_morph', 'p14v2_er_db', 'p14v2_late_db'],
     ctl: ['geom_morph', 'field_trans', 'field_vol', 'adaptive_transient_sensitivity', 'pro14_spectral_sens', 'pro14_edvn_decay_darkness',
-      'pro14_fdn_send', 'p14v2_er', 'p14v2_er_db', 'p14v2_late_db', 'p14v2_velvet_decor'] },
+      'pro14_fdn_send', 'p14v2_er', 'p14v2_er_db', 'p14v2_late_db', 'p14v2_velvet_decor', 'p14v2_cer', 'p14v2_cer_ms'] },
   air8: { name: 'AIR 8', replace: true,
     note: '直接音と、頭部モデルの反射(14+4本)、16本の残響、空気感の層を作り直します。8〜28 ms の主な反射を持ち上げ、正面の初期反射(CER)と低域の整え(LFSan)も選べます。クロスフィードは使いません。',
     main: ['pro15_airiness', 'pro15_air_lev', 'air8_main_db', 'fdn_mix'],
