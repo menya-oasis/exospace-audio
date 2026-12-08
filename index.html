@@ -6442,7 +6442,7 @@ const SPEC = {
   pro19_notch: ['耳介の凹み', 0, 1, 0.01, 1, '', 2],
   pro19_n2: ['第2の耳介ノッチ', 0, 1, 0.01, 0.7, '', 2],
   pro19_p1: ['前方の 4 kHz の持ち上げ', 0, 1, 0.01, 0.5, '', 2],
-  pro20_cer: ['正面の初期反射 (CER)', 0, 1.5, 0.05, 1, '', 2],
+  pro20_cer: ['正面の初期反射 (CER)', 0, 1.5, 0.05, 1.5, '', 2],
   pro20_cer_ms: ['CERの遅れ', 5, 20, 0.5, 11, ' ms', 1],
   pro20_cer_comp: ['CERの音量補正', 0, 1, 0.05, 1, '', 2],
   pro20_auto_amb: ['響きの自動持ち上げ (響きの少ない曲)', 0, 1, 0.05, 0.5, '', 2],
@@ -6608,6 +6608,7 @@ function roomVersionValues(v, from) {            // S gets version v's values (o
   const d = Object.assign(DSP.rmDefaultsFor(v), v === 4 && !from ? ROOM_MINE_VER : {}); S.room_version = v;   // Ver 4 picked here = this app's start values
   for (const k of ROOM_VER_KEYS) { const x = from && from[k] !== undefined && from[k] !== null ? from[k] : d[k]; if (x === null || x === undefined) delete S[k]; else S[k] = x; }
 }
+if (!S.cer15) { if (S.pro20_cer === undefined || S.pro20_cer === 1) S.pro20_cer = 1.5; S.cer15 = true; save(); }   // Pro 20's CER start value became 1.5 once (a value the listener had changed is kept)
 if (!S.roomPc4) { if (S.room_version === 2 || S.room_version === 3 || S.room_version === undefined) roomVersionValues(4); S.roomPc4 = true; save(); }   // the PC's Ver 4 became the default once (this app's own old "Ver 3" is gone)
 
 // ---- reflection table (room shape) -------------------------------------------------------------------------------
