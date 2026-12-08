@@ -232,6 +232,33 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     <div class="hint" id="modeNote"></div>
     <div class="hint" id="modeLoad"></div>
     <details><summary>モードごとの処理の重さ</summary><div class="hint" id="modeLoadAll"></div></details>
+    <details id="modeGuide"><summary>モードの選び方</summary>
+      <div class="hint">初期値で測った反射・響きの量、声の帯域のはっきり度、左右の耳の音の似かた (小さいほど広がる) から選んだ目安です。最後は耳で決めてください。聴き比べるときは音量をそろえると、大きい方を良く感じる錯覚を避けられます。</div>
+      <div class="hint" style="font-weight:700;margin-top:8px">曲や目的から選ぶ (パソコン / スマホ)</div>
+      <ul class="hint" style="padding-left:18px;margin:4px 0">
+        <li><b>迷ったら・ふだん</b>: Pro 14 v2 / Pro 14 v2</li>
+        <li><b>スタジオ録音 (響きの少ない曲)</b>: ROOM (配置は 3-2 か 3ch) か AIR 8 / Pro 14 v2</li>
+        <li><b>ライブ録音・響きの多い曲</b>: Pro 20 / Pro 13</li>
+        <li><b>ボーカルを前に</b>: Pro 20 (中央の音 0.7〜0.8) / Pro 13</li>
+        <li><b>空間を感じたい</b>: AIR 8 / Pro 14 v2</li>
+        <li><b>声を近く、乾いた感じで</b>: Pro 22 / Pro 13</li>
+        <li><b>軽く・長時間</b>: Pro 11 v4 / Pro 10 v3</li>
+      </ul>
+      <div class="hint" style="font-weight:700;margin-top:8px">各モードの性格 (重さは Pro 11 v4 を 1 とした目安)</div>
+      <ul class="hint" style="padding-left:18px;margin:4px 0">
+        <li><b>クロスフィードのみ</b> (0.2): 空間を足さない基準。音色はいちばんそのままです。</li>
+        <li><b>Pro 10 v3</b> (0.6): 横の壁が近い小さめの部屋。軽く素直。前後の反射はありません。</li>
+        <li><b>Pro 11 v4</b> (1): 部屋の形から計算した反射と床の反射。声ははっきりしますが、反射が左右で似ているぶん、声はやや頭の中寄りです。</li>
+        <li><b>Pro 12 v2</b> (0.9): 反射が強く響きが長い (低域 2.4 秒)。量は多いが、声が埋もれやすく音色に少しくせが付きます。</li>
+        <li><b>Pro 13</b> (0.9): 近い反射が主で、響きの尾はほとんど付けない短く乾いた部屋。声がはっきりし、音色も崩れません。</li>
+        <li><b>Pro 14 v2</b> (1.1): 前・横・後ろの反射と、左右に広がる響き。奥行きがあり、全体のバランスがいちばん良い万能型です。</li>
+        <li><b>Pro 20</b> (7): 曲を直接音と録音の響きに分け、声は中央、響きは横・後ろへ。ライブ録音やボーカルに強い。約 21 ms 遅れます。パソコン向け。</li>
+        <li><b>Pro 21</b> (1.2): 部屋の計算は細かいが、反射が左右でほとんど同じで、声が頭の中に残りやすいです。</li>
+        <li><b>Pro 22</b> (3): 部屋をごく少し足すだけ。声がいちばんはっきりして近い。</li>
+        <li><b>ROOM</b> (4): 反射も響きもいちばん多い、本物らしい部屋。スタジオ録音向け。配置 3-1 (後ろの真ん中に 1 本) だと響きが頭の後ろに集まるので、広がりがほしいときは 3-2 か 3ch に。パソコン向け。</li>
+        <li><b>AIR 8</b> (4): 反射も響きも左右がよくばらけ、空間をいちばん感じやすい。声は頭の外に出ますが少し遠くなります。パソコン向け。</li>
+      </ul>
+    </details>
   </section>
 
   <section aria-label="反射" id="scopeSec">
