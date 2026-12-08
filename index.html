@@ -121,7 +121,8 @@ canvas { display: block; width: 100%; height: 150px; }
 .group { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
 details summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
 .easy { border: 1px solid var(--line); border-left: 4px solid var(--wall); border-radius: 8px; padding: 6px 12px 8px; margin: 8px 0; }
-.easy .easyH { display: block; padding: 4px 0 2px; }
+.easy .easyH { display: list-item; padding: 4px 0 2px; }
+details.easy:not([open]) { padding-bottom: 2px; }
 details.roomMore { margin-top: 6px; } details.roomMore > summary { font-weight: 700; padding: 8px 0; }
 details.more { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 4px; }
 details.more > summary { font-weight: 700; padding: 10px 0 6px; }
@@ -7552,10 +7553,10 @@ function renderMode() {
     if (M.simple) {                              // ROOM: the two things people change most, on top; the rest folded away
       const easy = (html) => $('modeEasy').insertAdjacentHTML('beforeend', html);
       easy('<div class="msg" id="roomInfo">再生を始めると、部屋の応答を作ります。</div>');
-      easy(`<div class="easy" id="roomEasy"><b class="easyH">かんたん調整</b>
+      easy(`<details class="easy" id="roomEasy"${S.easyClosed ? '' : ' open'}><summary class="easyH">かんたん調整</summary>
         ${ctlRow('r_distance', 'e_', '距離（奥行き）')}<div class="hint">遠くすると音が奥へ下がり、響きの割合も増えます。部屋の壁より遠くには置けません（そこで止まります）。</div>
         ${ctlRow('room_mix_db', 'e_', '響きの量')}<div class="hint">0 dB が部屋の計算どおりです。下げるとエコーが減り、上げると増えます。</div>
-        <div class="row"><button class="btn small" id="roomEasyReset" type="button">2つとも初期値に戻す</button></div></div>`);
+        <div class="row"><button class="btn small" id="roomEasyReset" type="button">2つとも初期値に戻す</button></div></details>`);
       if (S.mode === 'room') easy(`<div class="ctl"><label for="roomRt">計算するコア（試験中）</label><span></span><select id="roomRt"><option value="0">音の処理と同じ（遅れなし）</option><option value="1">別のコア・遅れ 約 32 ms</option><option value="2">別のコア・遅れ 約 64 ms</option><option value="3">別のコア・遅れ 約 128 ms</option></select></div>
         <div class="hint">ROOM の計算を、音を鳴らす処理とは別の CPU コアに移します。音全体がその分だけ遅れますが、スマホで音が途切れるときに効くことがあります。上の段の「負荷」が音を鳴らす処理の重さ、下の「別のコアの負荷」が移した計算の重さです。動画を見ながらだと口の動きと声がずれます。</div>`);
       add('<details class="roomMore" id="roomMore"><summary>部屋の詳しい設定（大きさ・壁・スピーカーの位置など）</summary><div id="roomMoreIn"></div></details>');
@@ -7573,15 +7574,16 @@ function renderMode() {
     }
     const easyKeys = (M.easy || []).map((e) => e[0]);
     if (M.easy) {                                // the few settings worth trying first, on top, with what the numbers mean
-      let h = '<div class="easy" id="modeEasyBox"><b class="easyH">かんたん調整</b>';
+      let h = `<details class="easy" id="modeEasyBox"${S.easyClosed ? '' : ' open'}><summary class="easyH">かんたん調整</summary>`;
       for (const [k, label, hint] of M.easy) h += ctlRow(k, 'e_', label) + `<div class="hint">${hint}</div>`;
-      h += `<div class="row"><button class="btn small" id="modeEasyReset" type="button">${M.easy.length}つとも初期値に戻す</button></div></div>`;
+      h += `<div class="row"><button class="btn small" id="modeEasyReset" type="button">${M.easy.length}つとも初期値に戻す</button></div></details>`;
       $('modeEasy').insertAdjacentHTML('beforeend', h);
       $('modeEasyReset').onclick = () => { for (const k of easyKeys) setKey(k, DEFAULTS[k] !== undefined ? DEFAULTS[k] : SPEC[k][4], null); refreshCtls(); };
     }
     for (const k of M.ctl) if (main.has(k) && !(M.simple || []).includes(k) && !easyKeys.includes(k)) add(ctlRow(k, 'm_'));
     if (M.simple) $('roomEasyReset').onclick = () => { for (const k of M.simple) setKey(k, DEFAULTS[k] !== undefined ? DEFAULTS[k] : SPEC[k][4], null); refreshCtls(); };
     for (const k of M.ctl) if (!main.has(k) && !easyKeys.includes(k)) addMore(ctlRow(k, 'm_'));
+    for (const d of $('modeEasy').querySelectorAll('details.easy')) d.ontoggle = () => { S.easyClosed = !d.open; save(); };   // open or closed, remembered
     if (M.dither) addMore(ctlRow('pro17_dither_deg', 'm_'));
     if (M.extra === 'p21') {
       addMore('<details id="p21walls"><summary>壁の反射係数と空気の吸収</summary><div class="hint">反射係数は音の振幅の割合です (1 = 全部返す)。帯域は、〜500 Hz / 500〜3000 Hz / 3000〜8000 Hz / 8000 Hz〜 です。</div><div class="walls" id="wallGrid"></div><button class="btn small" id="wallReset">初期値に戻す</button></details>');
