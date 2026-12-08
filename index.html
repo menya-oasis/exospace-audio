@@ -5740,7 +5740,10 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       if (w[k] <= 0) { k++; continue; }
       let j = k, e = 0; while (j < nb && w[j] > 0) j++;
       for (let i = Math.max(1, k); i <= Math.min(j, nb - 1); i++) e += 0.5 * (ex[i] + ex[i - 1]) * dOm;
-      const lam = e > 1e-9 ? 2 * Math.PI * Math.ceil(e / (2 * Math.PI) - 1e-6) / e : 0;
+      // a run whose excess is under a third of a turn stays linear (lam = 0): rounding it up to a whole turn would squeeze
+      // 360 deg into a narrow band (lam of thousands, a long all-pass ring there). Otherwise up to the next whole turn
+      // (lam 1..3: never less minimum-phase than designed, so the low-band pre-ringing stays down)
+      const lam = e >= 2 * Math.PI / 3 ? 2 * Math.PI * Math.ceil(e / (2 * Math.PI) - 1e-6) / e : 0;
       for (let i = k; i < j; i++) ex[i] *= lam;
       k = j;
     }
