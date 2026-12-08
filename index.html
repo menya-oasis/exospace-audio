@@ -8,7 +8,9 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<style>:root{color-scheme:light dark;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}</style>
+<style>:root{color-scheme:light dark;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}#modeGuide b { color: var(--ink); }
+#modeGuide li { margin: 3px 0; }
+</style>
 <title>ExoSpace Mobile</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -180,7 +182,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     <div class="err" id="speedWarn" role="status" hidden><span id="speedTxt"></span>
       <div class="row"><button class="btn small" id="speedFix" type="button">音声出力を再起動</button><button class="btn small" id="speedReload" type="button">アプリを開き直す</button></div></div>
     <div class="msg" id="speedNote" role="status" hidden></div>
-    <div class="err" id="overload" role="status" hidden>この端末では処理が間に合わず、音が途切れたりノイズになったりしています。空間モードを軽いもの (Pro 11 v4・Pro 15・クロスフィードのみ など) にするか、HRTFを切ってください。</div>
+    <div class="err" id="overload" role="status" hidden>この端末では処理が間に合わず、音が途切れたりノイズになったりしています。空間モードを軽いもの (Pro 10 v3・Pro 13・Pro 11 v4・クロスフィードのみ など) にするか、HRTFを切ってください。</div>
   </section>
 
   <section class="group" aria-label="タブの音" id="capSec" hidden>
@@ -446,7 +448,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       <textarea id="hrText" spellcheck="false" placeholder="Preamp: -2.0 dB&#10;Channel: L&#10;GraphicEQ: 20 0.0; 1000 0.5; 8000 -6.0; 19897 -1.9&#10;Channel: R&#10;GraphicEQ: 20 0.0; 1000 0.4; 8300 -7.0; 19897 -2.0"></textarea>
       <button class="btn small" id="hrPaste">貼り付けた内容を読み込む</button>
     </details>
-    <div class="hint">ear-hrtf-lab などで作った、「Channel: L / R」と「GraphicEQ:」の行のテキストを読み込みます。左右の耳ごとに、遅れを最小限に抑えた (最小位相の) フィルターにして、EQのあとに掛けます。方向ごとの測定データ(SOFAファイルなど)には対応していません。</div>
+    <div class="hint">「耳の写真から作る」(N1・N2 聴き合わせ) や耳形HRTFラボなどで作った、「Channel: L / R」と「GraphicEQ:」の行のテキストを読み込みます。左右の耳ごとに、遅れを最小限に抑えた (最小位相の) フィルターにして、EQのあとに掛けます。方向ごとの測定データ(SOFAファイルなど)には対応していません。</div>
   </section>
 
   <section class="group" aria-label="頭の大きさ" id="headSec">
@@ -3987,7 +3989,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       if (num('pro20_room', 0) >= 0.5) {
         // app-only choice: the AIR 8 room with the AIR 8 mode's own settings. Its centre reflections and LFSan stay off,
         // Pro 20 has its own (they would be applied twice); Pro19's room profile (air5_*) is not used in this case.
-        const c = this.bloom.config(prm); c.air8_cer = 0.0; c.air8_lfsan = 0.0; return c;
+        const c = this.bloom.config(prm); c.air8_cer = 0.0; c.air8_lfsan = 0.0; c.air4_direct_ext = 0.0; return c;   // direct_ext would change the dry path inside y - b
       }
       const c = Object.assign({}, A8_CORE_DEFAULTS, P20_AIR5_NEUTRAL);
       const D = {
