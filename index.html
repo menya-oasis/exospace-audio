@@ -6517,7 +6517,7 @@ for (const [k, v] of Object.entries(SPEC)) if (!(k in DEFAULTS)) DEFAULTS[k] = v
 // CPU per mode (node / V8, 48 kHz stereo, 128-sample blocks, crossfeed included where the mode uses it; ROOM / Pro 22 with
 // the start room above, 12 x 18 x 5 m). x = times Pro 11 v4 (about 2 % of one 2.3 GHz core). EQ and HRTF come on top in every mode.
 const LOADS = {
-  cfonly: [0, 0.2], pro10v3: [1, 0.6], pro15: [1, 0.6], pro17: [1, 0.7], pro16: [1, 0.8],
+  cfonly: [0, 0.2], pro10v3: [1, 0.6],
   pro12v2: [2, 0.9], pro13: [2, 0.9], pro11v4: [2, 1], pro14v2: [2, 1.1], pro21: [2, 1.2],
   pro22: [3, 3], room: [4, 4], air8: [4, 4], pro20: [4, 7],
 };
@@ -6550,20 +6550,6 @@ const MODES = {
     main: ['geom_morph', 'p14v2_er_db', 'p14v2_late_db'],
     ctl: ['geom_morph', 'field_trans', 'field_vol', 'adaptive_transient_sensitivity', 'pro14_spectral_sens', 'pro14_edvn_decay_darkness',
       'pro14_fdn_send', 'p14v2_er', 'p14v2_er_db', 'p14v2_late_db', 'p14v2_velvet_decor'] },
-  pro15: { name: 'Pro 15 (v16.4)', replace: true,
-    note: '耳の形(耳道・耳介)の凹みを使い、12・18・32 ms の反射と8本の残響を作ります。直接音も作り直すのでクロスフィードは使いません。',
-    main: ['fdn_mix', 'geom_morph', 'pro15_darkness'],
-    ctl: ['fdn_mix', 'geom_morph', 'pro15_low_cutoff', 'pro15_trans_sens', 'pro15_darkness', 'p_canal_freq'] },
-  pro16: { name: 'Pro 16', replace: true,
-    note: 'Pro 15 に、曲の中身(アタック・持続音・声・低音)を見分けて空間の量を変える仕組みを足した版。クロスフィードは使いません。',
-    main: ['fdn_mix', 'pro16_darkness', 'pro16_source_adapt'],
-    ctl: ['fdn_mix', 'geom_morph', 'pro16_low_cutoff', 'pro16_trans_sens', 'pro16_darkness', 'p_canal_freq',
-      'pro16_source_adapt', 'pro16_transient_hold_ms', 'pro16_late_floor', 'pro16_vocal_release'] },
-  pro17: { name: 'Pro 17', replace: true, fdn: true,
-    note: '部屋の寸法と、音源・聴き手の位置から直接音と初期反射を計算し、後ろに残響を足します。クロスフィードは使いません。',
-    main: ['pro17_er_mix', 'fdn_mix', 'pro17_fdn_rt60', 'wall_abs'],
-    ctl: ['pro17_source_x', 'pro17_source_z', 'pro17_source_y', 'pro17_listener_yaw_deg', 'pro17_room_width', 'pro17_room_depth', 'pro17_room_height',
-      'wall_abs', 'pro17_er_mix', 'pro17_direct_mix', 'pro17_side_preserve', 'fdn_mix', 'pro17_fdn_rt60', 'fdn_lpf'], dither: true },
   air8: { name: 'AIR 8', replace: true,
     note: '直接音と、頭部モデルの反射(14+4本)、16本の残響、空気感の層を作り直します。8〜28 ms の主な反射を持ち上げ、正面の初期反射(CER)と低域の整え(LFSan)も選べます。クロスフィードは使いません。',
     main: ['pro15_airiness', 'pro15_air_lev', 'air8_main_db', 'fdn_mix'],
@@ -8083,7 +8069,7 @@ $('eqFirst').onchange = () => { S.eq_first = $('eqFirst').checked; save(); pushP
 
 // ---- PC settings (eq_settings_v27.json) -----------------------------------------------------------------------------------
 const PC_MODE = { exospace_room: 'room', exospace_pro22: 'pro22', exospace_pro21: 'pro21', exospace_pro11_v4: 'pro11v4', exospace_air8: 'air8', exospace_pro20: 'pro20',
-  exospace_pro10_v3: 'pro10v3', exospace_pro12_v2: 'pro12v2', exospace_pro13: 'pro13', exospace_pro14_v2: 'pro14v2', exospace_pro15: 'pro15', exospace_pro16: 'pro16', exospace_pro17: 'pro17' };
+  exospace_pro10_v3: 'pro10v3', exospace_pro12_v2: 'pro12v2', exospace_pro13: 'pro13', exospace_pro14_v2: 'pro14v2' };
 function pcImport(cfg) {
   const done = [], skipped = [];
   if (!cfg || typeof cfg !== 'object') throw new Error('設定の形ではありません');
@@ -8171,7 +8157,7 @@ $('pcFile').onchange = async (ev) => {
 
 // ---- start ---------------------------------------------------------------------------------------------------------
 fillModes(); syncUi(); renderEx(); firShow(); tapsNote(); try { p21Msgs(buildParams().prm); } catch (e) { /* ignore */ }
-$('foot').textContent = 'ExoSpace の Bauer クロスフィード v3 と Pro 10〜17・Pro 20・AIR 8・Pro 21・ROOM・Pro 22 の空間モード、EXエキサイター、EQ・HRTFの読み込みを、PC版のコードから移植したものです。最終判断は自分の耳で。';
+$('foot').textContent = 'ExoSpace の Bauer クロスフィード v3 と Pro 10〜14・Pro 20・AIR 8・Pro 21・ROOM・Pro 22 の空間モード、EXエキサイター、EQ・HRTFの読み込みを、PC版のコードから移植したものです。最終判断は自分の耳で。';
 try { benchmark(48000); } catch (e) { /* ignore */ }
 updateStatus();
 requestAnimationFrame(drawScope);
