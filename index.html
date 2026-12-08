@@ -3944,6 +3944,11 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     /** main_engine's AIR bridge for the room (space_density = fdn_mix x 3, pro15_*, ch couplings) + Pro19's room profile */
     _bloomCore(prm, prof) {
       const num = (k, d) => { const v = Number(prm[k]); return prm[k] != null && v === v ? v : d; };
+      if (num('pro20_room', 0) >= 0.5) {
+        // app-only choice: the AIR 8 room with the AIR 8 mode's own settings. Its centre reflections and LFSan stay off,
+        // Pro 20 has its own (they would be applied twice); Pro19's room profile (air5_*) is not used in this case.
+        const c = this.bloom.config(prm); c.air8_cer = 0.0; c.air8_lfsan = 0.0; return c;
+      }
       const c = Object.assign({}, A8_CORE_DEFAULTS, P20_AIR5_NEUTRAL);
       const D = {
         space_density: num('fdn_mix', 0.15) * 3.0, pro15_low_cutoff: num('pro15_low_cutoff', 90.0), pro15_darkness: num('pro15_darkness', 0.30),
@@ -6354,7 +6359,8 @@ const SPEC = {
   pro19_preset: ['プリセット (0 手動・1 近く・2 包まれる・3 高さ・4 ドライな録音)', 0, 4, 1, 0, '', 0],
   pro19_amb_gain_db: ['取り出した響きの大きさ', -24, 12, 0.5, 2.5, ' dB', 1],
   pro19_bloom: ['部屋 (AIR5) の量', 0, 2, 0.05, 1, '', 2],
-  pro19_er_profile: ['部屋の型 (0 近い・1 標準・2 大きい)', 0, 2, 1, 1, '', 0],
+  pro19_er_profile: ['部屋の型 (0 近い・1 標準・2 大きい、AIR5 のとき)', 0, 2, 1, 1, '', 0],
+  pro20_room: ['部屋の種類 (0 AIR5 = PC と同じ・1 AIR8)', 0, 1, 1, 0, '', 0],
   pro19_synth: ['直接音を部屋へ送る量 (響きの少ない録音向け)', 0, 1, 0.01, 0.6, '', 2],
   pro19_extract: ['響きの取り出しの強さ', 0, 1, 0.01, 0.6, '', 2],
   pro19_low_hz: ['響きを取り出さない低域', 50, 500, 10, 150, ' Hz', 0],
@@ -6509,9 +6515,9 @@ const MODES = {
       'air4_head', 'air4_pinna', 'air6_head_v2', 'air6_hf_shadow_db', 'air6_n2', 'air7_contra_db', 'air7_el_tilt', 'air7_ic_model', 'air7_ic_link',
       'air4_unmask', 'air5_unmask_spread', 'air4_late_coh', 'air4_direct_ext'] },
   pro20: { name: 'Pro 20', replace: true,
-    note: '曲を「直接音」と「録音に入っている響き」に分け、直接音は左・中央・右の3本の仮想スピーカー、響きは横と後ろの仮想スピーカーから鳴らし、響きに AIR5 の部屋を足します。正面の音が頭の中に入りやすいのを防ぐため、中央の音に左右の壁の初期反射 (CER) を足し、響きの少ない曲では響きを自動で持ち上げます。PC版の Pro20 (exospace_pro20.py) と同じ計算です (頭の追従は除く)。音は約 21 ms 遅れて鳴ります。クロスフィードは使いません。プリセットを 0 以外にすると、プリセットの値が一部のつまみより優先されます。',
+    note: '曲を「直接音」と「録音に入っている響き」に分け、直接音は左・中央・右の3本の仮想スピーカー、響きは横と後ろの仮想スピーカーから鳴らし、響きに AIR5 の部屋を足します。正面の音が頭の中に入りやすいのを防ぐため、中央の音に左右の壁の初期反射 (CER) を足し、響きの少ない曲では響きを自動で持ち上げます。PC版の Pro20 (exospace_pro20.py) と同じ計算です (頭の追従は除く)。音は約 21 ms 遅れて鳴ります。クロスフィードは使いません。プリセットを 0 以外にすると、プリセットの値が一部のつまみより優先されます。「部屋の種類」を 1 にすると、AIR5 の代わりに AIR 8 の部屋 (AIR 8 モードで決めた設定、AIR 8 の CER と LFSan は除く) で響きを作ります。こちらは PC の Pro 20 とは違う音です。',
     main: ['pro19_amb_gain_db', 'pro19_bloom', 'pro20_cer', 'pro19_center'],
-    ctl: ['pro19_preset', 'pro19_amb_gain_db', 'pro19_bloom', 'pro19_er_profile', 'pro19_synth', 'pro20_cer', 'pro20_cer_ms', 'pro20_cer_comp',
+    ctl: ['pro19_preset', 'pro19_amb_gain_db', 'pro19_bloom', 'pro20_room', 'pro19_er_profile', 'pro19_synth', 'pro20_cer', 'pro20_cer_ms', 'pro20_cer_comp',
       'pro20_auto_amb', 'pro20_amb_target', 'pro20_auto_max_db', 'pro20_amb_delay_ms',
       'pro19_center', 'pro20_center_db', 'pro20_spk_deg', 'pro19_direct_render', 'pro19_direct_gain_db',
       'pro19_width', 'pro19_layout', 'pro19_rear', 'pro19_diffuse', 'pro19_corr_clamp', 'pro19_low_bypass_hz', 'pro19_wet_trim_db',
