@@ -6625,6 +6625,9 @@ const MODES = {
   pro14v2: { name: 'Pro 14 v2', bauer: true, dir: true, fdn: true,
     note: 'Pro 13 の残響に、頭部モデルの8つの新しい反射と、左右にばらけた残響を足した版。',
     main: ['geom_morph', 'p14v2_er_db', 'p14v2_late_db'],
+    easy: [
+      ['geom_morph', '部屋の形', '・0 = 卵形<br>・0.5 = しずく形（初期値）<br>・1 = トーラス<br>0 に近いほど 10 ms 以内の近い反射がやや強く（約 +3 dB）、1 に近いほど控えめになります。最初の 50 ms の反射の量の差は約 1 dB（−22.5 → −23.6 dB）で、残響（50 ms 以降）は変わりません。違いは小さいので、聴いて好みで。'],
+      ['p14v2_cer', '正面の初期反射 (CER・試験)', '中央の声のまわりに、正面から返る反射を足します。数字が上がるほど左右の音の似かた（IACC）が下がり、声のまわりに空間が出ます。実際の部屋の正面の声は約 0.55 です。<br>・0 = 切（左右の似かた 0.94）<br>・0.25 = 0.86<br>・0.5 = 0.68（音量 +0.3 dB）<br>・<b>0.75 = 0.50（実際の部屋に近い・+0.5 dB）</b><br>・1.0 = 0.35（+0.8 dB）<br>・1.5 = 0.23（+1.2 dB）<br>上げるほど声の音色の凸凹も少し増えます（0.5 で 0.85 dB、1.0 で 1.1 dB）。おすすめは 0.5〜1.0。0 より上にすると負荷が約 2 倍（1.1 → 1.9 倍）になります。']],
     ctl: ['geom_morph', 'field_trans', 'field_vol', 'adaptive_transient_sensitivity', 'pro14_spectral_sens', 'pro14_edvn_decay_darkness',
       'pro14_fdn_send', 'p14v2_er', 'p14v2_er_db', 'p14v2_late_db', 'p14v2_velvet_decor', 'p14v2_cer', 'p14v2_cer_ms'] },
   air8: { name: 'AIR 8', replace: true,
@@ -7568,9 +7571,17 @@ function renderMode() {
         add('<div class="hint">中央スピーカー (Ver 3・4、並びに中央があるとき): 左右で同じ音 (主にボーカル) を正面 0° の 3 本目から鳴らします。2 本で作る中央の音像は上に上がりやすいため。遅れが約 11 ms 増えます。強さは下の「中央スピーカーの強さ」。</div>');
       }
     }
-    for (const k of M.ctl) if (main.has(k) && !(M.simple || []).includes(k)) add(ctlRow(k, 'm_'));
+    const easyKeys = (M.easy || []).map((e) => e[0]);
+    if (M.easy) {                                // the few settings worth trying first, on top, with what the numbers mean
+      let h = '<div class="easy" id="modeEasyBox"><b class="easyH">かんたん調整</b>';
+      for (const [k, label, hint] of M.easy) h += ctlRow(k, 'e_', label) + `<div class="hint">${hint}</div>`;
+      h += `<div class="row"><button class="btn small" id="modeEasyReset" type="button">${M.easy.length}つとも初期値に戻す</button></div></div>`;
+      $('modeEasy').insertAdjacentHTML('beforeend', h);
+      $('modeEasyReset').onclick = () => { for (const k of easyKeys) setKey(k, DEFAULTS[k] !== undefined ? DEFAULTS[k] : SPEC[k][4], null); refreshCtls(); };
+    }
+    for (const k of M.ctl) if (main.has(k) && !(M.simple || []).includes(k) && !easyKeys.includes(k)) add(ctlRow(k, 'm_'));
     if (M.simple) $('roomEasyReset').onclick = () => { for (const k of M.simple) setKey(k, DEFAULTS[k] !== undefined ? DEFAULTS[k] : SPEC[k][4], null); refreshCtls(); };
-    for (const k of M.ctl) if (!main.has(k)) addMore(ctlRow(k, 'm_'));
+    for (const k of M.ctl) if (!main.has(k) && !easyKeys.includes(k)) addMore(ctlRow(k, 'm_'));
     if (M.dither) addMore(ctlRow('pro17_dither_deg', 'm_'));
     if (M.extra === 'p21') {
       addMore('<details id="p21walls"><summary>壁の反射係数と空気の吸収</summary><div class="hint">反射係数は音の振幅の割合です (1 = 全部返す)。帯域は、〜500 Hz / 500〜3000 Hz / 3000〜8000 Hz / 8000 Hz〜 です。</div><div class="walls" id="wallGrid"></div><button class="btn small" id="wallReset">初期値に戻す</button></details>');
