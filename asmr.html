@@ -8,7 +8,12 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<style>:root{color-scheme:light dark;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}</style>
+<style>:root{color-scheme:light dark;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}.devbox > summary { list-style: none; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; font-size: 15px; }
+.devbox > summary::-webkit-details-marker { display: none; }
+.devbox > summary::before { content: "▶"; display: inline-block; width: 1.4em; color: var(--muted); font-size: 12px; }
+.devbox[open] > summary::before { content: "▼"; }
+.devin { display: grid; gap: 22px; margin-top: 22px; }
+</style>
 <title>ExoSpace ASMR</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -287,88 +292,6 @@ details summary { cursor: pointer; font-weight: 700; padding: 8px 0; }
     <div class="msg" id="capMsg" role="status" hidden></div>
   </section>
 
-  <section class="group" aria-label="近接メーター">
-    <h2>近接メーター</h2>
-    <div class="state">
-      <span class="pill" id="pill" data-k="idle"><span class="dot"></span><span id="pillTxt">再生すると動きます</span></span>
-      <span class="sub num" id="meterSrc">音源そのものを測っています</span>
-    </div>
-    <div class="reads">
-      <div class="rd"><div class="k">低域の左右差 60–400 Hz</div><div class="v" id="v_lo">—</div></div>
-      <div class="rd"><div class="k">高域の左右差 2 kHz〜</div><div class="v" id="v_hi">—</div></div>
-      <div class="rd"><div class="k">IACC 1秒</div><div class="v" id="v_iacc">—</div></div>
-      <div class="rd"><div class="k">近い耳の低域 − 高域</div><div class="v" id="v_th">—</div></div>
-    </div>
-    <canvas id="hist" aria-label="直近20秒の左右差とIACC"></canvas>
-    <div class="legend">
-      <span><i></i>低域の左右差</span>
-      <span><i class="thin"></i>高域の左右差</span>
-      <span><i class="iacc"></i>IACC (下の帯)</span>
-      <span>上が左耳、下が右耳。点線は ±20 dB</span>
-    </div>
-    <div class="hint">低域の左右差 20 dB 以上は耳からおよそ 5 cm 以内、10 dB 以上はおよそ 20 cm 以内の目安です (横から鳴る音のとき。KU100 の近距離 HRIR: Arend, Neidhardt &amp; Pörschmann 2016 の実測と、それに合わせた球のモデルから)。その中で、高域も 15 dB 以上片耳なら「奥」、高域が弱ければ「接触」です。低域の差がなく高域だけ片耳なら「横」です (以前の「浅い」)。高域の左右差は 1.5 m 離れた真横の音でも 14〜15 dB 出るので、高域だけの片耳は近さではなく向きの手がかりです。近さを決めるのは低域の左右差です。左右差が小さいときは IACC で分けます: 0.2 未満は「両耳で別々」(両耳同時に触る音など)、0.2〜0.6 は「頭のまわり」、0.6 より上は「正面」。直近 30 秒の中で小さい音 (下位 10% 点 +6 dB 以内、かつ上位 10% 点より 15 dB 以上小さい) は「合間」です。表示は 0.5 秒続いてから切り替わります。</div>
-  </section>
-
-  <section class="group" aria-label="区間の測定">
-    <h2>区間の測定</h2>
-    <div class="hint">始めてから止めるまで、メーターの値を 0.1 秒ごとに記録してまとめます。音そのものは保存しません。一時停止している間は数えません。測定中の「触られ感の記録」は、まとめの中にも印として入ります。</div>
-    <label class="fld">測定の名前<input class="srch" id="runName" type="text" maxlength="80" placeholder="空欄なら曲名を使います" autocomplete="off"></label>
-    <label class="ckl"><input type="checkbox" id="runAB"> 聴き比べ: 「あり」と「なし」を入れ替える (どちらかは伏せます)</label>
-    <label class="fld">比べるもの<select class="srch" id="abWhat"><option value="enh">強調 (ゾクゾクの強調と KU100 立体感)</option><option value="eq">ヘッドホンEQ (共鳴のノッチなど)</option><option value="voice">声の近さ</option><option value="rub">こすれ・舐め音の近さ</option></select></label>
-    <div class="hint">ASMR は 30 秒ごとに中身が大きく変わるので、聴き比べは同じ区間を繰り返すのがおすすめです。繰り返しを決めておくと、1 周ごとに「あり」と「なし」が入れ替わります。決めていないときは再生 30 秒ごとに入れ替わります。どちらでも 6〜8 組 (12〜16 区間) 以上あると、差が偶然かどうか見分けやすくなります。</div>
-    <div class="row"><button class="btn small" id="loopA">今の位置を始点に</button><button class="btn small" id="loopB">今の位置を終点に</button><button class="btn small" id="loopOff">繰り返しをやめる</button></div>
-    <div class="sub num" id="loopNow" style="margin-bottom:8px">繰り返し: なし</div>
-    <div class="row"><button class="btn" id="runStart">測定を始める</button><button class="btn" id="runStop" hidden>止めてまとめる</button></div>
-    <div class="msg num" id="runMsg" role="status" hidden></div>
-    <div class="rep" id="runRep" hidden>
-      <div class="rh"><b id="repName"></b><span class="sub num" id="repMeta"></span></div>
-      <canvas id="repStrip" aria-label="測定区間の状態の移り変わり (横が経過時間、上の印が触られ感の記録)"></canvas>
-      <div class="sub num hov" id="repHover">帯の上をなぞると、その時点の値が出ます。</div>
-      <div class="share" id="repShare" aria-hidden="true"></div>
-      <ul class="klg" id="repLegend" aria-label="音がある時間に占める各状態の割合"></ul>
-      <div class="hint" id="repMid"></div>
-      <dl class="stats" id="repStats"></dl>
-      <ul class="notes" id="repNotes"></ul>
-      <div class="row" style="margin-top:10px">
-        <button class="btn small" id="repCopy">まとめをコピー</button>
-        <button class="btn small dlb" id="repSave">まとめを保存 (.csv)</button>
-        <button class="btn small dlb" id="repSaveRows">0.1 秒ごとの値を保存 (.csv)</button>
-      </div>
-      <div class="msg" id="repMsg" role="status" hidden></div>
-    </div>
-    <details id="runSaved">
-      <summary>保存した測定 (<span id="runCount" class="num">0</span>)</summary>
-      <ul class="runs" id="runList"></ul>
-      <div class="row" style="margin-top:8px">
-        <button class="btn small" id="runsCopy">すべてのまとめをコピー</button>
-        <button class="btn small dlb" id="runsSave">すべてのまとめを保存 (.csv)</button>
-      </div>
-      <div class="msg" id="runsMsg" role="status" hidden></div>
-    </details>
-    <textarea id="runOut" readonly hidden aria-label="コピー用のテキスト"></textarea>
-  </section>
-
-  <section class="group" aria-label="触られ感の記録">
-    <h2>触られ感の記録</h2>
-    <div class="hint">感じた瞬間に 2 つの強さと場所を選んで記録すると、メーターの値と一緒に保存されます。感じてから押すまでの遅れを見込んで、押す 0.5〜2.5 秒前の値も一緒に残します。何も感じないときも 0 で記録すると、あとで比べやすくなります。</div>
-    <div class="rlab" id="rateLab">ゾクゾク感 (ティングル・刺激の強さ)</div>
-    <div class="rate" id="rate" role="group" aria-labelledby="rateLab"></div>
-    <div class="rlab" id="calmLab">心地よさ (落ち着き)</div>
-    <div class="rate" id="calm" role="group" aria-labelledby="calmLab"></div>
-    <div class="places" id="places" role="group" aria-label="感じた場所"></div>
-    <div class="row">
-      <button class="btn" id="noteAdd">いまの時刻で記録</button>
-    </div>
-    <div class="msg" id="noteMsg" role="status" hidden></div>
-    <ul class="notes" id="noteList"></ul>
-    <details>
-      <summary>すべての記録をテキストで書き出す</summary>
-      <div class="hint">表計算に貼り付けられる、タブ区切りのテキストです。</div>
-      <textarea id="noteOut" readonly></textarea>
-      <div class="row"><button class="btn small" id="noteCopy">コピー</button></div>
-    </details>
-  </section>
-
   <section class="group" aria-label="ライブラリ">
     <h2>ライブラリ <span class="num" id="libCount"></span></h2>
     <div class="hint">取り込んだ音源はこの端末だけに保存され、外へは送られません。音量は、一度再生すると測った値が残ります。</div>
@@ -486,7 +409,7 @@ details summary { cursor: pointer; font-weight: 700; padding: 8px 0; }
     </div>
     <div class="row" style="margin-top:8px"><button class="btn" id="rfMake">ノッチを作って EQ に入れる</button><button class="btn small" id="rfUnmake">入れたノッチを外す</button></div>
     <div class="msg" id="rfMsg" role="status" hidden></div>
-    <div class="hint">ノッチは幅の狭いピーキングフィルター (Q 6、約 1/4 オクターブ) で、左右に同じだけ掛けます (片方の耳だけ削ると左右差が変わるため)。入れたら、区間の測定の聴き比べで「ヘッドホンEQ」を選び、声のある区間で比べてください。テスト音は処理を通さず、そのまま鳴ります。</div>
+    <div class="hint">ノッチは幅の狭いピーキングフィルター (Q 6、約 1/4 オクターブ) で、左右に同じだけ掛けます (片方の耳だけ削ると左右差が変わるため)。入れたら、いちばん下の「測定・記録」にある区間の測定の聴き比べで「ヘッドホンEQ」を選び、声のある区間で比べてください。テスト音は処理を通さず、そのまま鳴ります。</div>
   </section>
 
   <section class="group" aria-label="マイクと補完">
@@ -541,7 +464,7 @@ details summary { cursor: pointer; font-weight: 700; padding: 8px 0; }
 
   <section class="group" aria-label="ゾクゾクの強調">
     <h2>ゾクゾクの強調 <small class="sub">試験</small></h2>
-    <div class="hint">Honda ほか (2020) では、左右差が大きく動くほどゾクゾクは強くなり、心地よさは下がりました。好みが分かれるので、区間の測定の「聴き比べ」で、強調あり・なしを伏せて比べてから決めるのがおすすめです。</div>
+    <div class="hint">Honda ほか (2020) では、左右差が大きく動くほどゾクゾクは強くなり、心地よさは下がりました。好みが分かれるので、いちばん下の「測定・記録」にある区間の測定の「聴き比べ」で、強調あり・なしを伏せて比べてから決めるのがおすすめです。</div>
     <h2 style="margin:10px 0 6px;font-size:14px">近さの強調</h2>
     <div class="seg four" role="group" aria-label="近さの強調">
       <button id="nr_0" aria-pressed="true">オフ</button>
@@ -623,6 +546,94 @@ details summary { cursor: pointer; font-weight: 700; padding: 8px 0; }
       <div class="hint">時間差 (ITD) と耳介の手がかりには触りません。ITD を動かすと音程が揺れ、耳介は KU100 の耳の形なので強めても正しい方向になりません。</div>
     </details>
   </section>
+
+  <details class="devbox" id="devBox">
+    <summary>測定・記録 <span class="sub">(アプリ作り・検証用)</span></summary>
+    <div class="devin">
+    <div class="hint">近接メーター、区間の測定 (聴き比べ)、触られ感の記録です。ふだん聴くだけなら開かなくて構いません。閉じていても、メーターの判定 (近さの強調や KU100 立体感の切り替え) は裏で動いています。</div>
+    <section class="group" aria-label="近接メーター">
+      <h2>近接メーター</h2>
+      <div class="state">
+        <span class="pill" id="pill" data-k="idle"><span class="dot"></span><span id="pillTxt">再生すると動きます</span></span>
+        <span class="sub num" id="meterSrc">音源そのものを測っています</span>
+      </div>
+      <div class="reads">
+        <div class="rd"><div class="k">低域の左右差 60–400 Hz</div><div class="v" id="v_lo">—</div></div>
+        <div class="rd"><div class="k">高域の左右差 2 kHz〜</div><div class="v" id="v_hi">—</div></div>
+        <div class="rd"><div class="k">IACC 1秒</div><div class="v" id="v_iacc">—</div></div>
+        <div class="rd"><div class="k">近い耳の低域 − 高域</div><div class="v" id="v_th">—</div></div>
+      </div>
+      <canvas id="hist" aria-label="直近20秒の左右差とIACC"></canvas>
+      <div class="legend">
+        <span><i></i>低域の左右差</span>
+        <span><i class="thin"></i>高域の左右差</span>
+        <span><i class="iacc"></i>IACC (下の帯)</span>
+        <span>上が左耳、下が右耳。点線は ±20 dB</span>
+      </div>
+      <div class="hint">低域の左右差 20 dB 以上は耳からおよそ 5 cm 以内、10 dB 以上はおよそ 20 cm 以内の目安です (横から鳴る音のとき。KU100 の近距離 HRIR: Arend, Neidhardt &amp; Pörschmann 2016 の実測と、それに合わせた球のモデルから)。その中で、高域も 15 dB 以上片耳なら「奥」、高域が弱ければ「接触」です。低域の差がなく高域だけ片耳なら「横」です (以前の「浅い」)。高域の左右差は 1.5 m 離れた真横の音でも 14〜15 dB 出るので、高域だけの片耳は近さではなく向きの手がかりです。近さを決めるのは低域の左右差です。左右差が小さいときは IACC で分けます: 0.2 未満は「両耳で別々」(両耳同時に触る音など)、0.2〜0.6 は「頭のまわり」、0.6 より上は「正面」。直近 30 秒の中で小さい音 (下位 10% 点 +6 dB 以内、かつ上位 10% 点より 15 dB 以上小さい) は「合間」です。表示は 0.5 秒続いてから切り替わります。</div>
+    </section>
+
+    <section class="group" aria-label="区間の測定">
+      <h2>区間の測定</h2>
+      <div class="hint">始めてから止めるまで、メーターの値を 0.1 秒ごとに記録してまとめます。音そのものは保存しません。一時停止している間は数えません。測定中の「触られ感の記録」は、まとめの中にも印として入ります。</div>
+      <label class="fld">測定の名前<input class="srch" id="runName" type="text" maxlength="80" placeholder="空欄なら曲名を使います" autocomplete="off"></label>
+      <label class="ckl"><input type="checkbox" id="runAB"> 聴き比べ: 「あり」と「なし」を入れ替える (どちらかは伏せます)</label>
+      <label class="fld">比べるもの<select class="srch" id="abWhat"><option value="enh">強調 (ゾクゾクの強調と KU100 立体感)</option><option value="eq">ヘッドホンEQ (共鳴のノッチなど)</option><option value="voice">声の近さ</option><option value="rub">こすれ・舐め音の近さ</option></select></label>
+      <div class="hint">ASMR は 30 秒ごとに中身が大きく変わるので、聴き比べは同じ区間を繰り返すのがおすすめです。繰り返しを決めておくと、1 周ごとに「あり」と「なし」が入れ替わります。決めていないときは再生 30 秒ごとに入れ替わります。どちらでも 6〜8 組 (12〜16 区間) 以上あると、差が偶然かどうか見分けやすくなります。</div>
+      <div class="row"><button class="btn small" id="loopA">今の位置を始点に</button><button class="btn small" id="loopB">今の位置を終点に</button><button class="btn small" id="loopOff">繰り返しをやめる</button></div>
+      <div class="sub num" id="loopNow" style="margin-bottom:8px">繰り返し: なし</div>
+      <div class="row"><button class="btn" id="runStart">測定を始める</button><button class="btn" id="runStop" hidden>止めてまとめる</button></div>
+      <div class="msg num" id="runMsg" role="status" hidden></div>
+      <div class="rep" id="runRep" hidden>
+        <div class="rh"><b id="repName"></b><span class="sub num" id="repMeta"></span></div>
+        <canvas id="repStrip" aria-label="測定区間の状態の移り変わり (横が経過時間、上の印が触られ感の記録)"></canvas>
+        <div class="sub num hov" id="repHover">帯の上をなぞると、その時点の値が出ます。</div>
+        <div class="share" id="repShare" aria-hidden="true"></div>
+        <ul class="klg" id="repLegend" aria-label="音がある時間に占める各状態の割合"></ul>
+        <div class="hint" id="repMid"></div>
+        <dl class="stats" id="repStats"></dl>
+        <ul class="notes" id="repNotes"></ul>
+        <div class="row" style="margin-top:10px">
+          <button class="btn small" id="repCopy">まとめをコピー</button>
+          <button class="btn small dlb" id="repSave">まとめを保存 (.csv)</button>
+          <button class="btn small dlb" id="repSaveRows">0.1 秒ごとの値を保存 (.csv)</button>
+        </div>
+        <div class="msg" id="repMsg" role="status" hidden></div>
+      </div>
+      <details id="runSaved">
+        <summary>保存した測定 (<span id="runCount" class="num">0</span>)</summary>
+        <ul class="runs" id="runList"></ul>
+        <div class="row" style="margin-top:8px">
+          <button class="btn small" id="runsCopy">すべてのまとめをコピー</button>
+          <button class="btn small dlb" id="runsSave">すべてのまとめを保存 (.csv)</button>
+        </div>
+        <div class="msg" id="runsMsg" role="status" hidden></div>
+      </details>
+      <textarea id="runOut" readonly hidden aria-label="コピー用のテキスト"></textarea>
+    </section>
+
+    <section class="group" aria-label="触られ感の記録">
+      <h2>触られ感の記録</h2>
+      <div class="hint">感じた瞬間に 2 つの強さと場所を選んで記録すると、メーターの値と一緒に保存されます。感じてから押すまでの遅れを見込んで、押す 0.5〜2.5 秒前の値も一緒に残します。何も感じないときも 0 で記録すると、あとで比べやすくなります。</div>
+      <div class="rlab" id="rateLab">ゾクゾク感 (ティングル・刺激の強さ)</div>
+      <div class="rate" id="rate" role="group" aria-labelledby="rateLab"></div>
+      <div class="rlab" id="calmLab">心地よさ (落ち着き)</div>
+      <div class="rate" id="calm" role="group" aria-labelledby="calmLab"></div>
+      <div class="places" id="places" role="group" aria-label="感じた場所"></div>
+      <div class="row">
+        <button class="btn" id="noteAdd">いまの時刻で記録</button>
+      </div>
+      <div class="msg" id="noteMsg" role="status" hidden></div>
+      <ul class="notes" id="noteList"></ul>
+      <details>
+        <summary>すべての記録をテキストで書き出す</summary>
+        <div class="hint">表計算に貼り付けられる、タブ区切りのテキストです。</div>
+        <textarea id="noteOut" readonly></textarea>
+        <div class="row"><button class="btn small" id="noteCopy">コピー</button></div>
+      </details>
+    </section>
+    </div>
+  </details>
 
   <p class="foot">この版は、クロスフィード・部屋の反射・残響・EXエキサイター・HRTF補正を通しません。どれも、頭のすぐそばの手がかり (低域の極端な左右差) を弱めるためです。メーターは処理の前の音源を測っています。</p>
 </div>
@@ -2603,6 +2614,10 @@ rfRender(); rfShow();
 drawHist();
 let rT = 0;
 window.addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(() => { drawHist(); drawEq(); drawStrip(); rfRender(); }, 100); });
+// the measuring sections live in a closed box at the bottom; remember whether it was open, redraw its canvases when opened
+{ const db = $('devBox');
+  try { if (localStorage.getItem('exoasmr.devOpen') === '1') db.open = true; } catch (e) { /* ignore */ }
+  db.addEventListener('toggle', () => { try { localStorage.setItem('exoasmr.devOpen', db.open ? '1' : '0'); } catch (e) { /* ignore */ } if (db.open) { drawHist(); drawStrip(); } }); }
 try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { drawHist(); drawEq(); drawStrip(); rfRender(); }); } catch (e) { /* ignore */ }
 try { new MutationObserver(() => { drawHist(); drawEq(); drawStrip(); rfRender(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); } catch (e) { /* ignore */ }
 loadLib();
