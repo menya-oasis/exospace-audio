@@ -269,7 +269,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       <div class="hint" style="margin-top:4px">重いモードの性格 (上の軽いモードも、そのまま使えます。新しい高性能なスマホなら重いモードが動くこともあるので、試して音が途切れないか確かめてください)</div>
       <ul class="hint" style="padding-left:18px;margin:4px 0">
         <li><b>Pro 20</b> (7): 曲を直接音と録音の響きに分け、声は中央、響きは横・後ろへ。ボーカルに強い。2〜4 kHz が少し (約 +1.4 dB) 持ち上がり、音色の凸凹が軽いモードより大きい (約 2 dB) ので、サ行が刺さるときは他と聴き比べを。ライブ録音向きなのは仕組み (録音の響きを取り出して回す) からの見立てで、測ってはいません。約 21 ms 遅れます。</li>
-        <li><b>Pro 22</b> (3): 部屋をごく少し足すだけ。声がいちばんはっきりして近い。</li>
+        <li><b>Pro 22</b> (3): 元の音はそのまま (クロスフィードは使えます) で、ROOM の部屋の反射と響きだけを控えめに足します。Pro 13 と並んで声がはっきりしていて、響きは左右によく広がります。</li>
         <li><b>ROOM</b> (4): 反射も響きもいちばん多い、本物らしい部屋。スタジオ録音向け。このアプリの始めの配置 3-1 (後ろの真ん中に 1 本) だと、響きが両耳でそろって頭の後ろに集まります (左右の似かた 0.74)。広がりがほしいときは 3-2 (0.23。PC の Ver 4 の初期値) か 3ch (0.10) に。</li>
         <li><b>AIR 8</b> (4): 反射も響きも左右がよくばらけ、空間をいちばん感じやすい。声は頭の外に出ますが少し遠くなります。</li>
       </ul>
@@ -6112,7 +6112,10 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   Engine.prototype.setEqFir = function (plan, delay) { if (!this.eqFir) this.eqFir = new EqFirStage(this.fs); this.eqFir.set(plan, delay); };
   // ROOM renders the whole output (the PC skips the crossfeed for it); Pro22 returns only the room part (added to the crossfed direct sound)
   class RoomAlt { constructor(fs) { this.fs = fs; this.replaces = true; this.nativeDir = true; this.rm = new RoomMode(fs); } set() {} block(a, b, c, d, n) { this.rm.process(a, b, c, d, n); } }
-  class Pro22Alt { constructor(fs) { this.fs = fs; this.replaces = false; this.nativeDir = true; this.rm = new RoomMode(fs); } set() {} block(a, b, c, d, n) { this.rm.process(a, b, c, d, n); } }
+  // Pro22's response carries its dry sound (dry = 1: input + room, as on the PC). Here the engine already adds the direct
+  // sound (with the crossfeed when it is on), so only the room is passed on - otherwise the direct sound came twice (+6 dB).
+  class Pro22Alt { constructor(fs) { this.fs = fs; this.replaces = false; this.nativeDir = true; this.rm = new RoomMode(fs); } set() {}
+    block(a, b, c, d, n) { this.rm.process(a, b, c, d, n); for (let i = 0; i < n; i++) { c[i] -= a[i]; d[i] -= b[i]; } } }
   // ---- ROOM on another core (experimental) ------------------------------------------------------------------------
   // The AudioWorklet only collects C-sample chunks and posts them (through a MessagePort) to a Worker that runs the same
   // RoomMode; the processed chunk comes back and is played D samples after its input, so the whole output is D later.
