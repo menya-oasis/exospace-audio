@@ -7009,44 +7009,74 @@ function pushParams() {
 
 const WORKLET_TAIL = `
 // Upsampling (like the PC version's 8x SoX): the context runs at the DAC's rate R = N x B (B = 44.1 / 48 kHz); the
-// input is brought down to B, the engine runs at B in its usual 128-sample blocks, and the result goes up to R through
-// a long linear-phase low-pass (Kaiser-windowed sinc, polyphase) before the limiter. Double precision inside.
-function exoLowpass(N, B, A, pass) {           // taps at rate N*B: flat to pass*B/2, down A dB from B/2
-  const R = N * B, fp = pass * B / 2, fst = B / 2, dw = 2 * Math.PI * (fst - fp) / R, fc = (fp + fst) / 2 / R;
-  let L = Math.ceil((A - 7.95) / (2.285 * dw)) + 1; L = Math.ceil(L / N) * N;
+// input is brought down to B, the engine runs at B in its usual 128-sample blocks, and the result goes up to R before
+// the limiter. Both ways go in steps of 2 (as SoX does): one long, sharp linear-phase low-pass at the step next to B
+// (pass to 0.913 x B/2, -160 dB from B/2), short ones for the other steps (which only remove images far away).
+// Kaiser-windowed sinc, double precision inside.
+function exoLowpass(R, fp, fst, A) {          // taps at rate R: flat to fp, down A dB from fst; even length, symmetric
+  const dw = 2 * Math.PI * (fst - fp) / R, fc = (fp + fst) / 2 / R;
+  let L = Math.ceil((A - 7.95) / (2.285 * dw)) + 1; L += L & 1;
   const beta = A > 50 ? 0.1102 * (A - 8.7) : 0.5842 * Math.pow(A - 21, 0.4) + 0.07886 * (A - 21);
-  const i0 = (x) => { let s = 1, t = 1; for (let k = 1; k < 60; k++) { t *= (x / (2 * k)) * (x / (2 * k)); s += t; if (t < 1e-20 * s) break; } return s; };
+  const i0 = (x) => { let s = 1, t = 1; for (let k = 1; k < 80; k++) { t *= (x / (2 * k)) * (x / (2 * k)); s += t; if (t < 1e-20 * s) break; } return s; };
   const h = new Float64Array(L), c = (L - 1) / 2, ib = i0(beta); let sum = 0;
   for (let i = 0; i < L; i++) { const t = i - c, w = i0(beta * Math.sqrt(Math.max(0, 1 - (t / c) * (t / c)))) / ib;
-    h[i] = (t === 0 ? 2 * fc : Math.sin(2 * Math.PI * fc * t) / (Math.PI * t)) * w; sum += h[i]; }
+    h[i] = Math.sin(2 * Math.PI * fc * t) / (Math.PI * t) * w; sum += h[i]; }
   for (let i = 0; i < L; i++) h[i] /= sum;         // DC gain 1
   return h;
 }
+class ExoUp2 {                                     // x2 up: two phases of h (gain 2), one delay line per channel
+  constructor(h) { const K = h.length / 2; this.K = K; this.p0 = new Float64Array(K); this.p1 = new Float64Array(K);
+    for (let j = 0; j < K; j++) { this.p0[j] = 2 * h[2 * j]; this.p1[j] = 2 * h[2 * j + 1]; }
+    this.d = [new Float64Array(2 * K), new Float64Array(2 * K)]; this.p = [0, 0]; this.delay = (h.length - 1) / 2 / 2; }
+  run(x, n, c, y) {
+    const K = this.K, d = this.d[c], p0 = this.p0, p1 = this.p1; let p = this.p[c];
+    for (let i = 0; i < n; i++) {
+      p = p === 0 ? K - 1 : p - 1; d[p] = d[p + K] = x[i];
+      let a = 0, b = 0; for (let j = 0; j < K; j++) { const v = d[p + j]; a += p0[j] * v; b += p1[j] * v; }
+      y[2 * i] = a; y[2 * i + 1] = b;
+    }
+    this.p[c] = p;
+  }
+}
+class ExoDown2 {                                   // /2 down: every second output of a symmetric low-pass
+  constructor(h) { this.h = h; this.L = h.length; this.d = [new Float64Array(2 * h.length), new Float64Array(2 * h.length)]; this.p = [0, 0]; this.ph = [0, 0]; this.delay = (h.length - 1) / 2 / 2; }
+  run(x, n, c, y) {
+    const L = this.L, H2 = L >> 1, h = this.h, d = this.d[c]; let p = this.p[c], ph = this.ph[c], k = 0;
+    for (let i = 0; i < n; i++) {
+      p = p === 0 ? L - 1 : p - 1; d[p] = d[p + L] = x[i];
+      if ((ph ^= 1) === 0) { let a = 0; for (let j = 0, e = p + L - 1; j < H2; j++) a += h[j] * (d[p + j] + d[e - j]); y[k++] = a; }
+    }
+    this.p[c] = p; this.ph[c] = ph; return k;
+  }
+}
 class ExoUp {
   constructor(N, B) {
-    this.N = N;
-    const hd = exoLowpass(N, B, 120, 0.9), hu = exoLowpass(N, B, 160, 0.913);    // in: undo the browser's own conversion; out: the long one
-    this.hd = hd; this.Ld = hd.length; this.dl = [new Float64Array(2 * hd.length), new Float64Array(2 * hd.length)]; this.dp = 0; this.ph = 0;   // hd: even length (a multiple of N), symmetric
-    const K = hu.length / N; this.K = K;           // polyphase: phase p uses hu[p + j N], j = 0..K-1 (gain N for the zeros between)
-    this.pu = []; for (let p = 0; p < N; p++) { const a = new Float64Array(K); for (let j = 0; j < K; j++) a[j] = N * hu[p + j * N]; this.pu.push(a); }
-    this.ul = [new Float64Array(2 * K), new Float64Array(2 * K)]; this.up = 0;
-    this.lat = (hd.length - 1) / 2 / N + (hu.length - 1) / 2 / N;     // in samples at B
-  }
-  down(x, c, y, m) {                               // x: n samples at R -> y: n/N samples at B (channel c)
-    const N = this.N, L = this.Ld, H2 = L >> 1, h = this.hd, d = this.dl[c]; let p = c === 0 ? this.dp : this.dpR, ph = c === 0 ? this.ph : this.phR, k = 0;
-    for (let i = 0; i < x.length; i++) {
-      p = p === 0 ? L - 1 : p - 1; d[p] = d[p + L] = x[i];
-      if (++ph === N) { ph = 0; let a = 0; for (let j = 0, e = p + L - 1; j < H2; j++) a += h[j] * (d[p + j] + d[e - j]); y[m + k++] = a; }   // symmetric taps
+    this.N = N; const S = Math.round(Math.log2(N)); this.ups = []; this.downs = []; let lat = 0;
+    for (let k = 0; k < S; k++) {                  // up: B -> 2B (the sharp one), 2B -> 4B, ...
+      const Bk = B * (1 << k), h = k === 0 ? exoLowpass(2 * Bk, 0.913 * B / 2, B / 2, 160) : exoLowpass(2 * Bk, B / 2, Bk - B / 2, 160);
+      const st = new ExoUp2(h); this.ups.push(st); lat += st.delay / (1 << k);
     }
-    if (c === 0) { this.dp = p; this.ph = ph; } else { this.dpR = p; this.phR = ph; }
+    for (let k = S - 1; k >= 0; k--) {             // down: R -> R/2, ..., 2B -> B (the sharp one, last)
+      const M = B * (1 << k), h = k === 0 ? exoLowpass(2 * M, 0.9 * B / 2, B / 2, 120) : exoLowpass(2 * M, B / 2, M - B / 2, 120);
+      const st = new ExoDown2(h); this.downs.push(st); lat += st.delay / (1 << k);
+    }
+    this.lat = lat;                                // in samples at B (both ways)
+    this.t = []; for (let k = 0; k <= S; k++) this.t.push(new Float64Array(128));   // the steps between
+  }
+  down(x, c, y, m) {                               // x: n samples at R -> y[m..]: n/N samples at B (channel c)
+    let a = x, n = x.length;
+    for (let s = 0; s < this.downs.length; s++) {
+      const last = s === this.downs.length - 1, out = last ? this.t[this.downs.length] : this.t[s];
+      n = this.downs[s].run(a, n, c, out); a = out;
+    }
+    for (let i = 0; i < n; i++) y[m + i] = a[i];
   }
   upc(x, c, y) {                                   // x: n samples at B -> y: n*N samples at R
-    const N = this.N, K = this.K, d = this.ul[c], pu = this.pu; let p = c === 0 ? this.up : this.upR, o = 0;
-    for (let i = 0; i < x.length; i++) {
-      p = p === 0 ? K - 1 : p - 1; d[p] = d[p + K] = x[i];
-      for (let q = 0; q < N; q++) { const hq = pu[q]; let a = 0; for (let j = 0; j < K; j++) a += hq[j] * d[p + j]; y[o++] = a; }
+    let a = x, n = x.length;
+    for (let s = 0; s < this.ups.length; s++) {
+      const last = s === this.ups.length - 1, out = last ? y : this.t[s];
+      this.ups[s].run(a, n, c, out); a = out; n *= 2;
     }
-    if (c === 0) this.up = p; else this.upR = p;
   }
 }
 class ExoProc extends AudioWorkletProcessor {
@@ -7056,7 +7086,7 @@ class ExoProc extends AudioWorkletProcessor {
     this.N = N; this.fsE = sampleRate / N;
     this.e = new ExoDSP.Engine(this.fsE); this.lim = new ExoDSP.Limiter(sampleRate);
     if (N > 1) {
-      this.u = new ExoUp(N, this.fsE); this.u.dpR = 0; this.u.phR = 0; this.u.upR = 0;
+      this.u = new ExoUp(N, this.fsE);
       this.bi = [new Float32Array(128), new Float32Array(128)]; this.bn = 0;          // input gathered into one engine block
       this.bo = [new Float32Array(128), new Float32Array(128)];
       this.q = [new Float64Array(512), new Float64Array(512)]; this.qr = 0; this.qw = 128;   // one block of silence first
