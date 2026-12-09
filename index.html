@@ -7164,9 +7164,13 @@ async function useStream(stream, title, kind) {
   capWatch(); updateStatus();
 }
 // what arrives from the tab: shows the level, and says why nothing is heard (no sound from the tab, page muted, ...)
-let capAn = null, capTimer = 0;
+let capAn = null, capTimer = 0, capSp = null;
 function capWatch() {
   capAn = ctx.createAnalyser(); capAn.fftSize = 2048; capSrc.connect(capAn);
+  // left and right apart, for the PC mode's check (a mono capture loses all of the space)
+  capSp = ctx.createChannelSplitter(2); capSrc.connect(capSp);
+  const anL = ctx.createAnalyser(), anR = ctx.createAnalyser(); anL.fftSize = anR.fftSize = 4096; capSp.connect(anL, 0); capSp.connect(anR, 1);
+  const bl = new Float32Array(4096), br = new Float32Array(4096); let eS = 0, eM = 0, pL = 0, pR = 0;
   const buf = new Float32Array(capAn.fftSize), t0 = Date.now(); let lastSound = 0;
   clearInterval(capTimer);
   capTimer = setInterval(() => {
@@ -7176,6 +7180,17 @@ function capWatch() {
     const db = pk > 0 ? 20 * Math.log10(pk) : -Infinity, tr = capStream.getAudioTracks()[0];
     const pc = capKind === 'pc', lv = $(pc ? 'pcLvl' : 'capLvl'), wn = $(pc ? 'pcWarn' : 'capWarn');
     lv.hidden = false; lv.textContent = (pc ? 'CABLE から届いている音: ' : 'タブから届いている音: ') + (isFinite(db) && db > -90 ? db.toFixed(0) + ' dBFS' : '無音');
+    if (pc) {
+      anL.getFloatTimeDomainData(bl); anR.getFloatTimeDomainData(br);
+      let s2 = 0, m2 = 0, a = 0, b = 0;
+      for (let i = 0; i < 4096; i++) { const d = bl[i] - br[i], m = bl[i] + br[i]; s2 += d * d; m2 += m * m; a = Math.max(a, Math.abs(bl[i])); b = Math.max(b, Math.abs(br[i])); }
+      eS = 0.8 * eS + 0.2 * s2; eM = 0.8 * eM + 0.2 * m2; pL = Math.max(a, pL * 0.9); pR = Math.max(b, pR * 0.9);
+      const st = tr && tr.getSettings ? tr.getSettings() : {}, sd = 10 * Math.log10((eS + 1e-12) / (eM + 1e-12));
+      const f = (v) => (v > 1e-5 ? (20 * Math.log10(v)).toFixed(0) : '−∞');
+      lv.textContent += ` (左 ${f(pL)} / 右 ${f(pR)} dBFS)・左右の違い: ` + (eM < 1e-7 ? '—' : sd < -45 ? 'なし (モノラルで届いています)' : sd.toFixed(0) + ' dB (ステレオ)')
+        + `・受け取り ${st.channelCount || '?'}ch ${st.sampleRate ? (st.sampleRate / 1000) + ' kHz' : ''} → 処理 ${(ctx.sampleRate / 1000)} kHz`;
+      if (db > -90 && db < -24 && Date.now() - t0 > 3000) lv.textContent += '・音が小さめです: Windows の音量を 100% にすると、ふだんと同じ大きさで処理されます。';
+    }
     let w = '';
     if (ctx.state !== 'running') w = '音を出すにはクリックが必要です。「ここを押して音を出す」を押してください。';
     else if (pc && tr && tr.readyState === 'ended') w = 'CABLE の受け取りが止まりました (機器が外れたか、ほかのアプリが使い始めた)。もう一度「開始」を押してください。';
@@ -7188,6 +7203,7 @@ function capWatch() {
 }
 function stopCapture(silent) {
   clearInterval(capTimer); capTimer = 0; if (capAn) { try { capAn.disconnect(); } catch (e) { /* ignore */ } capAn = null; }
+  if (capSp) { try { capSp.disconnect(); } catch (e) { /* ignore */ } capSp = null; }
   for (const id of ['capWarn', 'capLvl', 'pcWarn', 'pcLvl']) $(id).hidden = true;
   const wasPc = capKind === 'pc' && !!capStream;
   if (capSrc) { try { capSrc.disconnect(); } catch (e) { /* ignore */ } capSrc = null; }
