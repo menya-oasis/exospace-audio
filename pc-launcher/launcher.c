@@ -79,6 +79,7 @@ typedef HRESULT (*CountFn)(void *, UINT *);
 typedef HRESULT (*ItemFn)(void *, UINT, void **);
 typedef HRESULT (*StoreFn)(void *, DWORD, void **);
 typedef HRESULT (*IdFn)(void *, WCHAR **);
+typedef HRESULT (*StateFn)(void *, DWORD *);
 typedef HRESULT (*GetValFn)(void *, const PROPERTYKEY *, PROPVARIANT *);
 typedef HRESULT (*SetDefFn)(void *, const WCHAR *, int);
 
@@ -165,15 +166,21 @@ static int devId(void *dev, WCHAR *out, int cap) {
   if (CALL(dev, 5, IdFn, &id) == 0 && id) { wcpy(out, id, cap); CoTaskMemFree(id); }
   return out[0] != 0;
 }
-static int isCable(const WCHAR *name) { return whas(name, L"CABLE Input") || whas(name, L"VB-Audio Virtual Cable"); }
-static int findCable(WCHAR *id, int cap) {   // an active playback device named "CABLE Input (VB-Audio Virtual Cable)"
-  void *col = 0; UINT n = 0; int found = 0; static WCHAR nm[260];
-  if (CALL(gEnum, 3, EnumFn, eRender, DEVICE_STATE_ACTIVE, &col) || !col) return 0;
+// "CABLE Input (VB-Audio Virtual Cable)"; some versions say "CABLE In 16ch", and the first part can be renamed by the user,
+// so either part is enough. (VB-Cable A/B are "CABLE-A Input (VB-Audio Cable A)": not this one.)
+static int startsWith(const WCHAR *s, const WCHAR *f) { while (*f && *s == *f) { s++; f++; } return !*f; }
+static int isCable(const WCHAR *name) { return startsWith(name, L"CABLE In") || whas(name, L"VB-Audio Virtual Cable"); }
+// 1 = found and active; -1 = there but disabled / unplugged; 0 = none. seen = the playback devices that are there, for the message
+static int findCable(WCHAR *id, int cap, WCHAR *seen, int seenCap) {
+  void *col = 0; UINT n = 0; int found = 0; static WCHAR nm[260]; DWORD st;
+  seen[0] = 0;
+  if (CALL(gEnum, 3, EnumFn, eRender, 0xF /*active, disabled, not present, unplugged*/, &col) || !col) return 0;
   CALL(col, 3, CountFn, &n);
-  for (UINT i = 0; i < n && !found; i++) {
+  for (UINT i = 0; i < n && found != 1; i++) {
     void *d = 0; if (CALL(col, 4, ItemFn, i, &d) || !d) continue;
-    devName(d, nm, 260);
-    if (whas(nm, L"CABLE Input")) found = devId(d, id, cap);
+    devName(d, nm, 260); st = 0; CALL(d, 6, StateFn, &st);
+    if (isCable(nm)) { if (st == DEVICE_STATE_ACTIVE) found = devId(d, id, cap); else found = -1; }
+    if (st == DEVICE_STATE_ACTIVE && wlen(seen) < seenCap - 300) { wcat(seen, L"\n・", seenCap); wcat(seen, nm, seenCap); }
     REL(d);
   }
   REL(col); return found;
@@ -220,10 +227,18 @@ void start(void) {
   if (CoCreateInstance(&CLSID_MMDeviceEnumerator, 0, CLSCTX_ALL, &IID_IMMDeviceEnumerator, &gEnum) || !gEnum) {
     say(L"Windows の音声機器を調べられませんでした。", 0x10); ExitProcess(1);
   }
-  static WCHAR cable[512], cur[512], curName[512], orig[512], origName[512], browser[400], cmd[4096], prof[340];
-  if (!findCable(cable, 512)) {
-    if (MessageBoxW(0, L"VB-CABLE が見つかりません。\n\nVB-CABLE (無料) を入れて、パソコンを再起動してから、もう一度起動してください。\n\nダウンロードのページを開きますか?", TITLE, 0x34 /*YESNO|EXCLAMATION*/) == 6)
-      ShellExecuteW(0, L"open", L"https://vb-audio.com/Cable/", 0, 0, 1);
+  static WCHAR cable[512], cur[512], curName[512], orig[512], origName[512], browser[400], cmd[4096], prof[340], seen[3000], msg[3600];
+  int fc = findCable(cable, 512, seen, 3000);
+  if (fc == -1) {
+    say(L"VB-CABLE は入っていますが、無効になっています。\n\nWindows の「設定 → システム → サウンド → サウンドの詳細設定」の「再生」タブで、何もないところを右クリック →「無効なデバイスの表示」にチェック → CABLE Input を右クリック →「有効」にしてから、もう一度起動してください。", 0x30);
+    ExitProcess(0);
+  }
+  if (fc != 1) {
+    msg[0] = 0;
+    wcat(msg, L"VB-CABLE (CABLE Input) が見つかりません。\n\n・入れたあと、パソコンを再起動しましたか?\n・ZIP を「すべて展開」してから、VBCABLE_Setup_x64.exe を右クリック →「管理者として実行」→「Install Driver」を押しましたか?\n\nいま見えている再生機器:", 3600);
+    wcat(msg, seen[0] ? seen : L"\n(なし)", 3600);
+    wcat(msg, L"\n\nダウンロードのページを開きますか?", 3600);
+    if (MessageBoxW(0, msg, TITLE, 0x34 /*YESNO|EXCLAMATION*/) == 6) ShellExecuteW(0, L"open", L"https://vb-audio.com/Cable/", 0, 0, 1);
     ExitProcess(0);
   }
   if (!findBrowser(browser, 400)) { say(L"Chrome も Edge も見つかりませんでした。どちらかを入れてから起動してください。", 0x10); ExitProcess(0); }

@@ -7239,7 +7239,7 @@ async function pcFind() {
   if (was) $('pcOut').value = was.deviceId;                                 // the device Windows was on a moment ago
   else if (outs.some((d) => d.deviceId === S.pc_out)) $('pcOut').value = S.pc_out;
   $('pcDev').hidden = false;
-  if (!cab) msg('CABLE Output が見つかりません。VB-CABLE を入れて、パソコンを再起動してから、もう一度「機器を探す」を押してください。');
+  if (!cab) msg('CABLE Output が見つかりません。VB-CABLE を入れて (ZIP を「すべて展開」→ VBCABLE_Setup_x64.exe を右クリック →「管理者として実行」→「Install Driver」)、パソコンを再起動してから、もう一度「機器を探す」を押してください。いま見えている入力機器: ' + (ins.map((d) => d.label || '(名前なし)').join(' / ') || 'なし'));
   else if (!outs.length) msg('鳴らす先の機器が見つかりません。DAC やヘッドホンをつないでから、もう一度押してください。');
   else msg('');
   $('pcGo').hidden = !!capStream || !cab || !outs.length;
