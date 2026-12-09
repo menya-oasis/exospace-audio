@@ -1,0 +1,260 @@
+// ExoSpace PC launcher: while the ExoSpace window is open, Windows plays into VB-CABLE ("CABLE Input");
+// the page takes "CABLE Output", adds the space and plays it on the real DAC. When the window closes, the
+// Windows output goes back to the device it was on before.
+//
+// Safety: the device to go back to is written to a file before anything is switched, and a RunOnce entry
+// is set, so after a crash of this program, or a power cut / restart while it runs, the next start (or the
+// next sign-in) puts the output back.
+//
+// Built without the Windows SDK or a C runtime (clang + lld-link, see build.sh), so everything it uses is
+// declared here. The default device is set through IPolicyConfig, the interface Windows' own sound panel
+// uses (not documented, used the same way by EarTrumpet / SoundSwitch since Windows 7).
+
+typedef __WCHAR_TYPE__ WCHAR;
+typedef unsigned int UINT, DWORD;
+typedef int BOOL, HRESULT;
+typedef unsigned short WORD, USHORT;
+typedef unsigned char BYTE;
+typedef void *HANDLE, *HWND, *HKEY, *HINSTANCE;
+typedef unsigned long long SIZE_T;
+typedef struct { DWORD a; WORD b, c; BYTE d[8]; } GUID;
+typedef struct { GUID fmtid; DWORD pid; } PROPERTYKEY;
+typedef struct { USHORT vt; WORD r1, r2, r3; union { WCHAR *pwsz; unsigned long long pad[2]; } u; } PROPVARIANT;
+typedef struct { DWORD cb; WCHAR *lpReserved, *lpDesktop, *lpTitle; DWORD dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags;
+  WORD wShowWindow, cbReserved2; BYTE *lpReserved2; HANDLE hStdInput, hStdOutput, hStdError; } STARTUPINFOW;
+typedef struct { HANDLE hProcess, hThread; DWORD dwProcessId, dwThreadId; } PROCESS_INFORMATION;
+_Static_assert(sizeof(STARTUPINFOW) == 104 && sizeof(PROCESS_INFORMATION) == 24 && sizeof(PROPVARIANT) == 24 && sizeof(WCHAR) == 2, "layout");
+
+#define IMP __declspec(dllimport)
+IMP HRESULT CoInitializeEx(void *, DWORD);
+IMP HRESULT CoCreateInstance(const GUID *, void *, DWORD, const GUID *, void **);
+IMP void CoTaskMemFree(void *);
+IMP HRESULT PropVariantClear(PROPVARIANT *);
+IMP int MessageBoxW(HWND, const WCHAR *, const WCHAR *, UINT);
+IMP HINSTANCE ShellExecuteW(HWND, const WCHAR *, const WCHAR *, const WCHAR *, const WCHAR *, int);
+IMP WCHAR *GetCommandLineW(void);
+IMP DWORD ExpandEnvironmentStringsW(const WCHAR *, WCHAR *, DWORD);
+IMP DWORD GetFileAttributesW(const WCHAR *);
+IMP BOOL CreateDirectoryW(const WCHAR *, void *);
+IMP HANDLE CreateFileW(const WCHAR *, DWORD, DWORD, void *, DWORD, DWORD, HANDLE);
+IMP BOOL ReadFile(HANDLE, void *, DWORD, DWORD *, void *);
+IMP BOOL WriteFile(HANDLE, const void *, DWORD, DWORD *, void *);
+IMP BOOL FlushFileBuffers(HANDLE);
+IMP BOOL CloseHandle(HANDLE);
+IMP BOOL DeleteFileW(const WCHAR *);
+IMP HANDLE CreateMutexW(void *, BOOL, const WCHAR *);
+IMP DWORD GetLastError(void);
+IMP DWORD GetModuleFileNameW(HANDLE, WCHAR *, DWORD);
+IMP BOOL CreateProcessW(const WCHAR *, WCHAR *, void *, void *, BOOL, DWORD, void *, const WCHAR *, STARTUPINFOW *, PROCESS_INFORMATION *);
+IMP DWORD WaitForSingleObject(HANDLE, DWORD);
+IMP void ExitProcess(UINT);
+IMP int RegCreateKeyExW(HKEY, const WCHAR *, DWORD, WCHAR *, DWORD, DWORD, void *, HKEY *, DWORD *);
+IMP int RegSetValueExW(HKEY, const WCHAR *, DWORD, DWORD, const BYTE *, DWORD);
+IMP int RegDeleteValueW(HKEY, const WCHAR *);
+IMP int RegCloseKey(HKEY);
+
+// no C runtime: the compiler may still emit calls to these
+void *memset(void *d, int c, SIZE_T n) { BYTE *p = d; while (n--) *p++ = (BYTE)c; return d; }
+void *memcpy(void *d, const void *s, SIZE_T n) { BYTE *p = d; const BYTE *q = s; while (n--) *p++ = *q++; return d; }
+int _fltused = 0;
+
+// ---- COM: the three interfaces used, as plain vtables ---------------------------------------------------------------
+typedef struct { void **vt; } Obj;
+#define CALL(o, i, T, ...) ((T)((Obj *)(o))->vt[i])((o), __VA_ARGS__)
+#define REL(o) do { if (o) ((DWORD (*)(void *))((Obj *)(o))->vt[2])(o); } while (0)
+
+static const GUID CLSID_MMDeviceEnumerator = { 0xBCDE0395, 0xE52F, 0x467C, { 0x8E, 0x3D, 0xC4, 0x57, 0x92, 0x91, 0x69, 0x2E } };
+static const GUID IID_IMMDeviceEnumerator = { 0xA95664D2, 0x9614, 0x4F35, { 0xA7, 0x46, 0xDE, 0x8D, 0xB6, 0x36, 0x17, 0xE6 } };
+static const GUID CLSID_PolicyConfigClient = { 0x870AF99C, 0x171D, 0x4F9E, { 0xAF, 0x0D, 0xE6, 0x3D, 0xF4, 0x0C, 0x2B, 0xC9 } };
+static const GUID IID_IPolicyConfig = { 0xF8679F50, 0x850A, 0x41CF, { 0x9C, 0x72, 0x43, 0x0F, 0x29, 0x02, 0x90, 0xC8 } };
+static const PROPERTYKEY PKEY_Device_FriendlyName = { { 0xA45C254E, 0xDF1C, 0x4EFD, { 0x80, 0x20, 0x67, 0xD1, 0x46, 0xA8, 0x50, 0xE0 } }, 14 };
+// IMMDeviceEnumerator: 3 EnumAudioEndpoints, 4 GetDefaultAudioEndpoint, 5 GetDevice
+// IMMDeviceCollection: 3 GetCount, 4 Item
+// IMMDevice: 4 OpenPropertyStore, 5 GetId
+// IPropertyStore: 5 GetValue
+// IPolicyConfig (Windows 7 and later): 13 SetDefaultEndpoint(id, role)
+typedef HRESULT (*EnumFn)(void *, int, DWORD, void **);
+typedef HRESULT (*DefFn)(void *, int, int, void **);
+typedef HRESULT (*CountFn)(void *, UINT *);
+typedef HRESULT (*ItemFn)(void *, UINT, void **);
+typedef HRESULT (*StoreFn)(void *, DWORD, void **);
+typedef HRESULT (*IdFn)(void *, WCHAR **);
+typedef HRESULT (*GetValFn)(void *, const PROPERTYKEY *, PROPVARIANT *);
+typedef HRESULT (*SetDefFn)(void *, const WCHAR *, int);
+
+enum { eRender = 0, eConsole = 0, eMultimedia = 1, DEVICE_STATE_ACTIVE = 1, CLSCTX_ALL = 0x17, VT_LPWSTR = 31 };
+
+// ---- small string helpers ---------------------------------------------------------------------------------------------
+static int wlen(const WCHAR *s) { int n = 0; while (s && s[n]) n++; return n; }
+static void wcpy(WCHAR *d, const WCHAR *s, int cap) { int i = 0; while (s && s[i] && i < cap - 1) { d[i] = s[i]; i++; } d[i] = 0; }
+static void wcat(WCHAR *d, const WCHAR *s, int cap) { int n = wlen(d); wcpy(d + n, s, cap - n); }
+static int weq(const WCHAR *a, const WCHAR *b) { if (!a || !b) return 0; while (*a && *a == *b) { a++; b++; } return *a == *b; }
+static int whas(const WCHAR *s, const WCHAR *f) {
+  if (!s) return 0;
+  for (; *s; s++) { int i = 0; while (f[i] && s[i] == f[i]) i++; if (!f[i]) return 1; }
+  return 0;
+}
+// a device name into the page's address: UTF-8, then %XX for everything but letters and digits
+static void urlenc(WCHAR *d, const WCHAR *s, int cap) {
+  static const char hx[] = "0123456789ABCDEF"; int n = wlen(d);
+  for (int i = 0; s && s[i] && n < cap - 13; i++) {
+    unsigned c = s[i]; BYTE u[4]; int k = 0;
+    if (c >= 0xD800 && c <= 0xDBFF && s[i + 1] >= 0xDC00 && s[i + 1] <= 0xDFFF) { c = 0x10000 + ((c - 0xD800) << 10) + (s[i + 1] - 0xDC00); i++; }
+    if ((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) { d[n++] = (WCHAR)c; continue; }
+    if (c < 0x80) u[k++] = (BYTE)c;
+    else if (c < 0x800) { u[k++] = 0xC0 | (c >> 6); u[k++] = 0x80 | (c & 63); }
+    else if (c < 0x10000) { u[k++] = 0xE0 | (c >> 12); u[k++] = 0x80 | ((c >> 6) & 63); u[k++] = 0x80 | (c & 63); }
+    else { u[k++] = 0xF0 | (c >> 18); u[k++] = 0x80 | ((c >> 12) & 63); u[k++] = 0x80 | ((c >> 6) & 63); u[k++] = 0x80 | (c & 63); }
+    for (int j = 0; j < k; j++) { d[n++] = '%'; d[n++] = hx[u[j] >> 4]; d[n++] = hx[u[j] & 15]; }
+  }
+  d[n] = 0;
+}
+
+// ---- files: %LOCALAPPDATA%\ExoSpacePC\ ---------------------------------------------------------------------------------
+static WCHAR gDir[300], gRestore[340], gLast[340], gExe[300];
+static void filePath(WCHAR *out, const WCHAR *name) { wcpy(out, gDir, 340); wcat(out, L"\\", 340); wcat(out, name, 340); }
+static int fileWrite(const WCHAR *path, const WCHAR *a, const WCHAR *b) {   // "a\nb", UTF-16
+  HANDLE h = CreateFileW(path, 0x40000000 /*GENERIC_WRITE*/, 0, 0, 2 /*CREATE_ALWAYS*/, 0x80, 0);
+  if (h == (HANDLE)-1) return 0;
+  DWORD w; WCHAR nl = '\n';
+  WriteFile(h, a, wlen(a) * 2, &w, 0); WriteFile(h, &nl, 2, &w, 0); if (b) WriteFile(h, b, wlen(b) * 2, &w, 0);
+  FlushFileBuffers(h); CloseHandle(h); return 1;
+}
+static int fileRead(const WCHAR *path, WCHAR *a, WCHAR *b, int cap) {
+  static WCHAR buf[2048]; HANDLE h = CreateFileW(path, 0x80000000 /*GENERIC_READ*/, 1, 0, 3 /*OPEN_EXISTING*/, 0x80, 0);
+  if (h == (HANDLE)-1) return 0;
+  DWORD r = 0; ReadFile(h, buf, sizeof(buf) - 2, &r, 0); CloseHandle(h);
+  buf[r / 2] = 0; int i = 0, j = 0;
+  while (buf[i] && buf[i] != '\n' && j < cap - 1) a[j++] = buf[i++];
+  a[j] = 0; if (buf[i] == '\n') i++;
+  if (b) wcpy(b, buf + i, cap);
+  return a[0] != 0;
+}
+
+// ---- RunOnce: put the output back at the next sign-in if this program never got to do it -----------------------------
+#define HKCU ((HKEY)(unsigned long long)0x80000001)
+static const WCHAR RUNONCE[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce", RUNVAL[] = L"ExoSpacePC-restore";
+static void runOnce(int on) {
+  HKEY k; if (RegCreateKeyExW(HKCU, RUNONCE, 0, 0, 0, 0x20006 /*KEY_WRITE*/, 0, &k, 0)) return;
+  if (on) { static WCHAR cmd[400]; cmd[0] = 0; wcat(cmd, L"\"", 400); wcat(cmd, gExe, 400); wcat(cmd, L"\" --restore", 400);
+    RegSetValueExW(k, RUNVAL, 0, 1 /*REG_SZ*/, (const BYTE *)cmd, (wlen(cmd) + 1) * 2); }
+  else RegDeleteValueW(k, RUNVAL);
+  RegCloseKey(k);
+}
+
+// ---- audio devices ------------------------------------------------------------------------------------------------------
+static void *gEnum;
+static int setDefault(const WCHAR *id) {
+  void *pc = 0; int ok = 0;
+  if (CoCreateInstance(&CLSID_PolicyConfigClient, 0, CLSCTX_ALL, &IID_IPolicyConfig, &pc) == 0 && pc) {
+    ok = CALL(pc, 13, SetDefFn, id, eConsole) == 0;
+    ok = (CALL(pc, 13, SetDefFn, id, eMultimedia) == 0) && ok;
+    REL(pc);
+  }
+  return ok;
+}
+static void devName(void *dev, WCHAR *out, int cap) {
+  void *ps = 0; PROPVARIANT v; memset(&v, 0, sizeof v); out[0] = 0;
+  if (CALL(dev, 4, StoreFn, 0 /*STGM_READ*/, &ps) == 0 && ps) {
+    if (CALL(ps, 5, GetValFn, &PKEY_Device_FriendlyName, &v) == 0 && v.vt == VT_LPWSTR) wcpy(out, v.u.pwsz, cap);
+    PropVariantClear(&v); REL(ps);
+  }
+}
+static int devId(void *dev, WCHAR *out, int cap) {
+  WCHAR *id = 0; out[0] = 0;
+  if (CALL(dev, 5, IdFn, &id) == 0 && id) { wcpy(out, id, cap); CoTaskMemFree(id); }
+  return out[0] != 0;
+}
+static int isCable(const WCHAR *name) { return whas(name, L"CABLE Input") || whas(name, L"VB-Audio Virtual Cable"); }
+static int findCable(WCHAR *id, int cap) {   // an active playback device named "CABLE Input (VB-Audio Virtual Cable)"
+  void *col = 0; UINT n = 0; int found = 0; static WCHAR nm[260];
+  if (CALL(gEnum, 3, EnumFn, eRender, DEVICE_STATE_ACTIVE, &col) || !col) return 0;
+  CALL(col, 3, CountFn, &n);
+  for (UINT i = 0; i < n && !found; i++) {
+    void *d = 0; if (CALL(col, 4, ItemFn, i, &d) || !d) continue;
+    devName(d, nm, 260);
+    if (whas(nm, L"CABLE Input")) found = devId(d, id, cap);
+    REL(d);
+  }
+  REL(col); return found;
+}
+static int getDefault(WCHAR *id, WCHAR *name, int cap) {
+  void *d = 0; id[0] = name[0] = 0;
+  if (CALL(gEnum, 4, DefFn, eRender, eMultimedia, &d) || !d) return 0;
+  devId(d, id, cap); devName(d, name, cap); REL(d); return id[0] != 0;
+}
+
+// put the output back to what the restore file says, then forget it
+static int restore(void) {
+  static WCHAR id[512], nm[512];
+  if (!fileRead(gRestore, id, nm, 512)) { DeleteFileW(gRestore); return 0; }
+  int ok = setDefault(id);
+  DeleteFileW(gRestore); runOnce(0);
+  return ok;
+}
+
+static int findBrowser(WCHAR *out, int cap) {
+  static const WCHAR *c[] = {
+    L"%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe", L"%ProgramFiles(x86)%\\Google\\Chrome\\Application\\chrome.exe",
+    L"%LOCALAPPDATA%\\Google\\Chrome\\Application\\chrome.exe", L"%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe",
+    L"%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe" };
+  for (int i = 0; i < 5; i++) { ExpandEnvironmentStringsW(c[i], out, cap); if (GetFileAttributesW(out) != 0xFFFFFFFF) return 1; }
+  return 0;
+}
+
+static const WCHAR TITLE[] = L"ExoSpace パソコン全体";
+static void say(const WCHAR *t, UINT icon) { MessageBoxW(0, t, TITLE, icon); }
+
+void start(void) {
+  WCHAR *cl = GetCommandLineW(); int restoreOnly = whas(cl, L"--restore");
+  CoInitializeEx(0, 2 /*COINIT_APARTMENTTHREADED*/);
+  ExpandEnvironmentStringsW(L"%LOCALAPPDATA%\\ExoSpacePC", gDir, 300); CreateDirectoryW(gDir, 0);
+  filePath(gRestore, L"restore.txt"); filePath(gLast, L"last-device.txt");
+  GetModuleFileNameW(0, gExe, 300);
+
+  if (restoreOnly) { restore(); ExitProcess(0); }      // RunOnce at sign-in after a crash / power cut
+  CreateMutexW(0, 0, L"ExoSpacePC.Launcher");
+  if (GetLastError() == 183 /*ERROR_ALREADY_EXISTS*/) { say(L"すでに起動しています。開いている ExoSpace のウィンドウを使ってください。", 0x40); ExitProcess(0); }
+  restore();                                           // left over from a crash: put it back first
+
+  if (CoCreateInstance(&CLSID_MMDeviceEnumerator, 0, CLSCTX_ALL, &IID_IMMDeviceEnumerator, &gEnum) || !gEnum) {
+    say(L"Windows の音声機器を調べられませんでした。", 0x10); ExitProcess(1);
+  }
+  static WCHAR cable[512], cur[512], curName[512], orig[512], origName[512], browser[400], cmd[4096], prof[340];
+  if (!findCable(cable, 512)) {
+    if (MessageBoxW(0, L"VB-CABLE が見つかりません。\n\nVB-CABLE (無料) を入れて、パソコンを再起動してから、もう一度起動してください。\n\nダウンロードのページを開きますか?", TITLE, 0x34 /*YESNO|EXCLAMATION*/) == 6)
+      ShellExecuteW(0, L"open", L"https://vb-audio.com/Cable/", 0, 0, 1);
+    ExitProcess(0);
+  }
+  if (!findBrowser(browser, 400)) { say(L"Chrome も Edge も見つかりませんでした。どちらかを入れてから起動してください。", 0x10); ExitProcess(0); }
+
+  getDefault(cur, curName, 512);
+  if (cur[0] && !weq(cur, cable) && !isCable(curName)) { wcpy(orig, cur, 512); wcpy(origName, curName, 512); fileWrite(gLast, orig, origName); }
+  else fileRead(gLast, orig, origName, 512);           // already on CABLE: go back to the device used last time
+
+  if (orig[0]) { fileWrite(gRestore, orig, origName); runOnce(1); }   // written before switching, so a crash can be undone
+  if (!setDefault(cable)) {
+    DeleteFileW(gRestore); runOnce(0);
+    say(L"Windows の出力を CABLE Input に切り替えられませんでした。\n手動で CABLE Input にして、ブラウザで ExoSpace の「パソコン全体の音」を使ってください。", 0x30);
+    ExitProcess(0);
+  }
+
+  // a window of its own (own profile), so this program can tell when it is closed
+  filePath(prof, L"browser");
+  cmd[0] = 0;
+  wcat(cmd, L"\"", 4096); wcat(cmd, browser, 4096); wcat(cmd, L"\" --user-data-dir=\"", 4096); wcat(cmd, prof, 4096);
+  wcat(cmd, L"\" --no-first-run --no-default-browser-check --autoplay-policy=no-user-gesture-required --window-size=560,900 --app=\"https://menya-oasis.github.io/exospace-audio/#pc", 4096);
+  if (origName[0]) { wcat(cmd, L"&out=", 4096); urlenc(cmd, origName, 4000); }
+  wcat(cmd, L"\"", 4096);
+  STARTUPINFOW si; PROCESS_INFORMATION pi; memset(&si, 0, sizeof si); memset(&pi, 0, sizeof pi); si.cb = sizeof si;
+  if (CreateProcessW(0, cmd, 0, 0, 0, 0, 0, 0, &si, &pi)) {
+    WaitForSingleObject(pi.hProcess, 0xFFFFFFFF);
+    CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+  } else say(L"ブラウザを開けませんでした。出力を元に戻して終わります。", 0x30);
+
+  if (orig[0]) {
+    if (!restore()) say(L"Windows の出力を元の機器に戻せませんでした。タスクバーのスピーカーから、いつもの機器を選び直してください。", 0x30);
+  } else say(L"元の出力機器が分からなかったため、出力は CABLE Input のままです。タスクバーのスピーカーから、いつもの機器を選び直してください。", 0x30);
+  REL(gEnum);
+  ExitProcess(0);
+}

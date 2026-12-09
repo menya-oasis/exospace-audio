@@ -197,12 +197,14 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   <section class="group" aria-label="パソコン全体の音" id="pcSec" hidden>
     <h2>パソコン全体の音 (VB-CABLE)</h2>
     <div class="hint">パソコンで鳴るすべての音 (ほかのアプリ・ゲーム・動画) に空間処理を掛けて、ここから鳴らします。Chrome / Edge で使えます。</div>
+    <div class="msg" id="pcLaunch" hidden>ExoSpacePC から開きました。Windows の出力は CABLE Input に切り替わっています。<b>このウィンドウを閉じると、元の機器に自動で戻ります。</b></div>
     <ol class="hint" id="pcSteps">
       <li>VB-CABLE (無料) を 1 回だけ入れます: <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener">vb-audio.com/Cable</a> → 「Download」→ 中の <b>VBCABLE_Setup_x64.exe</b> を右クリック →「管理者として実行」→ 入れ終わったら再起動。</li>
       <li>Windows の出力を <b>CABLE Input</b> にします (タスクバー右下のスピーカー → 出力の一覧から選ぶ)。この時点ではパソコンの音が聞こえなくなりますが、正常です。</li>
       <li>下の「機器を探す」を押し、マイクの使用を「許可」します (CABLE の音を受け取るためで、マイクの音は使いません)。</li>
       <li>「受け取る」が <b>CABLE Output</b>、「鳴らす先」がいつもの DAC やヘッドホンになっているのを確かめて、「開始」を押します。</li>
     </ol>
+    <div class="hint" id="pcAuto">出力の切り替えと戻しを自動にしたいときは、<a href="pc-launcher/ExoSpacePC.zip" download>ExoSpacePC.zip</a> (Windows 用・約 60 KB) を使ってください。中の ExoSpacePC.exe を起動すると、出力を CABLE Input にしてこの画面を専用のウィンドウで開き、そのウィンドウを閉じると元の機器に戻します (上の 2 と、毎回の切り替えが要らなくなります)。初めての起動では Windows の警告が出ます (署名のない小さなアプリのため):「詳細情報」→「実行」で進めてください。</div>
     <div class="row"><button class="btn" id="pcFind" type="button">機器を探す</button></div>
     <div id="pcDev" hidden>
       <div class="ctl"><label for="pcIn">受け取る (CABLE Output)</label><select id="pcIn"></select></div>
@@ -7158,7 +7160,7 @@ async function useStream(stream, title, kind) {
   // resume() can stay pending for ever when the browser wants a click first, so never wait on it here
   if (ctx.state !== 'running') ctx.resume().catch(() => { /* the button below asks for the click */ });
   ctx.onstatechange = () => { if (capStream) capUi(capTxtNow(), true); };
-  capUi(capKind === 'pc' ? '処理中。パソコンの音は、ここで空間処理されてから選んだ機器で鳴ります。このタブは閉じないでください。' : '取り込み中。元のタブの音は消え、こちらから空間処理した音が出ます。やめるときは下のボタン。', true);
+  capUi(capKind === 'pc' ? (PC_LAUNCH ? '処理中。パソコンの音は、ここで空間処理されてから選んだ機器で鳴ります。終わるときは、このウィンドウを閉じてください (出力が元に戻ります)。' : '処理中。パソコンの音は、ここで空間処理されてから選んだ機器で鳴ります。このタブは閉じないでください。') : '取り込み中。元のタブの音は消え、こちらから空間処理した音が出ます。やめるときは下のボタン。', true);
   capWatch(); updateStatus();
 }
 // what arrives from the tab: shows the level, and says why nothing is heard (no sound from the tab, page muted, ...)
@@ -7191,7 +7193,7 @@ function stopCapture(silent) {
   if (capSrc) { try { capSrc.disconnect(); } catch (e) { /* ignore */ } capSrc = null; }
   if (capStream) { for (const t of capStream.getTracks()) { t.onended = null; t.stop(); } capStream = null; }
   if (wasPc) { window.removeEventListener('beforeunload', pcLeave); pcSink(''); }
-  if (!silent) capUi(wasPc ? '止めました。Windows の出力を元の機器 (DAC など) に戻してください。戻さないと、パソコンの音が出ないままです。' : '取り込みをやめました。タブの音は元に戻ります。', false);
+  if (!silent) capUi(wasPc ? (PC_LAUNCH ? '止めました。このウィンドウを閉じると、Windows の出力が元の機器に戻ります。続けるときは「開始」。' : '止めました。Windows の出力を元の機器 (DAC など) に戻してください。戻さないと、パソコンの音が出ないままです。') : '取り込みをやめました。タブの音は元に戻ります。', false);
   else { for (const id of ['capStop', 'capResume', 'pcStop', 'pcResume']) $(id).hidden = true; if (CAN_SHARE) $('capStart').hidden = false; $('pcGo').hidden = $('pcDev').hidden; }
   capKind = 'tab';
 }
@@ -7216,6 +7218,8 @@ if (EXT) {
 // default output (browsers do not allow that), so switching to CABLE and back is the listener's step; the page says so.
 const CAN_PC = CAN_SHARE && !!(window.AudioContext && AudioContext.prototype.setSinkId) && !!navigator.mediaDevices.enumerateDevices;
 const isCable = (label) => /CABLE|VB-Audio/i.test(label || '');
+// opened by ExoSpacePC.exe (#pc&out=<the Windows output before it switched to CABLE>): it switches back when this window closes
+const PC_HASH = new URLSearchParams(location.hash.slice(1)), PC_LAUNCH = CAN_PC && PC_HASH.has('pc'), PC_OUT = PC_HASH.get('out') || '';
 function pcLeave(ev) { ev.preventDefault(); ev.returnValue = ''; }   // closing the tab while running: the browser asks first
 async function pcSink(id) { try { if (ctx && ctx.setSinkId && ctx.sinkId !== id) await ctx.setSinkId(id); return true; } catch (e) { return e; } }
 async function pcFind() {
@@ -7231,12 +7235,15 @@ async function pcFind() {
   $('pcOut').innerHTML = outs.map((d, i) => opt(d, i, '出力')).join('');
   const cab = ins.find((d) => S.pc_in === d.deviceId) || ins.find((d) => /CABLE Output/i.test(d.label)) || ins.find((d) => isCable(d.label));
   if (cab) $('pcIn').value = cab.deviceId;
-  if (outs.some((d) => d.deviceId === S.pc_out)) $('pcOut').value = S.pc_out;
+  const was = PC_LAUNCH && PC_OUT && (outs.find((d) => d.label === PC_OUT) || outs.find((d) => d.label.includes(PC_OUT) || PC_OUT.includes(d.label)));
+  if (was) $('pcOut').value = was.deviceId;                                 // the device Windows was on a moment ago
+  else if (outs.some((d) => d.deviceId === S.pc_out)) $('pcOut').value = S.pc_out;
   $('pcDev').hidden = false;
   if (!cab) msg('CABLE Output が見つかりません。VB-CABLE を入れて、パソコンを再起動してから、もう一度「機器を探す」を押してください。');
   else if (!outs.length) msg('鳴らす先の機器が見つかりません。DAC やヘッドホンをつないでから、もう一度押してください。');
   else msg('');
   $('pcGo').hidden = !!capStream || !cab || !outs.length;
+  return !!cab && outs.length > 0;
 }
 async function pcStart() {
   const inId = $('pcIn').value, outId = $('pcOut').value, outLabel = $('pcOut').selectedOptions[0] ? $('pcOut').selectedOptions[0].textContent : '';
@@ -7255,13 +7262,18 @@ async function pcStart() {
   const tr = stream.getAudioTracks()[0], st = tr && tr.getSettings ? tr.getSettings() : {};
   if (!isCable($('pcIn').selectedOptions[0] ? $('pcIn').selectedOptions[0].textContent : '')) $('pcTxt').textContent += ' (注意: 受け取る機器が CABLE Output ではありません。マイクなどの音が処理されています。)';
   if (st.channelCount === 1) $('pcTxt').textContent += ' (注意: CABLE がモノラルで届いています。Windows のサウンド設定で CABLE Output を 2ch にしてください。)';
-  window.addEventListener('beforeunload', pcLeave);
+  if (!PC_LAUNCH) window.addEventListener('beforeunload', pcLeave);   // with the launcher, closing is how it ends
 }
 if (CAN_PC) {
   $('pcSec').hidden = false;
   $('pcFind').onclick = pcFind; $('pcGo').onclick = pcStart;
   $('pcStop').onclick = () => { if (capKind === 'pc' && capStream) stopCapture(false); };
   $('pcResume').onclick = async () => { try { await ctx.resume(); } catch (e) { /* ignore */ } capUi(capTxtNow(), !!capStream); };
+  if (PC_LAUNCH) {
+    $('pcLaunch').hidden = false; $('pcSteps').hidden = true; $('pcAuto').hidden = true; $('capSec').hidden = true;
+    document.title = 'ExoSpace パソコン全体';
+    setTimeout(async () => { if (await pcFind()) pcStart(); }, 300);   // the first time, the browser asks for the microphone here
+  }
 }
 
 // ---- library (IndexedDB) + queue ---------------------------------------------------------------------------------
