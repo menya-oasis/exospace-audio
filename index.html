@@ -7115,14 +7115,23 @@ function upFactor(R) {   // 96 / 192 / 384 kHz -> 48 kHz x 2 / 4 / 8 ; 88.2 / 17
 }
 // resume() stays pending until the browser allows sound (a click); never let that hold up the rest
 const resumeCtx = () => Promise.race([ctx.resume().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
-async function initAudio() {
+// a context on a given output device (Chrome / Edge 110+): it then runs at THAT device's rate, which is what the
+// upsampling needs in the PC mode (the Windows default there is CABLE at 48 kHz, the DAC may be at 384 kHz)
+function newCtx(opt, sink) {
+  if (sink) { try { return new AudioContext(Object.assign({ sinkId: sink }, opt)); } catch (e) { /* older browser: below */ } }
+  return new AudioContext(opt);
+}
+async function sinkRate(sink) {   // the rate a context on that device would get, without keeping it
+  try { const t = newCtx({ latencyHint: 'playback' }, sink); const r = t.sampleRate; t.close().catch(() => {}); return r; } catch (e) { return 0; }
+}
+async function initAudio(sink) {
   if (ctx) { if (ctx.state === 'suspended') await resumeCtx(); return; }
   // The context follows the output device's rate. A DAC set to 352.8 / 384 kHz (or 192 kHz) would make every stage
   // run 4-8 times the work (overload, no sound) and the PC-style FIR, designed with a fixed number of taps, far too
   // short. Above 96 kHz the page asks for 48 kHz instead; the browser converts to the device rate on the way out.
-  ctx = new AudioContext({ latencyHint: 'playback' });
+  ctx = newCtx({ latencyHint: 'playback' }, sink);
   UPN = S.upsample ? upFactor(ctx.sampleRate) : 1;
-  if (UPN === 1 && ctx.sampleRate > 96000) { const hi = ctx.sampleRate; ctx.close().catch(() => {}); ctx = new AudioContext({ latencyHint: 'playback', sampleRate: 48000 }); devRate = hi; }
+  if (UPN === 1 && ctx.sampleRate > 96000) { const hi = ctx.sampleRate; ctx.close().catch(() => {}); ctx = newCtx({ latencyHint: 'playback', sampleRate: 48000 }, sink); devRate = hi; }
   const src = ctx.createMediaElementSource(audio); inGain = ctx.createGain(); src.connect(inGain);
   try {
     let url;
@@ -7280,7 +7289,7 @@ function capWatch() {
       eS = 0.8 * eS + 0.2 * s2; eM = 0.8 * eM + 0.2 * m2; pL = Math.max(a, pL * 0.9); pR = Math.max(b, pR * 0.9);
       const st = tr && tr.getSettings ? tr.getSettings() : {}, sd = 10 * Math.log10((eS + 1e-12) / (eM + 1e-12));
       const f = (v) => (v > 1e-5 ? (20 * Math.log10(v)).toFixed(0) : '−∞');
-      lv.textContent += ` (左 ${f(pL)} / 右 ${f(pR)} dBFS)・左右の違い: ` + (eM < 1e-7 ? '—' : sd < -45 ? 'なし (モノラルで届いています)' : sd.toFixed(0) + ' dB (ステレオ)')
+      lv.textContent += ` (左 ${f(pL)} / 右 ${f(pR)} dBFS)・左右の違い: ` + (st.channelCount === 1 ? 'なし (1ch・モノラルで届いています)' : eM < 1e-7 ? '—' : sd < -45 ? 'なし (モノラルで届いています)' : sd.toFixed(0) + ' dB (ステレオ)')
         + `・受け取り ${st.channelCount || '?'}ch ${st.sampleRate ? (st.sampleRate / 1000) + ' kHz' : ''} → 処理 ${(engFs() / 1000)} kHz${UPN > 1 ? ` → ${UPN}倍 ${(ctx.sampleRate / 1000)} kHz` : ''}`;
       if (db > -90 && db < -24 && Date.now() - t0 > 3000) lv.textContent += '・音が小さめです: Windows の音量を 100% にすると、ふだんと同じ大きさで処理されます。';
     }
@@ -7364,7 +7373,14 @@ async function pcStart() {
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: inId }, echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 } }, video: false });
   } catch (e) { return say('受け取れませんでした: ' + (e && e.message ? e.message : e)); }
-  await initAudio(); stopCapture(true);
+  if (!ctx) await initAudio(outId);  // made on the DAC itself: its rate (and the upsampling) follows the DAC, not CABLE
+  else if (S.upsample && upFactor(await sinkRate(outId)) !== UPN) {
+    // the audio was already started on another device / rate: start again on the DAC (the page reloads and goes on)
+    for (const t of stream.getTracks()) t.stop();
+    try { sessionStorage.setItem('exo.pcAuto', '1'); } catch (e) { /* ignore */ }
+    say('DAC の周波数に合わせて読み込み直します…'); setTimeout(() => location.reload(), 300); return;
+  }
+  stopCapture(true);
   const r = await pcSink(outId);     // the real DAC first, so nothing ever plays back into CABLE
   if (r !== true) { for (const t of stream.getTracks()) t.stop(); return say('鳴らす先を切り替えられませんでした: ' + (r && r.message ? r.message : r) + '。Chrome / Edge を最新にしてください。'); }
   try { await useStream(stream, 'パソコン全体の音', 'pc'); } catch (e) { pcSink(''); return say('始められませんでした: ' + (e && e.message ? e.message : e)); }
@@ -7378,6 +7394,8 @@ if (CAN_PC) {
   $('pcFind').onclick = pcFind; $('pcGo').onclick = pcStart;
   $('pcStop').onclick = () => { if (capKind === 'pc' && capStream) stopCapture(false); };
   $('pcResume').onclick = async () => { try { await ctx.resume(); } catch (e) { /* ignore */ } capUi(capTxtNow(), !!capStream); };
+  let pcAuto = false; try { pcAuto = sessionStorage.getItem('exo.pcAuto') === '1'; sessionStorage.removeItem('exo.pcAuto'); } catch (e) { /* ignore */ }
+  if (pcAuto && !PC_LAUNCH) setTimeout(async () => { if (await pcFind()) pcStart(); }, 300);   // after the reload above
   if (PC_LAUNCH) {
     $('pcLaunch').hidden = false; $('pcSteps').hidden = true; $('pcAuto').hidden = true; $('capSec').hidden = true;
     document.title = 'ExoSpace パソコン全体';
