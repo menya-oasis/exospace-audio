@@ -194,6 +194,27 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     <div class="hint" id="capLvl" hidden></div>
   </section>
 
+  <section class="group" aria-label="パソコン全体の音" id="pcSec" hidden>
+    <h2>パソコン全体の音 (VB-CABLE)</h2>
+    <div class="hint">パソコンで鳴るすべての音 (ほかのアプリ・ゲーム・動画) に空間処理を掛けて、ここから鳴らします。Chrome / Edge で使えます。</div>
+    <ol class="hint" id="pcSteps">
+      <li>VB-CABLE (無料) を 1 回だけ入れます: <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener">vb-audio.com/Cable</a> → 「Download」→ 中の <b>VBCABLE_Setup_x64.exe</b> を右クリック →「管理者として実行」→ 入れ終わったら再起動。</li>
+      <li>Windows の出力を <b>CABLE Input</b> にします (タスクバー右下のスピーカー → 出力の一覧から選ぶ)。この時点ではパソコンの音が聞こえなくなりますが、正常です。</li>
+      <li>下の「機器を探す」を押し、マイクの使用を「許可」します (CABLE の音を受け取るためで、マイクの音は使いません)。</li>
+      <li>「受け取る」が <b>CABLE Output</b>、「鳴らす先」がいつもの DAC やヘッドホンになっているのを確かめて、「開始」を押します。</li>
+    </ol>
+    <div class="row"><button class="btn" id="pcFind" type="button">機器を探す</button></div>
+    <div id="pcDev" hidden>
+      <div class="ctl"><label for="pcIn">受け取る (CABLE Output)</label><select id="pcIn"></select></div>
+      <div class="ctl"><label for="pcOut">鳴らす先 (DAC・ヘッドホン)</label><select id="pcOut"></select></div>
+    </div>
+    <div class="row"><button class="btn" id="pcGo" type="button" hidden>開始</button><button class="btn" id="pcResume" type="button" hidden>ここを押して音を出す</button><button class="btn" id="pcStop" type="button" hidden>止める</button></div>
+    <div class="msg" id="pcTxt" role="status" hidden></div>
+    <div class="err" id="pcWarn" role="status" hidden></div>
+    <div class="hint" id="pcLvl" hidden></div>
+    <div class="hint">使い終わったら「止める」を押して、Windows の出力を元の機器 (DAC など) に戻してください。戻さないと、パソコンの音が出ないままです。音の遅れは 0.05 秒前後あるので、動画では口の動きと声が少しずれます。CABLE と DAC は、Windows の設定でどちらも 48000 Hz にしておくのがおすすめです。</div>
+  </section>
+
   <section class="group" aria-label="ライブラリ" id="libSec">
     <h2>ライブラリ <span class="num" id="libCount"></span></h2>
     <div class="hint">一度取り込んだ曲はこの端末に保存され、次からは選び直さずに探して再生できます。どの曲も、空間処理を通して鳴ります。</div>
@@ -6715,7 +6736,7 @@ function resolveGeo() {
 // ---- audio graph --------------------------------------------------------------------------------------------------
 const audio = $('audio');
 let ctx = null, node = null, fallback = null, engineMain = null, mode = '', inGain = null;
-let capStream = null, capSrc = null;   // tab capture (below)
+let capStream = null, capSrc = null, capKind = 'tab';   // tab capture / the whole PC through VB-CABLE (below)
 const EXT = !!(typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.id);   // running as the Chrome / Edge extension page
 let pushTimer = 0;
 
@@ -7102,9 +7123,14 @@ function updateStatus() {
 
 // ---- tab capture (extension only): the sound of another tab goes through the same engine ---------------------------
 function capUi(msg, running) {
+  if (capKind === 'pc') {
+    $('pcTxt').hidden = !msg; $('pcTxt').textContent = msg; $('pcStop').hidden = !running; $('pcGo').hidden = running || $('pcDev').hidden;
+    $('pcResume').hidden = !(running && ctx && ctx.state !== 'running'); return;
+  }
   $('capTxt').textContent = msg; $('capStop').hidden = !running; if (CAN_SHARE) $('capStart').hidden = running;
   $('capResume').hidden = !(running && ctx && ctx.state !== 'running');
 }
+const capTxtNow = () => (capKind === 'pc' ? $('pcTxt') : $('capTxt')).textContent;
 async function startCapture(streamId, title) {   // extension: a handle from chrome.tabCapture
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { mandatory: { chromeMediaSource: 'tab', chromeMediaSourceId: streamId } }, video: false });
@@ -7123,16 +7149,16 @@ async function startShare() {   // web page: the browser's own "share a tab" pic
   }
   try { await useStream(stream, 'タブの音'); } catch (e) { capUi('取り込めませんでした: ' + (e && e.message ? e.message : e), false); }
 }
-async function useStream(stream, title) {
+async function useStream(stream, title, kind) {
   await initAudio(); stopCapture(true); audio.pause();
-  capStream = stream; capSrc = ctx.createMediaStreamSource(new MediaStream(stream.getAudioTracks())); capSrc.connect(inGain);
+  capKind = kind || 'tab'; capStream = stream; capSrc = ctx.createMediaStreamSource(new MediaStream(stream.getAudioTracks())); capSrc.connect(inGain);
   const tr = stream.getAudioTracks()[0]; if (tr) tr.onended = () => stopCapture(false);
   for (const v of stream.getVideoTracks()) v.onended = () => stopCapture(false);     // "stop sharing" in the browser bar
-  $('trackTitle').textContent = title || 'タブの音'; $('trackSub').textContent = 'タブから取り込み中';
+  $('trackTitle').textContent = title || 'タブの音'; $('trackSub').textContent = capKind === 'pc' ? 'パソコン全体の音を処理中' : 'タブから取り込み中';
   // resume() can stay pending for ever when the browser wants a click first, so never wait on it here
   if (ctx.state !== 'running') ctx.resume().catch(() => { /* the button below asks for the click */ });
-  ctx.onstatechange = () => { if (capStream) capUi($('capTxt').textContent, true); };
-  capUi('取り込み中。元のタブの音は消え、こちらから空間処理した音が出ます。やめるときは下のボタン。', true);
+  ctx.onstatechange = () => { if (capStream) capUi(capTxtNow(), true); };
+  capUi(capKind === 'pc' ? '処理中。パソコンの音は、ここで空間処理されてから選んだ機器で鳴ります。このタブは閉じないでください。' : '取り込み中。元のタブの音は消え、こちらから空間処理した音が出ます。やめるときは下のボタン。', true);
   capWatch(); updateStatus();
 }
 // what arrives from the tab: shows the level, and says why nothing is heard (no sound from the tab, page muted, ...)
@@ -7146,27 +7172,34 @@ function capWatch() {
     capAn.getFloatTimeDomainData(buf); let pk = 0; for (const v of buf) pk = Math.max(pk, Math.abs(v));
     if (pk > 1e-4) lastSound = Date.now();
     const db = pk > 0 ? 20 * Math.log10(pk) : -Infinity, tr = capStream.getAudioTracks()[0];
-    $('capLvl').hidden = false; $('capLvl').textContent = 'タブから届いている音: ' + (isFinite(db) && db > -90 ? db.toFixed(0) + ' dBFS' : '無音');
+    const pc = capKind === 'pc', lv = $(pc ? 'pcLvl' : 'capLvl'), wn = $(pc ? 'pcWarn' : 'capWarn');
+    lv.hidden = false; lv.textContent = (pc ? 'CABLE から届いている音: ' : 'タブから届いている音: ') + (isFinite(db) && db > -90 ? db.toFixed(0) + ' dBFS' : '無音');
     let w = '';
     if (ctx.state !== 'running') w = '音を出すにはクリックが必要です。「ここを押して音を出す」を押してください。';
+    else if (pc && tr && tr.readyState === 'ended') w = 'CABLE の受け取りが止まりました (機器が外れたか、ほかのアプリが使い始めた)。もう一度「開始」を押してください。';
+    else if (pc) { if (Date.now() - Math.max(t0, lastSound) > 4000) w = 'CABLE から音が届いていません。Windows の出力が「CABLE Input」になっているか、何かを再生しているかを確かめてください。'; }
     else if (tr && tr.readyState === 'ended') w = 'タブの共有が終わっています。もう一度「タブの音を取り込む」を押してください。';
     else if (tr && tr.muted) w = 'ブラウザがタブの音を止めています (タブが閉じたか、別のページに移った)。タブを確かめて、もう一度取り込んでください。';
     else if (Date.now() - Math.max(t0, lastSound) > 3000) w = 'タブから音が届いていません。取り込んだタブで動画を再生していますか。違うタブを選んだ時や、そのタブがミュート (タブの上で右クリック →「サイトをミュート」) の時もこうなります。';
-    $('capWarn').hidden = !w; $('capWarn').textContent = w;
+    wn.hidden = !w; wn.textContent = w;
   }, 500);
 }
 function stopCapture(silent) {
   clearInterval(capTimer); capTimer = 0; if (capAn) { try { capAn.disconnect(); } catch (e) { /* ignore */ } capAn = null; }
-  $('capWarn').hidden = true; $('capLvl').hidden = true;
+  for (const id of ['capWarn', 'capLvl', 'pcWarn', 'pcLvl']) $(id).hidden = true;
+  const wasPc = capKind === 'pc' && !!capStream;
   if (capSrc) { try { capSrc.disconnect(); } catch (e) { /* ignore */ } capSrc = null; }
   if (capStream) { for (const t of capStream.getTracks()) { t.onended = null; t.stop(); } capStream = null; }
-  if (!silent) capUi('取り込みをやめました。タブの音は元に戻ります。', false);
+  if (wasPc) { window.removeEventListener('beforeunload', pcLeave); pcSink(''); }
+  if (!silent) capUi(wasPc ? '止めました。Windows の出力を元の機器 (DAC など) に戻してください。戻さないと、パソコンの音が出ないままです。' : '取り込みをやめました。タブの音は元に戻ります。', false);
+  else { for (const id of ['capStop', 'capResume', 'pcStop', 'pcResume']) $(id).hidden = true; if (CAN_SHARE) $('capStart').hidden = false; $('pcGo').hidden = $('pcDev').hidden; }
+  capKind = 'tab';
 }
 const CAN_SHARE = !EXT && !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) && !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 if (EXT || CAN_SHARE) {
   $('capSec').hidden = false;
   $('capStop').onclick = () => stopCapture(false);
-  $('capResume').onclick = async () => { try { await ctx.resume(); } catch (e) { /* ignore */ } capUi($('capTxt').textContent, !!capStream); };
+  $('capResume').onclick = async () => { try { await ctx.resume(); } catch (e) { /* ignore */ } capUi(capTxtNow(), !!capStream); };
 }
 if (CAN_SHARE) {
   $('capStart').hidden = false; $('capStart').onclick = startShare;
@@ -7176,6 +7209,59 @@ if (EXT) {
   chrome.runtime.onMessage.addListener((m) => { if (m && m.type === 'capture') startCapture(m.streamId, m.title); });
   const h = new URLSearchParams(location.hash.slice(1));
   if (h.get('cap')) { const id = h.get('cap'), tt = h.get('title') || ''; history.replaceState(null, '', location.pathname); startCapture(id, tt); }
+}
+
+// ---- the whole PC through VB-CABLE: Windows plays into "CABLE Input", this page takes "CABLE Output" like a microphone,
+// runs it through the same engine and plays it on the real DAC (AudioContext.setSinkId). The page cannot change the Windows
+// default output (browsers do not allow that), so switching to CABLE and back is the listener's step; the page says so.
+const CAN_PC = CAN_SHARE && !!(window.AudioContext && AudioContext.prototype.setSinkId) && !!navigator.mediaDevices.enumerateDevices;
+const isCable = (label) => /CABLE|VB-Audio/i.test(label || '');
+function pcLeave(ev) { ev.preventDefault(); ev.returnValue = ''; }   // closing the tab while running: the browser asks first
+async function pcSink(id) { try { if (ctx && ctx.setSinkId && ctx.sinkId !== id) await ctx.setSinkId(id); return true; } catch (e) { return e; } }
+async function pcFind() {
+  const msg = (t) => { capKind = 'pc'; capUi(t, !!capStream); };
+  try { const t = await navigator.mediaDevices.getUserMedia({ audio: true }); for (const x of t.getTracks()) x.stop(); }
+  catch (e) { msg('マイクの使用が許可されませんでした。アドレスバー左の鍵のマークからマイクを「許可」にして、もう一度押してください (CABLE の音を受け取るためで、マイクの音は使いません)。'); return; }
+  const list = await navigator.mediaDevices.enumerateDevices();
+  const ins = list.filter((d) => d.kind === 'audioinput' && d.deviceId !== 'default' && d.deviceId !== 'communications');
+  const outs = list.filter((d) => d.kind === 'audiooutput' && d.deviceId !== 'default' && d.deviceId !== 'communications' && !isCable(d.label));
+  // "default" follows the Windows setting, which is CABLE Input while this runs (that would loop), so only real devices are offered
+  const opt = (d, i, what) => `<option value="${d.deviceId}">${(d.label || what + ' ' + (i + 1)).replace(/[<>&]/g, '')}</option>`;
+  $('pcIn').innerHTML = ins.map((d, i) => opt(d, i, '入力')).join('');
+  $('pcOut').innerHTML = outs.map((d, i) => opt(d, i, '出力')).join('');
+  const cab = ins.find((d) => S.pc_in === d.deviceId) || ins.find((d) => /CABLE Output/i.test(d.label)) || ins.find((d) => isCable(d.label));
+  if (cab) $('pcIn').value = cab.deviceId;
+  if (outs.some((d) => d.deviceId === S.pc_out)) $('pcOut').value = S.pc_out;
+  $('pcDev').hidden = false;
+  if (!cab) msg('CABLE Output が見つかりません。VB-CABLE を入れて、パソコンを再起動してから、もう一度「機器を探す」を押してください。');
+  else if (!outs.length) msg('鳴らす先の機器が見つかりません。DAC やヘッドホンをつないでから、もう一度押してください。');
+  else msg('');
+  $('pcGo').hidden = !!capStream || !cab || !outs.length;
+}
+async function pcStart() {
+  const inId = $('pcIn').value, outId = $('pcOut').value, outLabel = $('pcOut').selectedOptions[0] ? $('pcOut').selectedOptions[0].textContent : '';
+  const say = (t) => { capKind = 'pc'; capUi(t, false); };
+  if (!inId || !outId) return say('受け取る機器と鳴らす先を選んでください。');
+  if (isCable(outLabel)) return say('鳴らす先に CABLE は選べません (音がループして大きな音になります)。DAC やヘッドホンを選んでください。');
+  S.pc_in = inId; S.pc_out = outId; save();
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: inId }, echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 } }, video: false });
+  } catch (e) { return say('受け取れませんでした: ' + (e && e.message ? e.message : e)); }
+  await initAudio(); stopCapture(true);
+  const r = await pcSink(outId);     // the real DAC first, so nothing ever plays back into CABLE
+  if (r !== true) { for (const t of stream.getTracks()) t.stop(); return say('鳴らす先を切り替えられませんでした: ' + (r && r.message ? r.message : r) + '。Chrome / Edge を最新にしてください。'); }
+  try { await useStream(stream, 'パソコン全体の音', 'pc'); } catch (e) { pcSink(''); return say('始められませんでした: ' + (e && e.message ? e.message : e)); }
+  const tr = stream.getAudioTracks()[0], st = tr && tr.getSettings ? tr.getSettings() : {};
+  if (!isCable($('pcIn').selectedOptions[0] ? $('pcIn').selectedOptions[0].textContent : '')) $('pcTxt').textContent += ' (注意: 受け取る機器が CABLE Output ではありません。マイクなどの音が処理されています。)';
+  if (st.channelCount === 1) $('pcTxt').textContent += ' (注意: CABLE がモノラルで届いています。Windows のサウンド設定で CABLE Output を 2ch にしてください。)';
+  window.addEventListener('beforeunload', pcLeave);
+}
+if (CAN_PC) {
+  $('pcSec').hidden = false;
+  $('pcFind').onclick = pcFind; $('pcGo').onclick = pcStart;
+  $('pcStop').onclick = () => { if (capKind === 'pc' && capStream) stopCapture(false); };
+  $('pcResume').onclick = async () => { try { await ctx.resume(); } catch (e) { /* ignore */ } capUi(capTxtNow(), !!capStream); };
 }
 
 // ---- library (IndexedDB) + queue ---------------------------------------------------------------------------------
