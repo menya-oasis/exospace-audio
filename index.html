@@ -197,6 +197,11 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   <section class="group" aria-label="パソコン全体の音" id="pcSec" hidden>
     <h2>パソコン全体の音 (VB-CABLE)</h2>
     <div class="hint">パソコンで鳴るすべての音 (ほかのアプリ・ゲーム・動画) に空間処理を掛けて、ここから鳴らします。Chrome / Edge で使えます。</div>
+    <div id="pcRateBox" hidden>
+      <div class="ctl"><label for="pcRate">DAC に送る周波数</label><span></span><select id="pcRate"></select></div>
+      <div class="hint" id="pcRateTxt">アップサンプリングするときは、DAC が受けられる一番上 (44.1 kHz の曲が多いなら 352.8 kHz、48 kHz の動画などが多いなら 384 kHz) を選びます。ExoSpacePC が Windows の DAC の設定を切り替え、このウィンドウを閉じると元に戻します。初回だけ、ブラウザが「ExoSpacePC を開きますか?」と聞くので、「常に許可」にチェックを入れて「開く」を押してください。</div>
+      <div class="row" id="pcRateRow" hidden><button class="btn small" id="pcRateReload" type="button">切り替わったら押す (読み込み直す)</button></div>
+    </div>
     <div class="msg" id="pcLaunch" hidden>ExoSpacePC から開きました。Windows の出力は CABLE Input に切り替わっています。<b>このウィンドウを閉じると、元の機器に自動で戻ります。</b></div>
     <ol class="hint" id="pcSteps">
       <li>VB-CABLE (無料) を 1 回だけ入れます: <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener">vb-audio.com/Cable</a> → 「Download」→ 中の <b>VBCABLE_Setup_x64.exe</b> を右クリック →「管理者として実行」→ 入れ終わったら再起動。</li>
@@ -6967,7 +6972,7 @@ function upUi() {
   let t;
   if (!ctx) t = on ? 'オン (再生を始めると、DAC の周波数を確かめて使います)' : 'オフ';
   else if (on && UPN > 1) t = `オン: ${(engFs() / 1000).toFixed(1)} kHz で処理して、${UPN} 倍の ${(ctx.sampleRate / 1000).toFixed(1)} kHz で DAC へ`;
-  else if (on) t = `オンですが使えていません: 出力の周波数が ${((devRate || ctx.sampleRate) / 1000).toFixed(1)} kHz です。Windows で DAC を 176400〜384000 Hz にしてから、ページを読み込み直してください (下の説明)。`;
+  else if (on) t = `オンですが使えていません: 出力の周波数が ${((devRate || ctx.sampleRate) / 1000).toFixed(1)} kHz です。` + (PC_LAUNCH && PC_RATES.length ? '「パソコン全体の音」の「DAC に送る周波数」で 176.4 kHz 以上を選んでください。' : 'Windows で DAC を 176400〜384000 Hz にしてから、ページを読み込み直してください (下の説明)。ExoSpacePC から開くと、アプリの中で選べます。');
   else t = 'オフ (今まで通り)';
   $('upTxt').textContent = t;
   $('upReloadRow').hidden = !ctx || now === (on && upFactor(devRate || ctx.sampleRate) > 1);
@@ -7338,6 +7343,29 @@ const CAN_PC = CAN_SHARE && !!(window.AudioContext && AudioContext.prototype.set
 const isCable = (label) => /CABLE|VB-Audio/i.test(label || '');
 // opened by ExoSpacePC.exe (#pc&out=<the Windows output before it switched to CABLE>): it switches back when this window closes
 const PC_HASH = new URLSearchParams(location.hash.slice(1)), PC_LAUNCH = CAN_PC && PC_HASH.has('pc'), PC_OUT = PC_HASH.get('out') || '';
+// the DAC's rates as ExoSpacePC found them (what it takes), and its rate now; picking one asks ExoSpacePC to switch it
+const PC_RATES = (PC_HASH.get('rates') || '').split(',').map(Number).filter((r) => r >= 8000), PC_RATE = Number(PC_HASH.get('rate')) || 0;
+function pcRateUi() {
+  if (!PC_LAUNCH || !PC_RATES.length) return;
+  const lab = (r) => (r / 1000) + ' kHz' + (r % 48000 === 0 && r > 48000 ? ` (48 kHz × ${r / 48000})` : r % 44100 === 0 && r > 44100 ? ` (44.1 kHz × ${r / 44100})` : '');
+  $('pcRate').innerHTML = PC_RATES.map((r) => `<option value="${r}">${lab(r)}</option>`).join('') + '<option value="0">元の設定に戻す</option>';
+  $('pcRate').value = String(PC_RATE || 0); $('pcRateBox').hidden = false;
+  let want = 0; try { want = Number(sessionStorage.getItem('exo.wantRate')) || 0; sessionStorage.removeItem('exo.wantRate'); } catch (e) { /* ignore */ }
+  if (want && want === PC_RATE && !S.protoOk) { S.protoOk = true; save(); }   // the switch worked once: from now on it reloads by itself
+  $('pcRate').onchange = () => {
+    const r = Number($('pcRate').value);
+    if (r >= 88200 && !S.upsample) { S.upsample = true; save(); }
+    try { sessionStorage.setItem('exo.wantRate', String(r)); } catch (e) { /* ignore */ }
+    const h = new URLSearchParams(location.hash.slice(1)); if (r) h.set('rate', String(r)); else h.delete('rate');
+    const next = '#' + h.toString().replace(/=(&|$)/g, '$1');
+    const url = 'exospace://rate/' + r;              // ExoSpacePC (a second copy) switches the DAC and ends
+    if (window.__exoProto) window.__exoProto(url); else location.href = url;
+    $('pcRateTxt').textContent = r ? `DAC を ${r / 1000} kHz に切り替えています…` : 'DAC を元の設定に戻しています…';
+    const go = () => { history.replaceState(null, '', next); location.reload(); };
+    $('pcRateReload').onclick = go;
+    if (S.protoOk) setTimeout(go, 2500); else $('pcRateRow').hidden = false;
+  };
+}
 function pcLeave(ev) { ev.preventDefault(); ev.returnValue = ''; }   // closing the tab while running: the browser asks first
 async function pcSink(id) { try { if (ctx && ctx.setSinkId && ctx.sinkId !== id) await ctx.setSinkId(id); return true; } catch (e) { return e; } }
 async function pcFind() {
@@ -7397,6 +7425,7 @@ if (CAN_PC) {
   let pcAuto = false; try { pcAuto = sessionStorage.getItem('exo.pcAuto') === '1'; sessionStorage.removeItem('exo.pcAuto'); } catch (e) { /* ignore */ }
   if (pcAuto && !PC_LAUNCH) setTimeout(async () => { if (await pcFind()) pcStart(); }, 300);   // after the reload above
   if (PC_LAUNCH) {
+    pcRateUi();
     $('pcLaunch').hidden = false; $('pcSteps').hidden = true; $('pcAuto').hidden = true; $('capSec').hidden = true;
     document.title = 'ExoSpace パソコン全体';
     setTimeout(async () => { if (await pcFind()) pcStart(); }, 300);   // the first time, the browser asks for the microphone here

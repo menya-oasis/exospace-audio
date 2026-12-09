@@ -82,6 +82,15 @@ typedef HRESULT (*IdFn)(void *, WCHAR **);
 typedef HRESULT (*StateFn)(void *, DWORD *);
 typedef HRESULT (*GetValFn)(void *, const PROPERTYKEY *, PROPVARIANT *);
 typedef HRESULT (*SetDefFn)(void *, const WCHAR *, int);
+// the DAC's Windows format (the "詳細" tab): IPolicyConfig 3 GetMixFormat, 4 GetDeviceFormat, 6 SetDeviceFormat;
+// IMMDevice 3 Activate -> IAudioClient 7 IsFormatSupported (exclusive: what the DAC itself takes)
+typedef HRESULT (*PcMixFn)(void *, const WCHAR *, void **);
+typedef HRESULT (*PcGetFn)(void *, const WCHAR *, int, void **);
+typedef HRESULT (*PcSetFn)(void *, const WCHAR *, void *, void *);
+typedef HRESULT (*ActFn)(void *, const GUID *, DWORD, void *, void **);
+typedef HRESULT (*GetDevFn)(void *, const WCHAR *, void **);
+typedef HRESULT (*IsFmtFn)(void *, int, const void *, void **);
+static const GUID IID_IAudioClient = { 0x1CB9AD4C, 0xDBFA, 0x4C32, { 0xB1, 0x78, 0xC2, 0xF5, 0x68, 0xA7, 0x03, 0xB2 } };
 
 enum { eRender = 0, eConsole = 0, eMultimedia = 1, DEVICE_STATE_ACTIVE = 1, CLSCTX_ALL = 0x17, VT_LPWSTR = 31 };
 
@@ -154,6 +163,78 @@ static int setDefault(const WCHAR *id) {
   }
   return ok;
 }
+// ---- the DAC's sample rate ------------------------------------------------------------------------------------------------
+// A format is kept as raw WAVEFORMATEX(TENSIBLE) bytes; only the rate (offset 4) and bytes per second (offset 8) change.
+#define FMTCAP 96
+static int fmtLen(const BYTE *f) { int n = 18 + (f[16] | (f[17] << 8)); return n > FMTCAP ? FMTCAP : n; }
+static DWORD rd32(const BYTE *p) { return p[0] | (p[1] << 8) | (p[2] << 16) | ((DWORD)p[3] << 24); }
+static void wr32(BYTE *p, DWORD v) { p[0] = v; p[1] = v >> 8; p[2] = v >> 16; p[3] = v >> 24; }
+static void fmtRate(BYTE *f, DWORD r) { DWORD ba = f[12] | (f[13] << 8); wr32(f + 4, r); wr32(f + 8, r * ba); }
+static int getFormats(const WCHAR *id, BYTE *ep, BYTE *mix) {     // the device format and the mix format now
+  void *pc = 0, *a = 0, *b = 0; int ok = 0;
+  if (CoCreateInstance(&CLSID_PolicyConfigClient, 0, CLSCTX_ALL, &IID_IPolicyConfig, &pc) || !pc) return 0;
+  if (CALL(pc, 4, PcGetFn, id, 0, &a) == 0 && a && CALL(pc, 3, PcMixFn, id, &b) == 0 && b) {
+    memcpy(ep, a, fmtLen(a)); memcpy(mix, b, fmtLen(b)); ok = 1;
+  }
+  if (a) CoTaskMemFree(a); if (b) CoTaskMemFree(b); REL(pc); return ok;
+}
+static int setFormats(const WCHAR *id, BYTE *ep, BYTE *mix) {
+  void *pc = 0; int ok = 0;
+  if (CoCreateInstance(&CLSID_PolicyConfigClient, 0, CLSCTX_ALL, &IID_IPolicyConfig, &pc) || !pc) return 0;
+  ok = CALL(pc, 6, PcSetFn, id, ep, mix) == 0; REL(pc); return ok;
+}
+static DWORD curRate(const WCHAR *id) { static BYTE e[FMTCAP], m[FMTCAP]; return getFormats(id, e, m) ? rd32(e + 4) : 0; }
+static int setRate(const WCHAR *id, DWORD r) {                    // same bits and channels, another rate
+  static BYTE e[FMTCAP], m[FMTCAP];
+  if (!getFormats(id, e, m)) return 0;
+  if (rd32(e + 4) == r) return 1;
+  fmtRate(e, r); fmtRate(m, r);
+  return setFormats(id, e, m) && curRate(id) == r;
+}
+static const DWORD RATES[] = { 44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000, 705600, 768000 };
+static void probeRates(const WCHAR *id, WCHAR *out, int cap) {    // "44100,48000,..." the DAC takes in its current bits
+  static BYTE e[FMTCAP], m[FMTCAP], t[FMTCAP]; void *dev = 0, *ac = 0; out[0] = 0;
+  if (!getFormats(id, e, m)) return;
+  if (CALL(gEnum, 5, GetDevFn, id, &dev) || !dev) return;
+  if (CALL(dev, 3, ActFn, &IID_IAudioClient, CLSCTX_ALL, 0, &ac) == 0 && ac) {
+    for (int i = 0; i < 10; i++) {
+      memcpy(t, e, FMTCAP); fmtRate(t, RATES[i]);
+      if (CALL(ac, 7, IsFmtFn, 1 /*EXCLUSIVE*/, t, 0) == 0) {
+        WCHAR num[12]; int k = 0; DWORD v = RATES[i]; WCHAR rev[12]; do { rev[k++] = '0' + v % 10; v /= 10; } while (v);
+        int j = 0; while (k) num[j++] = rev[--k]; num[j] = 0;
+        if (out[0]) wcat(out, L",", cap); wcat(out, num, cap);
+      }
+    }
+    REL(ac);
+  }
+  REL(dev);
+}
+// the original formats, kept in a file before anything changes (a crash or a restart is undone from it)
+static WCHAR gFmtFile[340], gPref[340];
+static int saveFormats(const WCHAR *id) {
+  static BYTE e[FMTCAP], m[FMTCAP]; if (!getFormats(id, e, m)) return 0;
+  HANDLE h = CreateFileW(gFmtFile, 0x40000000, 0, 0, 2, 0x80, 0); if (h == (HANDLE)-1) return 0;
+  DWORD w, n = (wlen(id) + 1) * 2; WriteFile(h, &n, 4, &w, 0); WriteFile(h, id, n, &w, 0);
+  WriteFile(h, e, FMTCAP, &w, 0); WriteFile(h, m, FMTCAP, &w, 0); FlushFileBuffers(h); CloseHandle(h); return 1;
+}
+static int loadFormats(WCHAR *id, int cap, BYTE *e, BYTE *m) {
+  HANDLE h = CreateFileW(gFmtFile, 0x80000000, 1, 0, 3, 0x80, 0); if (h == (HANDLE)-1) return 0;
+  DWORD r = 0, n = 0; int ok = 0;
+  if (ReadFile(h, &n, 4, &r, 0) && r == 4 && n > 2 && n <= (DWORD)cap * 2 && ReadFile(h, id, n, &r, 0) && r == n) {
+    id[n / 2 - 1] = 0;
+    ok = ReadFile(h, e, FMTCAP, &r, 0) && r == FMTCAP && ReadFile(h, m, FMTCAP, &r, 0) && r == FMTCAP;
+  }
+  CloseHandle(h); return ok;
+}
+static void restoreFormats(void) {
+  static WCHAR id[512]; static BYTE e[FMTCAP], m[FMTCAP];
+  if (loadFormats(id, 512, e, m)) setFormats(id, e, m);
+  DeleteFileW(gFmtFile);
+}
+static DWORD parseNum(const WCHAR *s) { DWORD v = 0; while (*s >= '0' && *s <= '9') v = v * 10 + (*s++ - '0'); return v; }
+static DWORD readPref(void) { static WCHAR a[64]; return fileRead(gPref, a, 0, 64) ? parseNum(a) : 0; }
+static void writePref(DWORD r) { WCHAR num[12], rev[12]; int k = 0, j = 0; do { rev[k++] = '0' + r % 10; r /= 10; } while (r); while (k) num[j++] = rev[--k]; num[j] = 0; fileWrite(gPref, num, 0); }
+
 static void devName(void *dev, WCHAR *out, int cap) {
   void *ps = 0; PROPVARIANT v; memset(&v, 0, sizeof v); out[0] = 0;
   if (CALL(dev, 4, StoreFn, 0 /*STGM_READ*/, &ps) == 0 && ps) {
@@ -194,6 +275,7 @@ static int getDefault(WCHAR *id, WCHAR *name, int cap) {
 // put the output back to what the restore file says, then forget it
 static int restore(void) {
   static WCHAR id[512], nm[512];
+  restoreFormats();                                    // the DAC's own rate first
   if (!fileRead(gRestore, id, nm, 512)) { DeleteFileW(gRestore); return 0; }
   int ok = setDefault(id);
   DeleteFileW(gRestore); runOnce(0);
@@ -209,6 +291,19 @@ static int findBrowser(WCHAR *out, int cap) {
   return 0;
 }
 
+// exospace://rate/384000 from the page: a second copy of this program changes the DAC's rate and ends
+static void regProtocol(void) {
+  HKEY k; static WCHAR cmd[400];
+  if (RegCreateKeyExW(HKCU, L"Software\\Classes\\exospace", 0, 0, 0, 0x20006, 0, &k, 0) == 0) {
+    static const WCHAR d[] = L"URL:ExoSpace"; RegSetValueExW(k, 0, 0, 1, (const BYTE *)d, sizeof d);
+    RegSetValueExW(k, L"URL Protocol", 0, 1, (const BYTE *)L"", 2); RegCloseKey(k);
+  }
+  if (RegCreateKeyExW(HKCU, L"Software\\Classes\\exospace\\shell\\open\\command", 0, 0, 0, 0x20006, 0, &k, 0) == 0) {
+    cmd[0] = 0; wcat(cmd, L"\"", 400); wcat(cmd, gExe, 400); wcat(cmd, L"\" \"%1\"", 400);
+    RegSetValueExW(k, 0, 0, 1, (const BYTE *)cmd, (wlen(cmd) + 1) * 2); RegCloseKey(k);
+  }
+}
+
 static const WCHAR TITLE[] = L"ExoSpace パソコン全体";
 static void say(const WCHAR *t, UINT icon) { MessageBoxW(0, t, TITLE, icon); }
 
@@ -219,7 +314,23 @@ void start(void) {
   filePath(gRestore, L"restore.txt"); filePath(gLast, L"last-device.txt");
   GetModuleFileNameW(0, gExe, 300);
 
+  filePath(gFmtFile, L"restore-format.bin"); filePath(gPref, L"rate.txt");
   if (restoreOnly) { restore(); ExitProcess(0); }      // RunOnce at sign-in after a crash / power cut
+  {
+    WCHAR *u = cl; while (*u && !startsWith(u, L"exospace:")) u++;
+    if (*u) {                                          // from the page: change the DAC's rate while the window is open
+      while (*u && !startsWith(u, L"rate/")) u++;
+      DWORD r = *u ? parseNum(u + 5) : 0; writePref(r);
+      static WCHAR id[512]; static BYTE e[FMTCAP], m[FMTCAP];
+      if (loadFormats(id, 512, e, m)) {                // only while ExoSpacePC is running (it saved the original)
+        if (CoCreateInstance(&CLSID_MMDeviceEnumerator, 0, CLSCTX_ALL, &IID_IMMDeviceEnumerator, &gEnum) == 0 && gEnum) {
+          if (r == 0) setFormats(id, e, m);
+          else if (!setRate(id, r)) say(L"DAC の周波数を切り替えられませんでした。この DAC がその周波数に対応していないか、ほかのアプリが DAC を使っています。", 0x30);
+        }
+      }
+      ExitProcess(0);
+    }
+  }
   CreateMutexW(0, 0, L"ExoSpacePC.Launcher");
   if (GetLastError() == 183 /*ERROR_ALREADY_EXISTS*/) { say(L"すでに起動しています。開いている ExoSpace のウィンドウを使ってください。", 0x40); ExitProcess(0); }
   restore();                                           // left over from a crash: put it back first
@@ -248,8 +359,17 @@ void start(void) {
   else fileRead(gLast, orig, origName, 512);           // already on CABLE: go back to the device used last time
 
   if (orig[0]) { fileWrite(gRestore, orig, origName); runOnce(1); }   // written before switching, so a crash can be undone
+  static WCHAR rates[200]; DWORD pref = readPref(), now = 0;
+  regProtocol();
+  if (orig[0]) {
+    if (saveFormats(orig)) {
+      probeRates(orig, rates, 200);
+      if (pref) setRate(orig, pref);                   // the rate chosen in the page last time (if the DAC takes it)
+      now = curRate(orig);
+    }
+  }
   if (!setDefault(cable)) {
-    DeleteFileW(gRestore); runOnce(0);
+    restore();                                         // the DAC's rate back too
     say(L"Windows の出力を CABLE Input に切り替えられませんでした。\n手動で CABLE Input にして、ブラウザで ExoSpace の「パソコン全体の音」を使ってください。", 0x30);
     ExitProcess(0);
   }
@@ -260,6 +380,8 @@ void start(void) {
   wcat(cmd, L"\"", 4096); wcat(cmd, browser, 4096); wcat(cmd, L"\" --user-data-dir=\"", 4096); wcat(cmd, prof, 4096);
   wcat(cmd, L"\" --no-first-run --no-default-browser-check --autoplay-policy=no-user-gesture-required --window-size=560,900 --app=\"https://menya-oasis.github.io/exospace-audio/#pc", 4096);
   if (origName[0]) { wcat(cmd, L"&out=", 4096); urlenc(cmd, origName, 4000); }
+  if (now) { WCHAR num[12], rev[12]; int k = 0, j = 0; DWORD v = now; do { rev[k++] = '0' + v % 10; v /= 10; } while (v); while (k) num[j++] = rev[--k]; num[j] = 0;
+    wcat(cmd, L"&rate=", 4096); wcat(cmd, num, 4096); wcat(cmd, L"&rates=", 4096); urlenc(cmd, rates, 4000); }
   wcat(cmd, L"\"", 4096);
   STARTUPINFOW si; PROCESS_INFORMATION pi; memset(&si, 0, sizeof si); memset(&pi, 0, sizeof pi); si.cb = sizeof si;
   if (CreateProcessW(0, cmd, 0, 0, 0, 0, 0, 0, &si, &pi)) {
