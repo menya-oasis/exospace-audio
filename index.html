@@ -433,8 +433,14 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       <option value="5">Hann</option>
       <option value="3">Hamming</option>
       <option value="14">DPSS (NW 3)</option>
-      <option value="15">DPSS (NW 4)</option></select></div>
-    <div class="hint" id="pcWinHint" hidden>PC方式の長いフィルターの両端の絞り方です。Hann・Hamming は EQ の細かい形により忠実で、Blackman-Harris・Nuttall・Kaiser β 12・DPSS (NW 4) は形のなめらかさと余計な揺れの少なさを優先します。フィルターが約 4 万タップと長いので、どれを選んでも違いはごく小さめです。</div>
+      <option value="15">DPSS (NW 4)</option>
+      <option value="101">Confined Gaussian (キレ優先)</option>
+      <option value="102">Planck-taper (忠実優先・なめらか)</option>
+      <option value="103">Tukey (忠実優先)</option>
+      <option value="111">Ultraspherical μ 0.25 (中間・遠くの漏れゆっくり減る)</option>
+      <option value="112">Ultraspherical μ 0.5 (中間)</option>
+      <option value="113">Ultraspherical μ 1.0 (中間・遠くの漏れ速く減る)</option></select></div>
+    <div class="hint" id="pcWinHint" hidden>PC方式の長いフィルターの両端の絞り方です。Hann・Hamming は EQ の細かい形により忠実で、Blackman-Harris・Nuttall・Kaiser β 12・DPSS (NW 4) は形のなめらかさと余計な揺れの少なさを優先します。Confined Gaussian は時間の広がりが理論上いちばん小さく、響きの尾が短い「キレ」寄り。Planck-taper・Tukey は中央を平らなまま両端だけ絞るので、EQ の形を最も崩さない「忠実」寄り。Ultraspherical は横漏れを −100 dB に抑えつつ、μ で遠くの漏れの減り方を変えられる中間です。フィルターが約 4 万タップと長いので、どれを選んでも違いはごく小さめです。</div>
     <div class="msg" id="firInfo" hidden></div>
     <div class="row">
       <button class="btn" id="eqPick">EQファイルを選ぶ</button>
@@ -5711,7 +5717,64 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     }
     return out;
   }
-  const FP_WINDOWS = { '1': 'kaiser', '2': 'nuttall', '3': 'hamming', '4': 'blackman', '5': 'hann', '6': 'blackmanharris', '14': ['dpss', 3.0], '15': ['dpss', 4.0] };
+  const FP_WINDOWS = { '1': 'kaiser', '2': 'nuttall', '3': 'hamming', '4': 'blackman', '5': 'hann', '6': 'blackmanharris', '14': ['dpss', 3.0], '15': ['dpss', 4.0],
+    // the app's own (not in the PC version): picked in the app, never read from a PC settings file
+    '101': ['acg', 0.1], '102': ['planck', 0.1], '103': ['tukey', 0.2], '111': ['ultra', 0.25, 100], '112': ['ultra', 0.5, 100], '113': ['ultra', 1.0, 100] };
+  // Approximate confined Gaussian (Starosielec & Hagele 2014): the smallest RMS time-bandwidth product; sigma = RMS
+  // temporal width as a fraction of the length (0.1: well confined, far side lobes low)
+  function fpAcg(N, sig) {
+    const L = N + 1, c = (N - 1) / 2, G = (x) => Math.exp(-Math.pow((x - c) / (2 * L * sig), 2)), w = new Float64Array(N);
+    const k = G(-0.5) / (G(-0.5 + N) + G(-0.5 - N)); let mx = 0;
+    for (let n = 0; n < N; n++) { w[n] = G(n) - k * (G(n + N) + G(n - N)); if (w[n] > mx) mx = w[n]; }
+    for (let n = 0; n < N; n++) w[n] /= mx;
+    return w;
+  }
+  // Planck-taper (McKechan et al. 2010): flat in the middle, an infinitely smooth rise over eps of the length at each end
+  function fpPlanck(N, eps) {
+    const w = new Float64Array(N), M = N - 1, e = eps * M;
+    for (let n = 0; n < N; n++) {
+      const m = Math.min(n, M - n);
+      if (m <= 0) w[n] = 0; else if (m >= e) w[n] = 1;
+      else { const z = e * (1 / m + 1 / (m - e)); w[n] = z > 700 ? 0 : 1 / (Math.exp(z) + 1); }
+    }
+    return w;
+  }
+  // Tukey: flat in the middle, a raised-cosine rise over alpha/2 of the length at each end
+  function fpTukey(N, a) {
+    const w = new Float64Array(N), M = N - 1, e = a * M / 2;
+    for (let n = 0; n < N; n++) { const m = Math.min(n, M - n); w[n] = m >= e ? 1 : 0.5 * (1 - Math.cos(Math.PI * m / e)); }
+    return w;
+  }
+  // Ultraspherical (Bergen & Antoniou 2004): Dolph-Chebyshev generalised; mu > 0 makes the side lobes fall away from the
+  // main lobe (the larger, the faster), R = the highest side lobe in dB below the main lobe. Designed at 4097 points
+  // (the sum is N^2) and stretched smoothly to N: a long window keeps the shape, not the exact far side lobes.
+  const FP_UCACHE = {};
+  function fpUltraShape(mu, R) {
+    const key = mu + ':' + R; if (FP_UCACHE[key]) return FP_UCACHE[key];
+    const M = 4097, n = M - 1;
+    const C = (x) => { let a = 1, b = 2 * mu * x; for (let k = 2; k <= n; k++) { const c = (2 * x * (k + mu - 1) * b - (k + 2 * mu - 2) * a) / k; a = b; b = c; } return b; };
+    // the highest side lobe: between the two largest zeros (mu > 0: the side lobes grow towards x = 1)
+    let S = 0, prev = C(Math.cos(1e-6)), zeros = 0;
+    for (let i = 1; i <= 4000 && zeros < 2; i++) { const th = i * 6 * Math.PI / n / 4000, v = C(Math.cos(th)); if (Math.sign(v) !== Math.sign(prev)) zeros++; if (zeros === 1) S = Math.max(S, Math.abs(v)); prev = v; }
+    const target = S * Math.pow(10, R / 20); let lo = 1, hi = 1.0001;
+    while (C(hi) < target) hi = 1 + 2 * (hi - 1);
+    for (let it = 0; it < 80; it++) { const md = (lo + hi) / 2; if (C(md) < target) lo = md; else hi = md; }
+    const xm = (lo + hi) / 2, W = new Float64Array((M + 1) / 2);
+    for (let k = 0; k < W.length; k++) W[k] = C(xm * Math.cos(Math.PI * k / M));
+    const h = (M - 1) / 2, sh = new Float64Array(h + 1); let mx = 0;
+    for (let d = 0; d <= h; d++) { let a = W[0]; for (let k = 1; k < W.length; k++) a += 2 * W[k] * Math.cos(2 * Math.PI * d * k / M); sh[d] = a; if (Math.abs(a) > mx) mx = Math.abs(a); }
+    for (let d = 0; d <= h; d++) sh[d] /= mx;
+    return (FP_UCACHE[key] = sh);                  // half of the window, centre first
+  }
+  function fpUltra(N, mu, R) {
+    const sh = fpUltraShape(mu, R), h = sh.length - 1, w = new Float64Array(N), c = (N - 1) / 2;
+    for (let n = 0; n < N; n++) {                  // cubic (Catmull-Rom) through the designed half
+      const t = Math.abs(n - c) / c * h, i = Math.floor(t), f = t - i, g = (j) => sh[Math.max(0, Math.min(h, j))];
+      const p0 = g(i - 1), p1 = g(i), p2 = g(i + 1), p3 = g(i + 2);
+      w[n] = p1 + 0.5 * f * (p2 - p0 + f * (2 * p0 - 5 * p1 + 4 * p2 - p3 + f * (3 * (p1 - p2) + p3 - p0)));
+    }
+    return w;
+  }
   function fpWindowSpec(c) { const idx = String(c.window_idx != null ? c.window_idx : '1'); if (idx === '1') return ['kaiser', Number(c.kaiser_beta != null ? c.kaiser_beta : 8.6)]; return FP_WINDOWS[idx] || ['kaiser', 8.6]; }
   const FP_WCACHE = {};
   function fpWindow(N, spec) {
@@ -5720,6 +5783,10 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     let w = new Float64Array(N);
     if (N < 3) w.fill(1.0);
     else if (name === 'dpss') w = fpDpss(N, spec[1]);
+    else if (name === 'acg') w = fpAcg(N, spec[1]);
+    else if (name === 'planck') w = fpPlanck(N, spec[1]);
+    else if (name === 'tukey') w = fpTukey(N, spec[1]);
+    else if (name === 'ultra') w = fpUltra(N, spec[1], spec[2]);
     else if (name === 'kaiser') { const b = spec[1] != null ? spec[1] : 8.6, den = fpI0(b); for (let n = 0; n < N; n++) { const r = 2.0 * n / (N - 1) - 1.0; w[n] = fpI0(b * Math.sqrt(Math.max(0, 1 - r * r))) / den; } }
     else {
       const M = N - 1;
@@ -8700,7 +8767,7 @@ function firCfg() {                      // the imported PC settings, with the a
   const c = Object.assign({}, S.pcfir || DEFAULTS.pcfir);
   if (S.pc_hpf !== '' && S.pc_hpf != null && isFinite(Number(S.pc_hpf))) c.hpf = Number(S.pc_hpf);
   if (S.pc_phase === 'pure' || S.pc_phase === 'hybrid5') c.phase_mode = S.pc_phase;   // the app's own phase choice
-  const wv = /^(1)b([\d.]+)$|^(2|3|4|5|6|14|15)$/.exec(S.pc_window || '');   // the app's own window choice
+  const wv = /^(1)b([\d.]+)$|^(2|3|4|5|6|14|15|101|102|103|111|112|113)$/.exec(S.pc_window || '');   // the app's own window choice
   if (wv) { c.window_idx = wv[1] || wv[3]; if (wv[2]) c.kaiser_beta = Number(wv[2]); }
   const mk = /^mask(\d+)$/.exec(S.pc_phase || ''); if (mk) { c.phase_mode = 'mask'; c.mask_ms = Number(mk[1]); }
   return c;
@@ -8745,11 +8812,11 @@ function firShow() {
   $('eqEngine').value = S.eq_engine === 'pc' ? 'pc' : 'min';
   el.hidden = S.eq_engine !== 'pc'; $('pcHpfBox').hidden = el.hidden; $('pcHpf').value = S.pc_hpf == null ? '' : String(S.pc_hpf);
   $('pcWinBox').hidden = el.hidden; $('pcWinHint').hidden = el.hidden;
-  { const f = S.pcfir || DEFAULTS.pcfir, n = { '1': 'Kaiser β ' + (f.kaiser_beta != null ? f.kaiser_beta : 8.6), '2': 'Nuttall', '3': 'Hamming', '4': 'Blackman', '5': 'Hann', '6': 'Blackman-Harris', '14': 'DPSS (NW 3)', '15': 'DPSS (NW 4)' }[String(f.window_idx || '1')];
+  { const f = S.pcfir || DEFAULTS.pcfir, n = { '1': 'Kaiser β ' + (f.kaiser_beta != null ? f.kaiser_beta : 8.6), '2': 'Nuttall', '3': 'Hamming', '4': 'Blackman', '5': 'Hann', '6': 'Blackman-Harris', '14': 'DPSS (NW 3)', '15': 'DPSS (NW 4)', '101': 'Confined Gaussian', '102': 'Planck-taper', '103': 'Tukey', '111': 'Ultraspherical μ0.25', '112': 'Ultraspherical μ0.5', '113': 'Ultraspherical μ1.0' }[String(f.window_idx || '1')];
     $('pcWin').options[0].textContent = `設定ファイルのまま (${n || '窓 ' + f.window_idx})`;
     $('pcWin').value = [...$('pcWin').options].some((o) => o.value === S.pc_window) ? S.pc_window : ''; }
   $('pcPhaseBox').hidden = el.hidden; $('pcPhaseHint').hidden = el.hidden; $('pcPhase').options[0].textContent = `設定ファイルのまま (${String((S.pcfir || DEFAULTS.pcfir).phase_mode || 'pure').toUpperCase()})`; $('pcPhase').value = ['pure', 'hybrid5', 'mask2', 'mask4', 'mask8'].includes(S.pc_phase) ? S.pc_phase : ''; if (el.hidden) return;
-  const c = firCfg(), wn = { '1': 'Kaiser β ' + c.kaiser_beta, '2': 'Nuttall', '3': 'Hamming', '4': 'Blackman', '5': 'Hann', '6': 'Blackman-Harris', '14': 'DPSS (NW 3)', '15': 'DPSS (NW 4)' }[String(c.window_idx)] || '窓 ' + c.window_idx;
+  const c = firCfg(), wn = { '1': 'Kaiser β ' + c.kaiser_beta, '2': 'Nuttall', '3': 'Hamming', '4': 'Blackman', '5': 'Hann', '6': 'Blackman-Harris', '14': 'DPSS (NW 3)', '15': 'DPSS (NW 4)', '101': 'Confined Gaussian', '102': 'Planck-taper', '103': 'Tukey', '111': 'Ultraspherical μ0.25', '112': 'Ultraspherical μ0.5', '113': 'Ultraspherical μ1.0' }[String(c.window_idx)] || '窓 ' + c.window_idx;
   let t = `PC方式: ${Number(c.taps) + 1} タップ・${wn}・補間 ${c.interp_mode}・位相 ${c.phase_mode === 'mask' ? 'MASK ' + c.mask_ms + ' ms' : c.phase_mode}・正規化 ${c.norm_mode}・${Number(c.hpf) > 1 ? c.hpf + ' Hz' : '低音カットなし'}〜${c.lpf} Hz`;
   if (!S.eqOn) t += ' ｜ EQは切れています (上のスイッチで入れると、EQファイルがなくても、フィルターと位相モードの整形が掛かります)';
   else if (!ctx) t += ' ｜ 再生を始めると作ります';
