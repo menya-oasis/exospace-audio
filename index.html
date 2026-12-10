@@ -423,6 +423,18 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       <option value="mask4">MASK 4 ms (このアプリの方式・遅れ 4 ms)</option>
       <option value="mask8">MASK 8 ms (このアプリの方式・遅れ 8 ms)</option></select></div>
     <div class="hint" id="pcPhaseHint" hidden>PURE は左右に同じフィルターを掛け、音色に色を足しません。HYBRID5 は必要なときだけ低域を最小位相にし、3〜8 kHz に左右で最大 3.5 dB ほどの差を付けて広がりを足します。量は PC版の設定 (頭の非対称・耳介の深さ) に従います。MASK は左右に同じフィルターを掛け、中高域は PURE と同じ形のまま、前鳴りが長くなる低域 (低音のカットや鋭い低域の EQ) だけを、響きが音のあとに来る形に変えます。前鳴りは選んだ時間 (2 / 4 / 8 ms) 以内に収まり、耳が聞き取りにくい範囲に入ります。音の遅れも PURE の約 0.45 秒からその時間まで減ります。HRTF の左右の手がかりには触りません。切り替えるとフィルターを作り直すので、数秒かかります。</div>
+    <div class="ctl" id="pcWinBox" hidden><label for="pcWin">窓関数</label><select id="pcWin">
+      <option value="">設定ファイルのまま</option>
+      <option value="1b8.6">Kaiser β 8.6 (PC版の初期値)</option>
+      <option value="1b12">Kaiser β 12 (裾をより深く)</option>
+      <option value="2">Nuttall</option>
+      <option value="6">Blackman-Harris</option>
+      <option value="4">Blackman</option>
+      <option value="5">Hann</option>
+      <option value="3">Hamming</option>
+      <option value="14">DPSS (NW 3)</option>
+      <option value="15">DPSS (NW 4)</option></select></div>
+    <div class="hint" id="pcWinHint" hidden>PC方式の長いフィルターの両端の絞り方です。Hann・Hamming は EQ の細かい形により忠実で、Blackman-Harris・Nuttall・Kaiser β 12・DPSS (NW 4) は形のなめらかさと余計な揺れの少なさを優先します。フィルターが約 4 万タップと長いので、どれを選んでも違いはごく小さめです。</div>
     <div class="msg" id="firInfo" hidden></div>
     <div class="row">
       <button class="btn" id="eqPick">EQファイルを選ぶ</button>
@@ -6432,7 +6444,7 @@ const DEFAULTS = {
   bauer_method: 'exo',
   eqOn: false, eqPre: true, eqName: '', hrOn: false, hrSync: true, hrName: '', hr_mode: 'keep',
   p21_air_db_per_m: [0.0, 0.01, 0.04, 0.10],
-  eq_first: true, eq_engine: 'min', pc_hpf: '', pc_phase: '', pcfir: { taps: 43200, window_idx: '1', kaiser_beta: 8.6, hpf: 20.0, lpf: 20000.0, filter_ver: 2, interp_mode: 'hermite', phase_mode: 'pure', norm_mode: 'off', h4_ha_weight: 1.0, h4_pa_depth: 1.0, h5_min_hz: 80.0, mix_mode: 'avg' },
+  eq_first: true, eq_engine: 'min', pc_hpf: '', pc_phase: '', pc_window: '', pcfir: { taps: 43200, window_idx: '1', kaiser_beta: 8.6, hpf: 20.0, lpf: 20000.0, filter_ver: 2, interp_mode: 'hermite', phase_mode: 'pure', norm_mode: 'off', h4_ha_weight: 1.0, h4_pa_depth: 1.0, h5_min_hz: 80.0, mix_mode: 'avg' },
   ex_enabled: false, ex_mode: 'standard', room_material: 'standard', room_version: 4, room_layout: '3-2', room_rt: 0,
 };
 // ROOM (and the room size / distance Pro 21 and Pro 22 share): the listener's own tuned room is this app's start, not the PC's
@@ -8688,6 +8700,8 @@ function firCfg() {                      // the imported PC settings, with the a
   const c = Object.assign({}, S.pcfir || DEFAULTS.pcfir);
   if (S.pc_hpf !== '' && S.pc_hpf != null && isFinite(Number(S.pc_hpf))) c.hpf = Number(S.pc_hpf);
   if (S.pc_phase === 'pure' || S.pc_phase === 'hybrid5') c.phase_mode = S.pc_phase;   // the app's own phase choice
+  const wv = /^(1)b([\d.]+)$|^(2|3|4|5|6|14|15)$/.exec(S.pc_window || '');   // the app's own window choice
+  if (wv) { c.window_idx = wv[1] || wv[3]; if (wv[2]) c.kaiser_beta = Number(wv[2]); }
   const mk = /^mask(\d+)$/.exec(S.pc_phase || ''); if (mk) { c.phase_mode = 'mask'; c.mask_ms = Number(mk[1]); }
   return c;
 }
@@ -8730,8 +8744,12 @@ function firShow() {
   const el = $('firInfo'); if (!el) return;
   $('eqEngine').value = S.eq_engine === 'pc' ? 'pc' : 'min';
   el.hidden = S.eq_engine !== 'pc'; $('pcHpfBox').hidden = el.hidden; $('pcHpf').value = S.pc_hpf == null ? '' : String(S.pc_hpf);
+  $('pcWinBox').hidden = el.hidden; $('pcWinHint').hidden = el.hidden;
+  { const f = S.pcfir || DEFAULTS.pcfir, n = { '1': 'Kaiser β ' + (f.kaiser_beta != null ? f.kaiser_beta : 8.6), '2': 'Nuttall', '3': 'Hamming', '4': 'Blackman', '5': 'Hann', '6': 'Blackman-Harris', '14': 'DPSS (NW 3)', '15': 'DPSS (NW 4)' }[String(f.window_idx || '1')];
+    $('pcWin').options[0].textContent = `設定ファイルのまま (${n || '窓 ' + f.window_idx})`;
+    $('pcWin').value = [...$('pcWin').options].some((o) => o.value === S.pc_window) ? S.pc_window : ''; }
   $('pcPhaseBox').hidden = el.hidden; $('pcPhaseHint').hidden = el.hidden; $('pcPhase').options[0].textContent = `設定ファイルのまま (${String((S.pcfir || DEFAULTS.pcfir).phase_mode || 'pure').toUpperCase()})`; $('pcPhase').value = ['pure', 'hybrid5', 'mask2', 'mask4', 'mask8'].includes(S.pc_phase) ? S.pc_phase : ''; if (el.hidden) return;
-  const c = firCfg(), wn = { '1': 'Kaiser', '2': 'Nuttall', '3': 'Hamming', '4': 'Blackman', '5': 'Hann', '6': 'Blackman-Harris', '14': 'DPSS (NW 3)', '15': 'DPSS (NW 4)' }[String(c.window_idx)] || '窓 ' + c.window_idx;
+  const c = firCfg(), wn = { '1': 'Kaiser β ' + c.kaiser_beta, '2': 'Nuttall', '3': 'Hamming', '4': 'Blackman', '5': 'Hann', '6': 'Blackman-Harris', '14': 'DPSS (NW 3)', '15': 'DPSS (NW 4)' }[String(c.window_idx)] || '窓 ' + c.window_idx;
   let t = `PC方式: ${Number(c.taps) + 1} タップ・${wn}・補間 ${c.interp_mode}・位相 ${c.phase_mode === 'mask' ? 'MASK ' + c.mask_ms + ' ms' : c.phase_mode}・正規化 ${c.norm_mode}・${Number(c.hpf) > 1 ? c.hpf + ' Hz' : '低音カットなし'}〜${c.lpf} Hz`;
   if (!S.eqOn) t += ' ｜ EQは切れています (上のスイッチで入れると、EQファイルがなくても、フィルターと位相モードの整形が掛かります)';
   else if (!ctx) t += ' ｜ 再生を始めると作ります';
@@ -8744,6 +8762,7 @@ function firShow() {
 }
 $('pcHpf').onchange = () => { S.pc_hpf = $('pcHpf').value; save(); firRequest(); firShow(); };
 $('pcPhase').onchange = () => { S.pc_phase = $('pcPhase').value; save(); firRequest(); firShow(); };
+$('pcWin').onchange = () => { S.pc_window = $('pcWin').value; save(); firRequest(); firShow(); };
 $('eqEngine').onchange = () => { S.eq_engine = $('eqEngine').value; save(); pushPost(true); renderPost(); firShow(); };
 
 // ---- EX exciter controls ------------------------------------------------------------------------------------------------
