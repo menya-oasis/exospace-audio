@@ -26,10 +26,11 @@ ExoSpacePC.exe — パソコン全体の音に ExoSpace を掛けるための起
   ・選んだ周波数は覚えておき、次に起動したときも使います。
 
 ■ 補足
-  ・この専用ウィンドウの設定 (モードなど) は、ふだんのブラウザで開く ExoSpace とは別に保存されます。
+  ・ExoSpace はふだん使っているブラウザ (Chrome か Edge) のウィンドウで開くので、HRTF・頭の大きさ・EQ・モードなどの設定は、
+    ブラウザで開く ExoSpace と共通です。
   ・音は 0.05 秒前後遅れます。動画では口の動きと声が少しずれます。
   ・CABLE Input と DAC は、Windows のサウンド設定でどちらも 48000 Hz にしておくのがおすすめです。
   ・排他モードや ASIO で DAC を直接使うアプリの音には掛かりません。
-  ・覚えておく情報: %LOCALAPPDATA%\ExoSpacePC (元の出力機器の名前と、専用ウィンドウの設定)。
+  ・覚えておく情報: %LOCALAPPDATA%\ExoSpacePC (元の出力機器の名前・DAC の周波数の設定)。
     ページから周波数を切り替えるため、exospace:// というリンクを ExoSpacePC で開く登録をしています (HKEY_CURRENT_USER\Software\Classes\exospace)。
     使わなくなったら、このフォルダーと ExoSpacePC.exe を消せば、ほぼ元どおりです (上の登録は残っても害はありません)。

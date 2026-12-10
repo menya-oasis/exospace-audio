@@ -52,6 +52,12 @@ IMP int RegCreateKeyExW(HKEY, const WCHAR *, DWORD, WCHAR *, DWORD, DWORD, void 
 IMP int RegSetValueExW(HKEY, const WCHAR *, DWORD, DWORD, const BYTE *, DWORD);
 IMP int RegDeleteValueW(HKEY, const WCHAR *);
 IMP int RegCloseKey(HKEY);
+IMP int RegOpenKeyExW(HKEY, const WCHAR *, DWORD, DWORD, HKEY *);
+IMP int RegQueryValueExW(HKEY, const WCHAR *, DWORD *, DWORD *, BYTE *, DWORD *);
+IMP BOOL EnumWindows(BOOL (*)(HWND, long long), long long);
+IMP int GetWindowTextW(HWND, WCHAR *, int);
+IMP BOOL IsWindowVisible(HWND);
+IMP void Sleep(DWORD);
 
 // no C runtime: the compiler may still emit calls to these
 void *memset(void *d, int c, SIZE_T n) { BYTE *p = d; while (n--) *p++ = (BYTE)c; return d; }
@@ -282,14 +288,33 @@ static int restore(void) {
   return ok;
 }
 
+// The browser the user browses with (Edge or Chrome, by the default for https), in its own profile: the page then has
+// the same settings (HRTF, head size, EQ, modes ...) as when it is opened in that browser.
 static int findBrowser(WCHAR *out, int cap) {
   static const WCHAR *c[] = {
     L"%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe", L"%ProgramFiles(x86)%\\Google\\Chrome\\Application\\chrome.exe",
     L"%LOCALAPPDATA%\\Google\\Chrome\\Application\\chrome.exe", L"%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe",
     L"%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe" };
-  for (int i = 0; i < 5; i++) { ExpandEnvironmentStringsW(c[i], out, cap); if (GetFileAttributesW(out) != 0xFFFFFFFF) return 1; }
+  int edgeFirst = 0; HKEY k; static WCHAR prog[128]; DWORD n = sizeof prog, ty = 0; prog[0] = 0;
+  if (RegOpenKeyExW(HKCU, L"Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https\\UserChoice", 0, 0x20019 /*KEY_READ*/, &k) == 0) {
+    if (RegQueryValueExW(k, L"ProgId", 0, &ty, (BYTE *)prog, &n) == 0) { prog[127] = 0; edgeFirst = startsWith(prog, L"MSEdge"); }
+    RegCloseKey(k);
+  }
+  for (int pass = 0; pass < 2; pass++)
+    for (int i = 0; i < 5; i++) {
+      if ((i >= 3) != (pass == 0 ? edgeFirst : !edgeFirst)) continue;
+      ExpandEnvironmentStringsW(c[i], out, cap); if (GetFileAttributesW(out) != 0xFFFFFFFF) return 1;
+    }
   return 0;
 }
+// the ExoSpace window: the page names itself "ExoSpace パソコン全体" when ExoSpacePC opens it
+static int gWinSeen;
+static BOOL winCb(HWND h, long long l) {
+  static WCHAR t[300]; (void)l;
+  if (IsWindowVisible(h) && GetWindowTextW(h, t, 300) > 0 && whas(t, L"ExoSpace パソコン全体")) { gWinSeen = 1; return 0; }
+  return 1;
+}
+static int exoWindowOpen(void) { gWinSeen = 0; EnumWindows(winCb, 0); return gWinSeen; }
 
 // exospace://rate/384000 from the page: a second copy of this program changes the DAC's rate and ends
 static void regProtocol(void) {
@@ -374,19 +399,23 @@ void start(void) {
     ExitProcess(0);
   }
 
-  // a window of its own (own profile), so this program can tell when it is closed
-  filePath(prof, L"browser");
+  // an app window in the user's own browser profile (the same settings as the browser version); its closing is seen by
+  // its title, since the browser may well be running already (then the process started here ends at once)
+  (void)prof;
   cmd[0] = 0;
-  wcat(cmd, L"\"", 4096); wcat(cmd, browser, 4096); wcat(cmd, L"\" --user-data-dir=\"", 4096); wcat(cmd, prof, 4096);
-  wcat(cmd, L"\" --no-first-run --no-default-browser-check --autoplay-policy=no-user-gesture-required --window-size=560,900 --app=\"https://menya-oasis.github.io/exospace-audio/#pc", 4096);
+  wcat(cmd, L"\"", 4096); wcat(cmd, browser, 4096);
+  wcat(cmd, L"\" --window-size=560,900 --app=\"https://menya-oasis.github.io/exospace-audio/#pc", 4096);
   if (origName[0]) { wcat(cmd, L"&out=", 4096); urlenc(cmd, origName, 4000); }
   if (now) { WCHAR num[12], rev[12]; int k = 0, j = 0; DWORD v = now; do { rev[k++] = '0' + v % 10; v /= 10; } while (v); while (k) num[j++] = rev[--k]; num[j] = 0;
     wcat(cmd, L"&rate=", 4096); wcat(cmd, num, 4096); wcat(cmd, L"&rates=", 4096); urlenc(cmd, rates, 4000); }
   wcat(cmd, L"\"", 4096);
   STARTUPINFOW si; PROCESS_INFORMATION pi; memset(&si, 0, sizeof si); memset(&pi, 0, sizeof pi); si.cb = sizeof si;
   if (CreateProcessW(0, cmd, 0, 0, 0, 0, 0, 0, &si, &pi)) {
-    WaitForSingleObject(pi.hProcess, 0xFFFFFFFF);
     CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+    int seen = 0;
+    for (int i = 0; i < 1800 && !seen; i++) { if (exoWindowOpen()) seen = 1; else Sleep(100); }   // up to 3 minutes to open
+    if (seen) { int miss = 0; while (miss < 15) { Sleep(200); if (exoWindowOpen()) miss = 0; else miss++; } }   // closed for 3 s: done
+    else say(L"ExoSpace のウィンドウが開きませんでした。出力を元に戻して終わります。", 0x30);
   } else say(L"ブラウザを開けませんでした。出力を元に戻して終わります。", 0x30);
 
   if (orig[0]) {

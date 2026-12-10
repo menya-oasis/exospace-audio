@@ -21,12 +21,13 @@ GetLastError
 GetModuleFileNameW
 CreateProcessW
 WaitForSingleObject
+Sleep
 ExitProcess
 E
 printf 'LIBRARY ole32.dll\nEXPORTS\nCoInitializeEx\nCoCreateInstance\nCoTaskMemFree\nPropVariantClear\n' > $B/ole32.def
-printf 'LIBRARY user32.dll\nEXPORTS\nMessageBoxW\n' > $B/user32.def
+printf 'LIBRARY user32.dll\nEXPORTS\nMessageBoxW\nEnumWindows\nGetWindowTextW\nIsWindowVisible\n' > $B/user32.def
 printf 'LIBRARY shell32.dll\nEXPORTS\nShellExecuteW\n' > $B/shell32.def
-printf 'LIBRARY advapi32.dll\nEXPORTS\nRegCreateKeyExW\nRegSetValueExW\nRegDeleteValueW\nRegCloseKey\n' > $B/advapi32.def
+printf 'LIBRARY advapi32.dll\nEXPORTS\nRegCreateKeyExW\nRegSetValueExW\nRegDeleteValueW\nRegCloseKey\nRegOpenKeyExW\nRegQueryValueExW\n' > $B/advapi32.def
 for l in kernel32 ole32 user32 shell32 advapi32; do llvm-dlltool -m i386:x86-64 -d $B/$l.def -l $B/$l.lib; done
 llvm-rc /C 65001 /FO $B/res.res launcher.rc
 clang --target=x86_64-pc-windows-msvc -O2 -ffreestanding -fno-builtin -fno-stack-protector -mno-stack-arg-probe -fshort-wchar \

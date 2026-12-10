@@ -542,6 +542,11 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
         <button class="btn" id="irBtn">インパルス応答を書き出す (.wav)</button>
         <div class="msg" id="irMsg" role="status" hidden></div>
         <a class="btn" id="irSave" hidden>ファイルを保存</a>
+        <div class="sub2">設定をほかの端末・ブラウザと共有する</div>
+        <div class="hint">HRTF・頭の大きさ・EQ・空間モードなど、このアプリの設定をまとめて 1 つのファイルにします。スマホとパソコンの間や、別のブラウザで同じ設定を使いたい時に、そのファイルを読み込んでください (ライブラリの曲は入りません)。</div>
+        <div class="row"><button class="btn" id="cfgSave" type="button">設定をファイルに保存</button><button class="btn" id="cfgPick" type="button">設定ファイルを読み込む</button></div>
+        <input type="file" id="cfgFile" accept=".json,application/json" hidden>
+        <div class="msg" id="cfgMsg" role="status" hidden></div>
         <div class="sub2">いまの状態を書き出す</div>
         <div class="hint">音の違いを調べる時に使います。空間モード・EQ・部屋・処理の周波数など、いま実際に動いている状態を文字で出します。コピーして、不具合の報告や検証メモに貼り付けられます。</div>
         <button class="btn" id="diagBtn">いまの状態を書き出す</button>
@@ -8797,6 +8802,26 @@ function pcImport(cfg) {
   return msg;
 }
 $('pcPick').onclick = () => $('pcFile').click();
+// all of the app's own settings (this page's storage: S, EQ / HRTF files, head size), as one file to take elsewhere
+const CFG_KEYS = (k) => k === LS || k.startsWith(LS + '-') || k === 'exospace.head';
+$('cfgSave').onclick = () => {
+  const items = {}; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (CFG_KEYS(k)) items[k] = localStorage.getItem(k); } } catch (e) { /* ignore */ }
+  const blob = new Blob([JSON.stringify({ app: 'ExoSpace', kind: 'settings', v: 1, t: new Date().toISOString(), items }, null, 1)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'exospace-settings.json'; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  $('cfgMsg').hidden = false; $('cfgMsg').textContent = `設定を保存しました (${Object.keys(items).length} 項目)。もう一方の端末・ブラウザで「設定ファイルを読み込む」から読み込んでください。`;
+};
+$('cfgPick').onclick = () => $('cfgFile').click();
+$('cfgFile').onchange = async (ev) => {
+  const f = ev.target.files && ev.target.files[0]; ev.target.value = ''; if (!f) return;
+  const say = (t) => { $('cfgMsg').hidden = false; $('cfgMsg').textContent = t; };
+  let o; try { o = JSON.parse(await f.text()); } catch (e) { return say('読み込めませんでした: JSON のファイルではありません。'); }
+  if (!o || o.app !== 'ExoSpace' || o.kind !== 'settings' || !o.items || typeof o.items !== 'object') return say('ExoSpace の設定ファイルではありません (PC版の設定は上の「PC版の設定ファイルを選ぶ」から)。');
+  const keys = Object.keys(o.items).filter((k) => CFG_KEYS(k) && typeof o.items[k] === 'string');
+  if (!keys.length) return say('ファイルに設定が入っていませんでした。');
+  try { for (const k of keys) localStorage.setItem(k, o.items[k]); } catch (e) { return say('この端末では保存できませんでした (ブラウザの保存が止められているか、容量が足りません)。'); }
+  say(`${keys.length} 項目を読み込みました。反映のため読み込み直します…`); setTimeout(() => location.reload(), 800);
+};
 if (EXT || /claude|usercontent/.test(location.hostname)) $('hrEarLab').hidden = true;   // the lab page sits next to the app only on its own site
 // ---- the ROOM / Pro22 chain as a 4-channel impulse response for JamesDSP's convolver -----------------------------------
 let irUrl = '', irBusy = false;
