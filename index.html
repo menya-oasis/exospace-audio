@@ -6751,7 +6751,129 @@ function resolveGeo() {
 }
 
 // ---- audio graph --------------------------------------------------------------------------------------------------
-const audio = $('audio');
+// The player. Normally the <audio> element. With upsampling on and a song at the engine's own rate B (44.1 / 48 kHz),
+// the song is instead decoded at that rate and handed straight to the worklet, which plays it from there: the browser's
+// conversion to the device rate (only about -90 dB clean) and the way back down to B are both skipped, so the song only
+// goes through the engine and the clean steps up. It switches by itself, per song; the rest of the page sees the same
+// methods and events as the element (play, pause, ended, error; currentTime, duration, paused ...). Anything else plays
+// through the element as before: another rate, a format whose rate is not read here, upsampling off, the main-thread
+// fallback, the extension's own worklet file (it does not say 'caps'), a decode error.
+let directOk = false, capsWait = null, capsDone = null;   // the worklet said it can take a song
+class ExoPlayer {
+  constructor(el) {
+    this.el = el; this.mode = 'el'; this.ls = {}; this.url = ''; this.seq = 0; this.t = null; this.loading = null; this.want = false;
+    for (const ty of ['play', 'pause', 'ended', 'error']) el.addEventListener(ty, () => { if (this.mode === 'el') this.emit(ty); });
+  }
+  addEventListener(ty, f) { (this.ls[ty] = this.ls[ty] || []).push(f); }
+  emit(ty) { for (const f of this.ls[ty] || []) { try { f(); } catch (e) { console.error(e); } } }
+  get direct() { return this.mode === 'direct'; }
+  get src() { return this.url; }
+  set src(u) { this.release(); this.url = u; this.el.src = u; }
+  get loop() { return this.el.loop; }
+  set loop(v) { this.el.loop = v; }
+  get paused() { return this.direct ? !this.t.play : this.el.paused; }
+  get duration() { return this.direct ? this.t.len / this.t.fs : this.el.duration; }
+  get currentTime() { return this.direct ? this.t.pos / this.t.fs : this.el.currentTime; }
+  set currentTime(v) {
+    if (!this.direct) { this.el.currentTime = v; return; }
+    const t = this.t; t.pos = Math.max(0, Math.min(t.len, Math.round(v * t.fs))); this.ctl({ pos: t.pos });
+  }
+  get seeking() { return this.direct ? false : this.el.seeking; }
+  get readyState() { return this.direct ? 4 : this.el.readyState; }
+  get playbackRate() { return this.direct ? 1 : this.el.playbackRate; }
+  ctl(o) { if (node && this.t) node.port.postMessage(Object.assign({ type: 'tctl', id: this.t.id }, o)); }
+  release() {                                      // a new song: leave direct playback, the worklet drops the old one
+    this.seq++; this.loading = null;
+    if (this.direct) { const was = this.t.play; this.t = null; this.mode = 'el'; if (node) node.port.postMessage({ type: 'trk', id: -1 }); if (was) this.emit('pause'); }
+  }
+  async play() {
+    this.want = true;
+    if (this.direct) {
+      const t = this.t;
+      if (!t.play) { if (t.pos >= t.len) t.pos = 0; t.play = true; this.ctl({ play: true, pos: t.pos }); this.emit('play'); }
+      return;
+    }
+    if (await this.tryDirect()) return this.want ? this.play() : undefined;   // (paused while the song was loading)
+    return this.el.play();
+  }
+  pause() {
+    this.want = false;
+    if (!this.direct) { this.el.pause(); return; }
+    if (this.t.play) { this.t.play = false; this.ctl({ play: false }); this.emit('pause'); }
+  }
+  async tryDirect() {
+    if (capsWait) await capsWait;
+    if (!directOk || !node || !ctx || UPN < 2 || !this.url) return false;
+    if (!this.loading) {
+      const my = this.seq, B = ctx.sampleRate / UPN, url = this.url;
+      this.loading = (async () => {
+        try {
+          const buf = await (await fetch(url)).arrayBuffer();
+          if (my !== this.seq || ExoPlayer.rateOf(new Uint8Array(buf)) !== B) return null;
+          const ab = await new OfflineAudioContext(2, 1, B).decodeAudioData(buf);   // at its own rate: nothing converted
+          if (my !== this.seq || !ab.length) return null;
+          const L = ab.getChannelData(0).slice(), R = (ab.numberOfChannels > 1 ? ab.getChannelData(1) : ab.getChannelData(0)).slice();
+          return { L, R, fs: B, len: L.length, id: my };
+        } catch (e) { return null; }
+      })();
+    }
+    const my = this.seq, d = await this.loading;
+    if (this.direct) return true;                  // another play() got there first
+    if (!d || my !== this.seq || !node) return false;
+    const pos = Math.min(d.len, Math.round((this.el.currentTime || 0) * d.fs));
+    this.mode = 'direct'; this.el.pause();         // (its 'pause' is not passed on in this mode)
+    this.t = { id: d.id, fs: d.fs, len: d.len, pos, play: false };
+    node.port.postMessage({ type: 'trk', id: d.id, L: d.L, R: d.R }, [d.L.buffer, d.R.buffer]);
+    this.loading = null; updateStatus();
+    return true;
+  }
+  fromWorklet(m) {                                 // where the worklet is in the song, and the end of it
+    const t = this.t; if (!t || m.id !== t.id) return;
+    t.pos = m.pos;
+    if (m.type === 'tend') { t.play = false; if (this.loop) { t.pos = 0; this.play(); return; } this.emit('pause'); this.emit('ended'); }
+  }
+  static rateOf(b) {                               // the song's own rate from the file's header; 0 = not read here
+    const n = b.length, s4 = (i) => String.fromCharCode(b[i], b[i + 1], b[i + 2], b[i + 3]);
+    const le32 = (i) => (b[i] | (b[i + 1] << 8) | (b[i + 2] << 16) | (b[i + 3] << 24)) >>> 0;
+    if (n < 64) return 0;
+    if (s4(0) === 'RIFF' && s4(8) === 'WAVE') {
+      for (let i = 12; i + 16 <= n && i < (1 << 22);) { const sz = le32(i + 4); if (s4(i) === 'fmt ') return le32(i + 12); i += 8 + sz + (sz & 1); }
+      return 0;
+    }
+    if (s4(0) === 'fLaC') return (b[18] << 12) | (b[19] << 4) | (b[20] >> 4);
+    if (s4(0) === 'OggS') { const t = String.fromCharCode(b[29], b[30], b[31], b[32], b[33], b[34]); if (t === 'vorbis') return le32(40); if (s4(28) === 'Opus') return 48000; return 0; }
+    if (s4(4) === 'ftyp') {                        // MP4 / M4A: the audio sample entry (16.16 rate) in moov, at the start or the end;
+      const find = (ty, ok) => {                   // above 65535 Hz that field is 0 and the track's time scale (mdhd) holds the rate
+        for (const [a, z] of [[0, Math.min(n, 1 << 22)], [Math.max(0, n - (1 << 22)), n]]) {
+          for (let i = a + 4; i + 30 < z; i++) {
+            if (b[i] === ty.charCodeAt(0) && b[i + 1] === ty.charCodeAt(1) && b[i + 2] === ty.charCodeAt(2) && b[i + 3] === ty.charCodeAt(3) && ok(i)) return i;
+          }
+        }
+        return -1;
+      };
+      for (const ty of ['mp4a', 'alac', 'fLaC']) {
+        const i = find(ty, (j) => !(b[j + 4] | b[j + 5] | b[j + 6] | b[j + 7] | b[j + 8] | b[j + 9] | b[j + 10]) && b[j + 11] === 1);
+        if (i < 0) continue;
+        const r = (b[i + 28] << 8) | b[i + 29]; if (r >= 8000) return r;
+        const m = find('mdhd', (j) => b[j + 4] === 0); if (m >= 0) { const ts = ((b[m + 16] << 24) | (b[m + 17] << 16) | (b[m + 18] << 8) | b[m + 19]) >>> 0; if (ts >= 8000 && ts <= 768000) return ts; }
+        return 0;
+      }
+      return 0;
+    }
+    let p = 0;                                     // MP3 / ADTS AAC: past an ID3 tag, the first frame header
+    if (b[0] === 73 && b[1] === 68 && b[2] === 51) p = 10 + (((b[6] & 127) << 21) | ((b[7] & 127) << 14) | ((b[8] & 127) << 7) | (b[9] & 127)) + ((b[5] & 16) ? 10 : 0);
+    for (let i = p; i + 4 < n && i < p + 65536; i++) {
+      if (b[i] !== 255 || (b[i + 1] & 0xE0) !== 0xE0) continue;
+      const ver = (b[i + 1] >> 3) & 3, layer = (b[i + 1] >> 1) & 3;
+      if (layer === 0 && ver >= 2) { const k = (b[i + 2] >> 2) & 15; return [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350][k] || 0; }
+      const sr = (b[i + 2] >> 2) & 3, br = b[i + 2] >> 4;
+      if (ver === 1 || layer === 0 || sr === 3 || br === 0 || br === 15) continue;
+      const base = [44100, 48000, 32000][sr]; return ver === 3 ? base : ver === 2 ? base / 2 : base / 4;
+    }
+    return 0;
+  }
+}
+const audioEl = $('audio'), audio = new ExoPlayer(audioEl);
 let ctx = null, node = null, fallback = null, engineMain = null, mode = '', inGain = null;
 let capStream = null, capSrc = null, capKind = 'tab';   // tab capture / the whole PC through VB-CABLE (below)
 const EXT = !!(typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.id);   // running as the Chrome / Edge extension page
@@ -7010,58 +7132,160 @@ function pushParams() {
 const WORKLET_TAIL = `
 // Upsampling (like the PC version's 8x SoX): the context runs at the DAC's rate R = N x B (B = 44.1 / 48 kHz); the
 // input is brought down to B, the engine runs at B in its usual 128-sample blocks, and the result goes up to R before
-// the limiter. Both ways go in steps of 2 (as SoX does): one long, sharp linear-phase low-pass at the step next to B
-// (pass to 0.913 x B/2, -160 dB from B/2), short ones for the other steps (which only remove images far away).
-// Kaiser-windowed sinc, double precision inside.
-function exoLowpass(R, fp, fst, A) {          // taps at rate R: flat to fp, down A dB from fst; even length, symmetric
-  const dw = 2 * Math.PI * (fst - fp) / R, fc = (fp + fst) / 2 / R;
-  let L = Math.ceil((A - 7.95) / (2.285 * dw)) + 1; L += L & 1;
+// the limiter. Both ways go in steps of 2, as SoX and r8brain do: one long, sharp linear-phase low-pass at the step
+// next to B (up: flat to 0.965 x B/2, -180 dB from B/2, the r8brain 24-bit setting; it is computed with FFTs, block by
+// block, as SoX and r8brain do), and half-band filters for the other steps (every second tap is zero and the odd
+// outputs are plain copies, so they cost a fraction of an ordinary filter). Kaiser-windowed sinc, double precision.
+function exoKaiserLen(R, fp, fst, A) { return Math.ceil((A - 7.95) / (2.285 * 2 * Math.PI * (fst - fp) / R)) + 1; }
+function exoKaiser(L, fc, A) {                // L taps, cut-off fc (cycles per sample), symmetric, DC gain 1
   const beta = A > 50 ? 0.1102 * (A - 8.7) : 0.5842 * Math.pow(A - 21, 0.4) + 0.07886 * (A - 21);
-  const i0 = (x) => { let s = 1, t = 1; for (let k = 1; k < 80; k++) { t *= (x / (2 * k)) * (x / (2 * k)); s += t; if (t < 1e-20 * s) break; } return s; };
+  const i0 = (x) => { let s = 1, t = 1; for (let k = 1; k < 200; k++) { t *= (x / (2 * k)) * (x / (2 * k)); s += t; if (t < 1e-20 * s) break; } return s; };
   const h = new Float64Array(L), c = (L - 1) / 2, ib = i0(beta); let sum = 0;
   for (let i = 0; i < L; i++) { const t = i - c, w = i0(beta * Math.sqrt(Math.max(0, 1 - (t / c) * (t / c)))) / ib;
-    h[i] = Math.sin(2 * Math.PI * fc * t) / (Math.PI * t) * w; sum += h[i]; }
+    h[i] = (t === 0 ? 2 * fc : Math.sin(2 * Math.PI * fc * t) / (Math.PI * t)) * w; sum += h[i]; }
   for (let i = 0; i < L; i++) h[i] /= sum;         // DC gain 1
   return h;
 }
-class ExoUp2 {                                     // x2 up: two phases of h (gain 2), one delay line per channel
-  constructor(h) { const K = h.length / 2; this.K = K; this.p0 = new Float64Array(K); this.p1 = new Float64Array(K);
-    for (let j = 0; j < K; j++) { this.p0[j] = 2 * h[2 * j]; this.p1[j] = 2 * h[2 * j + 1]; }
-    this.d = [new Float64Array(2 * K), new Float64Array(2 * K)]; this.p = [0, 0]; this.delay = (h.length - 1) / 2 / 2; }
+function exoLowpass(R, fp, fst, A, stretch) { // taps at rate R: flat to fp, down A dB from fst; even length, symmetric
+  let L = Math.ceil(exoKaiserLen(R, fp, fst, A) * (stretch || 1)); L += L & 1;   // (the length formula falls a little short
+                                                 //  at these levels: the sharp up step is designed for 182 dB, 4 % longer, to be sure of 180)
+  return exoKaiser(L, (fp + fst) / 2 / R, A);
+}
+function exoStopPeak(h, R, fst) {             // highest gain (dB) of a symmetric filter from fst to R/2
+  const L = h.length, c = (L - 1) / 2, G = 1536; let mx = 0;
+  for (let g = 0; g <= G; g++) {
+    const w = 2 * Math.PI * (fst + (R / 2 - fst) * g / G) / R; let s = 0;
+    for (let i = 0; i < L; i++) s += h[i] * Math.cos(w * (i - c));
+    if (Math.abs(s) > mx) mx = Math.abs(s);
+  }
+  return 20 * Math.log10(mx + 1e-300);
+}
+function exoHalfband(R, fp, fst, A) {         // a step of 2 whose band edges sit evenly around R/4 (fp + fst = R/2):
+  let L = exoKaiserLen(R, fp, fst, A);         // odd length 4m+3, centre tap ~1/2, every second tap from it exactly 0;
+  L = 4 * Math.ceil((L - 3) / 4) + 3;          // made longer until the stop band is really down A dB
+  for (;;) { const h = exoKaiser(L, 0.25, A); if (L > 600 || exoStopPeak(h, R, fst) <= -A) return h; L += 4; }
+}
+class ExoHist {                                    // per channel: the last H inputs, then the new block, in one straight buffer
+  constructor(H) { this.H = H; this.b = [new Float64Array(H + 256), new Float64Array(H + 256)]; }
+  load(x, n, c) {                                  // -> buffer with x[i] at H + i
+    let b = this.b[c]; if (b.length < this.H + n) { const nb = new Float64Array(this.H + n); nb.set(b.subarray(0, this.H)); b = this.b[c] = nb; }
+    const H = this.H; for (let i = 0; i < n; i++) b[H + i] = x[i]; return b;
+  }
+  keep(n, c) { this.b[c].copyWithin(0, n, n + this.H); }   // the last H inputs stay for the next block
+}
+class ExoUpHB {                                    // x2 up, half-band g (length 4m+3, centre c = 2m+1, gain 2):
+  constructor(g) {                                 // even outputs = m+1 symmetric pairs, odd outputs = a delayed copy
+    const c = (g.length - 1) / 2, m = (c - 1) / 2; this.m = m;
+    this.a = new Float64Array(m + 1); for (let q = 0; q <= m; q++) this.a[q] = 2 * g[2 * q];
+    this.gc = 2 * g[c]; this.h = new ExoHist(2 * m + 1); this.delay = c / 2;
+  }
   run(x, n, c, y) {
-    const K = this.K, d = this.d[c], p0 = this.p0, p1 = this.p1; let p = this.p[c];
+    const m = this.m, e = 2 * m + 1, a = this.a, gc = this.gc, H = this.h.H, b = this.h.load(x, n, c);
     for (let i = 0; i < n; i++) {
-      p = p === 0 ? K - 1 : p - 1; d[p] = d[p + K] = x[i];
-      let a = 0, b = 0; for (let j = 0; j < K; j++) { const v = d[p + j]; a += p0[j] * v; b += p1[j] * v; }
-      y[2 * i] = a; y[2 * i + 1] = b;
+      const j = H + i; let s = 0;                  // b[j - q] = x[i - q]
+      for (let q = 0; q <= m; q++) s += a[q] * (b[j - q] + b[j - e + q]);
+      y[2 * i] = s; y[2 * i + 1] = gc * b[j - m];
     }
-    this.p[c] = p;
+    this.h.keep(n, c);
   }
 }
-class ExoDown2 {                                   // /2 down: every second output of a symmetric low-pass
-  constructor(h) { this.h = h; this.L = h.length; this.d = [new Float64Array(2 * h.length), new Float64Array(2 * h.length)]; this.p = [0, 0]; this.ph = [0, 0]; this.delay = (h.length - 1) / 2 / 2; }
-  run(x, n, c, y) {
-    const L = this.L, H2 = L >> 1, h = this.h, d = this.d[c]; let p = this.p[c], ph = this.ph[c], k = 0;
-    for (let i = 0; i < n; i++) {
-      p = p === 0 ? L - 1 : p - 1; d[p] = d[p + L] = x[i];
-      if ((ph ^= 1) === 0) { let a = 0; for (let j = 0, e = p + L - 1; j < H2; j++) a += h[j] * (d[p + j] + d[e - j]); y[k++] = a; }
+class ExoDownHB {                                  // /2 down, half-band g: centre tap + m+1 symmetric pairs per output
+  constructor(g) {
+    const c = (g.length - 1) / 2, m = (c - 1) / 2; this.c = c; this.m = m;
+    this.a = new Float64Array(m + 1); for (let q = 0; q <= m; q++) this.a[q] = g[2 * q];
+    this.gc = g[c]; this.h = new ExoHist(g.length - 1); this.ph = [0, 0]; this.delay = c / 2;
+  }
+  run(x, n, ch, y) {                               // an output at every second input (the same phase as ExoDown2)
+    const m = this.m, c = this.c, e = 4 * m + 2, a = this.a, gc = this.gc, H = this.h.H, b = this.h.load(x, n, ch), ph = this.ph[ch]; let k = 0;
+    for (let i = ph === 1 ? 0 : 1; i < n; i += 2) {
+      const j = H + i; let s = gc * b[j - c];
+      for (let q = 0; q <= m; q++) s += a[q] * (b[j - 2 * q] + b[j - e + 2 * q]);
+      y[k++] = s;
     }
-    this.p[c] = p; this.ph[c] = ph; return k;
+    this.ph[ch] = ph ^ (n & 1); this.h.keep(n, ch); return k;
+  }
+}
+class ExoFFT {                                     // in-place complex radix-2 FFT of size n, tables made once, no allocation
+  constructor(n) {
+    this.n = n; const bits = Math.round(Math.log2(n)); this.rev = new Uint32Array(n);
+    for (let i = 0; i < n; i++) { let r = 0, x = i; for (let b = 0; b < bits; b++) { r = (r << 1) | (x & 1); x >>= 1; } this.rev[i] = r; }
+    this.cs = new Float64Array(n / 2); this.sn = new Float64Array(n / 2);
+    for (let k = 0; k < n / 2; k++) { this.cs[k] = Math.cos(2 * Math.PI * k / n); this.sn[k] = -Math.sin(2 * Math.PI * k / n); }
+  }
+  run(re, im, inv) {                               // inv: sign +1, not scaled
+    const n = this.n, rev = this.rev, cs = this.cs, sn = this.sn, sg = inv ? -1 : 1;
+    for (let i = 0; i < n; i++) { const j = rev[i]; if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+    for (let len = 2; len <= n; len <<= 1) {
+      const half = len >> 1, step = n / len;
+      for (let k = 0; k < half; k++) {
+        const wr = cs[k * step], wi = sg * sn[k * step];
+        for (let s = k; s < n; s += len) {
+          const t = s + half, tr = re[t] * wr - im[t] * wi, ti = re[t] * wi + im[t] * wr;
+          re[t] = re[s] - tr; im[t] = im[s] - ti; re[s] += tr; im[s] += ti;
+        }
+      }
+    }
+  }
+}
+class ExoUpFFT {                                   // x2 up with the long, sharp low-pass h (even length, gain 2), 128 in -> 256 out:
+  constructor(h) {                                 // uniformly partitioned overlap-save at the input rate, blocks of 128, FFT 256.
+    const B = 128, N = 256, K = h.length / 2, P = Math.ceil(K / B);   // Both phases at once: the partitions hold p0 + i p1, so one
+    this.B = B; this.N = N; this.P = P; this.f = new ExoFFT(N);       // inverse FFT gives the even outputs (real) and the odd (imag).
+    this.hr = []; this.hi = [];
+    for (let q = 0; q < P; q++) {
+      const re = new Float64Array(N), im = new Float64Array(N);
+      for (let j = 0; j < B && q * B + j < K; j++) { const t = 2 * (q * B + j); re[j] = 2 * h[t]; im[j] = 2 * h[t + 1]; }
+      this.f.run(re, im, false); this.hr.push(re); this.hi.push(im);
+    }
+    this.ch = [0, 1].map(() => ({ x: new Float64Array(N), xr: Array.from({ length: P }, () => new Float64Array(N)),
+      xi: Array.from({ length: P }, () => new Float64Array(N)), s: 0 }));
+    this.yr = new Float64Array(N); this.yi = new Float64Array(N);
+    this.delay = (h.length - 1) / 2 / 2;
+  }
+  run(x, c, y) {                                   // x: 128 samples at the input rate -> y: 256
+    const B = this.B, N = this.N, P = this.P, st = this.ch[c], xb = st.x;
+    for (let i = 0; i < B; i++) { xb[i] = xb[i + B]; xb[i + B] = x[i]; }               // the last two blocks
+    const s = st.s = (st.s + 1) % P, ar = st.xr[s], ai = st.xi[s];
+    for (let i = 0; i < N; i++) { ar[i] = xb[i]; ai[i] = 0; }
+    this.f.run(ar, ai, false);
+    const yr = this.yr, yi = this.yi; yr.fill(0); yi.fill(0);
+    for (let q = 0; q < P; q++) {                  // sum over the partitions: X(block - q) * H(q)
+      const k = (s - q + P) % P, xr = st.xr[k], xi = st.xi[k], hr = this.hr[q], hi = this.hi[q];
+      for (let i = 0; i < N; i++) { const a = xr[i], b = xi[i], u = hr[i], v = hi[i]; yr[i] += a * u - b * v; yi[i] += a * v + b * u; }
+    }
+    this.f.run(yr, yi, true);
+    const sc = 1 / N;
+    for (let i = 0; i < B; i++) { y[2 * i] = yr[B + i] * sc; y[2 * i + 1] = yi[B + i] * sc; }
+  }
+}
+class ExoDown2 {                                   // /2 down: every second output of a symmetric low-pass (even length)
+  constructor(h) { this.h = h; this.L = h.length; this.hs = new ExoHist(h.length - 1); this.ph = [0, 0]; this.delay = (h.length - 1) / 2 / 2; }
+  run(x, n, c, y) {
+    const L = this.L, H2 = L >> 1, h = this.h, H = this.hs.H, b = this.hs.load(x, n, c), ph = this.ph[c]; let k = 0;
+    for (let i = ph === 1 ? 0 : 1; i < n; i += 2) {
+      const j = H + i, e = j - (L - 1); let a = 0;
+      for (let q = 0; q < H2; q++) a += h[q] * (b[j - q] + b[e + q]);
+      y[k++] = a;
+    }
+    this.ph[c] = ph ^ (n & 1); this.hs.keep(n, c); return k;
   }
 }
 class ExoUp {
   constructor(N, B) {
-    this.N = N; const S = Math.round(Math.log2(N)); this.ups = []; this.downs = []; let lat = 0;
-    for (let k = 0; k < S; k++) {                  // up: B -> 2B (the sharp one), 2B -> 4B, ...
-      const Bk = B * (1 << k), h = k === 0 ? exoLowpass(2 * Bk, 0.913 * B / 2, B / 2, 160) : exoLowpass(2 * Bk, B / 2, Bk - B / 2, 160);
-      const st = new ExoUp2(h); this.ups.push(st); lat += st.delay / (1 << k);
+    this.N = N; const S = Math.round(Math.log2(N)); this.ups = []; this.downs = []; let lat = 0, latUp = 0;
+    for (let k = 0; k < S; k++) {                  // up: B -> 2B (the sharp one, FFT), 2B -> 4B, ... (half-band)
+      const Bk = B * (1 << k), st = k === 0 ? new ExoUpFFT(exoLowpass(2 * Bk, 0.965 * B / 2, B / 2, 182, 1.04))
+        : new ExoUpHB(exoHalfband(2 * Bk, B / 2, Bk - B / 2, 180));
+      this.ups.push(st); latUp += st.delay / (1 << k);
     }
-    for (let k = S - 1; k >= 0; k--) {             // down: R -> R/2, ..., 2B -> B (the sharp one, last)
-      const M = B * (1 << k), h = k === 0 ? exoLowpass(2 * M, 0.9 * B / 2, B / 2, 120) : exoLowpass(2 * M, B / 2, M - B / 2, 120);
-      const st = new ExoDown2(h); this.downs.push(st); lat += st.delay / (1 << k);
+    for (let k = S - 1; k >= 0; k--) {             // down: R -> R/2, ... (half-band), 2B -> B (the sharp one, last)
+      const M = B * (1 << k), st = k === 0 ? new ExoDown2(exoLowpass(2 * M, 0.9 * B / 2, B / 2, 120))
+        : new ExoDownHB(exoHalfband(2 * M, B / 2, M - B / 2, 120));
+      this.downs.push(st); lat += st.delay / (1 << k);
     }
-    this.lat = lat;                                // in samples at B (both ways)
-    this.t = []; for (let k = 0; k <= S; k++) this.t.push(new Float64Array(128));   // the steps between
+    this.latUp = latUp; this.lat = lat + latUp;   // in samples at B (up only / both ways)
+    this.t = []; for (let k = 0; k <= S; k++) this.t.push(new Float64Array(128));   // the steps between (down)
+    this.ut = []; for (let k = 0; k < S; k++) this.ut.push(new Float64Array(256 << k));   // the steps between (up)
   }
   down(x, c, y, m) {                               // x: n samples at R -> y[m..]: n/N samples at B (channel c)
     let a = x, n = x.length;
@@ -7071,12 +7295,13 @@ class ExoUp {
     }
     for (let i = 0; i < n; i++) y[m + i] = a[i];
   }
-  upc(x, c, y) {                                   // x: n samples at B -> y: n*N samples at R
-    let a = x, n = x.length;
-    for (let s = 0; s < this.ups.length; s++) {
-      const last = s === this.ups.length - 1, out = last ? y : this.t[s];
+  upBlock(x, c, y) {                               // x: one engine block (128 at B) -> y: 128*N samples at R
+    let a = this.ut[0]; this.ups[0].run(x, c, a); let n = 256;
+    for (let s = 1; s < this.ups.length; s++) {
+      const out = s === this.ups.length - 1 ? y : this.ut[s];
       this.ups[s].run(a, n, c, out); a = out; n *= 2;
     }
+    if (this.ups.length === 1) for (let i = 0; i < 256; i++) y[i] = a[i];
   }
 }
 class ExoProc extends AudioWorkletProcessor {
@@ -7089,11 +7314,17 @@ class ExoProc extends AudioWorkletProcessor {
       this.u = new ExoUp(N, this.fsE);
       this.bi = [new Float32Array(128), new Float32Array(128)]; this.bn = 0;          // input gathered into one engine block
       this.bo = [new Float32Array(128), new Float32Array(128)];
-      this.q = [new Float64Array(512), new Float64Array(512)]; this.qr = 0; this.qw = 128;   // one block of silence first
-      this.tL = new Float64Array(128 / N); this.tR = new Float64Array(128 / N);
+      this.QM = 4 * 128 * N; this.q = [new Float64Array(this.QM), new Float64Array(this.QM)];   // output at R, one block of
+      this.qr = 0; this.qw = 128 * N;                                                          // silence first (as before)
+      this.ub = [new Float64Array(128 * N), new Float64Array(128 * N)];
     }
+    // a song sent straight here at B (the page's direct playback): no conversion to R by the browser and back down
+    this.trk = null; this.tid = -1; this.tpos = 0; this.tplay = false; this.tnext = 0;
     this.z = new Float32Array(128); this.busy = 0; this.frames = 0;
-    this.port.onmessage = (ev) => { const m = ev.data; if (m.type === 'params') this.e.setParams(m.params, m.geo, m.cal); else if (m.type === 'post') this.e.setPost(m.spec); else if (m.type === 'room') this.e.setRoom(m.mode, m.plan); else if (m.type === 'eqfir') this.e.setEqFir(m.plan, m.delay); else if (m.type === 'roomRemote') this.e.setRoomRemote(m.port, m.C, m.D); };
+    this.port.onmessage = (ev) => { const m = ev.data; if (m.type === 'params') this.e.setParams(m.params, m.geo, m.cal); else if (m.type === 'post') this.e.setPost(m.spec); else if (m.type === 'room') this.e.setRoom(m.mode, m.plan); else if (m.type === 'eqfir') this.e.setEqFir(m.plan, m.delay); else if (m.type === 'roomRemote') this.e.setRoomRemote(m.port, m.C, m.D);
+      else if (m.type === 'trk') { this.trk = m.L ? { L: m.L, R: m.R, len: m.L.length } : null; this.tid = m.id; this.tpos = 0; this.tplay = false; }
+      else if (m.type === 'tctl' && m.id === this.tid) { if (m.pos != null) this.tpos = Math.max(0, Math.min(m.pos, this.trk ? this.trk.len : 0)); if (m.play != null) this.tplay = !!m.play && !!this.trk; this.tnext = 0; } };
+    if (N > 1) this.port.postMessage({ type: 'caps', direct: true, base: this.fsE, latUp: this.u.latUp });
   }
   process(inputs, outputs) {
     const i = inputs[0], o = outputs[0];
@@ -7103,16 +7334,26 @@ class ExoProc extends AudioWorkletProcessor {
     const t0 = Date.now();
     const oL = o[0], oR = o[1] || o[0];
     if (this.N > 1 && n % this.N === 0) {
-      const u = this.u, m = n / this.N, Q = this.q, QM = 512;
-      u.down(l, 0, this.bi[0], this.bn); u.down(r, 1, this.bi[1], this.bn); this.bn += m;
-      if (this.bn >= 128) {                    // a full block at B: the engine, exactly as without upsampling
+      const u = this.u, m = n / this.N, Q = this.q, QM = this.QM, bn = this.bn;
+      if (this.tplay) {                        // direct playback: the song's own samples at B, the down steps are skipped
+        const T = this.trk, p = this.tpos, k = Math.max(0, Math.min(m, T.len - p));
+        for (let i = 0; i < k; i++) { this.bi[0][bn + i] = T.L[p + i]; this.bi[1][bn + i] = T.R[p + i]; }
+        for (let i = k; i < m; i++) { this.bi[0][bn + i] = 0; this.bi[1][bn + i] = 0; }
+        this.tpos = p + k;
+        if (this.tpos >= T.len) { this.tplay = false; this.port.postMessage({ type: 'tend', id: this.tid, pos: this.tpos }); }
+        else if ((this.tnext -= m) <= 0) { this.tnext = 2048; this.port.postMessage({ type: 'tpos', id: this.tid, pos: this.tpos }); }
+      } else { u.down(l, 0, this.bi[0], bn); u.down(r, 1, this.bi[1], bn); }
+      this.bn += m;
+      if (this.bn >= 128) {                    // a full block at B: the engine, exactly as without upsampling, then up to R
         this.e.process(this.bi[0], this.bi[1], this.bo[0], this.bo[1], 128); this.bn = 0;
-        for (let i = 0; i < 128; i++) { Q[0][(this.qw + i) % QM] = this.bo[0][i]; Q[1][(this.qw + i) % QM] = this.bo[1][i]; }
-        this.qw = (this.qw + 128) % QM;
+        u.upBlock(this.bo[0], 0, this.ub[0]); u.upBlock(this.bo[1], 1, this.ub[1]);
+        const M = 128 * this.N, w = this.qw;
+        for (let i = 0; i < M; i++) { Q[0][(w + i) % QM] = this.ub[0][i]; Q[1][(w + i) % QM] = this.ub[1][i]; }
+        this.qw = (w + M) % QM;
       }
-      for (let i = 0; i < m; i++) { this.tL[i] = Q[0][(this.qr + i) % QM]; this.tR[i] = Q[1][(this.qr + i) % QM]; }
-      this.qr = (this.qr + m) % QM;
-      u.upc(this.tL, 0, oL); u.upc(this.tR, 1, oR);
+      const q0 = this.qr;
+      for (let i = 0; i < n; i++) { oL[i] = Q[0][(q0 + i) % QM]; oR[i] = Q[1][(q0 + i) % QM]; }
+      this.qr = (q0 + n) % QM;
     } else this.e.process(l, r, oL, oR, n);
     this.lim.process(oL, oR, oL, oR, n);
     this.busy += Date.now() - t0; this.frames += n;
@@ -7167,7 +7408,8 @@ async function initAudio(sink) {
   ctx = newCtx({ latencyHint: 'playback' }, sink);
   UPN = S.upsample ? upFactor(ctx.sampleRate) : 1;
   if (UPN === 1 && ctx.sampleRate > 96000) { const hi = ctx.sampleRate; ctx.close().catch(() => {}); ctx = newCtx({ latencyHint: 'playback', sampleRate: 48000 }, sink); devRate = hi; }
-  const src = ctx.createMediaElementSource(audio); inGain = ctx.createGain(); src.connect(inGain);
+  const src = ctx.createMediaElementSource(audioEl); inGain = ctx.createGain(); src.connect(inGain);
+  capsWait = new Promise((r) => { capsDone = r; setTimeout(r, 800); });   // until the worklet says what it can do
   try {
     let url;
     if (EXT) url = chrome.runtime.getURL('worklet.js');   // an extension page may not load a worklet from a blob
@@ -7175,10 +7417,13 @@ async function initAudio(sink) {
     await ctx.audioWorklet.addModule(url);
     node = new AudioWorkletNode(ctx, 'exo-proc', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { up: UPN } });
     inGain.connect(node); node.connect(ctx.destination);
-    node.port.onmessage = (ev) => { const m = ev.data; if (m && m.type === 'load') { liveLoad = m.pct; limDb = 20 * Math.log10(Math.max(1e-6, m.lim)); rtNote(m.rt); updateStatus(); } };
+    node.port.onmessage = (ev) => { const m = ev.data; if (m && m.type === 'load') { liveLoad = m.pct; limDb = 20 * Math.log10(Math.max(1e-6, m.lim)); rtNote(m.rt); updateStatus(); }
+      else if (m && m.type === 'caps') { directOk = !!m.direct; if (capsDone) capsDone(); }
+      else if (m && (m.type === 'tpos' || m.type === 'tend')) audio.fromWorklet(m); };
     mode = 'AudioWorklet';
   } catch (err) {
     console.warn('AudioWorklet unavailable, main-thread fallback:', err);
+    if (capsDone) capsDone();
     startMainThread();
   }
   if (ctx.state === 'suspended') await resumeCtx();
@@ -7252,7 +7497,7 @@ $('speedReload').onclick = () => location.reload();
 
 function updateStatus() {
   const live = !audio.paused || !!capStream, fs = ctx ? ctx.sampleRate : null, ld = liveLoad != null && live ? liveLoad : loadPct;
-  $('status').textContent = ctx ? `${(fs / 1000).toFixed(1)} kHz${UPN > 1 ? ` (${(fs / UPN / 1000).toFixed(1)} kHz で処理 → ${UPN}倍アップサンプリング)` : ''}${devRate ? ` (機器 ${(devRate / 1000).toFixed(1)} kHz)` : ''} · ${mode}` + (ld != null ? ` · 負荷 約${ld.toFixed(0)}%` : '') + (limDb < -0.05 && live ? ` · 音割れ防止 ${limDb.toFixed(1)} dB` : '') : '未起動';
+  $('status').textContent = ctx ? `${(fs / 1000).toFixed(1)} kHz${UPN > 1 ? ` (${(fs / UPN / 1000).toFixed(1)} kHz で処理 → ${UPN}倍アップサンプリング)` : ''}${devRate ? ` (機器 ${(devRate / 1000).toFixed(1)} kHz)` : ''} · ${mode}${audio.direct ? ' · 曲を直接処理' : ''}` + (ld != null ? ` · 負荷 約${ld.toFixed(0)}%` : '') + (limDb < -0.05 && live ? ` · 音割れ防止 ${limDb.toFixed(1)} dB` : '') : '未起動';
   // sustained overload: the audio breaks up into noise on this device; say so and what to do
   if (liveLoad != null && live && liveLoad > 85) { if (!overSince) overSince = Date.now(); } else overSince = 0;
   $('overload').hidden = !(overSince && Date.now() - overSince > 2500);
