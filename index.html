@@ -7466,10 +7466,12 @@ let spSamples = [], spBad = 0, spLast = 0, spRepairs = 0, spRate = 1;
 function speedSample(media, wall, ctxT) {            // media / ctx in s, wall in ms (exposed for the test)
   const prev = spSamples[spSamples.length - 1];
   if (prev && (media < prev.m || media - prev.m > 3 * (wall - prev.w) / 1000 + 0.5)) spSamples = [];   // seek or new song
-  spSamples.push({ m: media, w: wall, c: ctxT }); if (spSamples.length > 4) spSamples.shift();
-  if (spSamples.length < 4) return null;
-  const a = spSamples[0], b = spSamples[spSamples.length - 1], dt = (b.w - a.w) / 1000; if (dt < 2) return null;
-  spRate = (b.m - a.m) / dt; const off = Math.abs(spRate - 1) > 0.03;
+  // a long window: on phones (Bluetooth above all) the song's clock moves in coarse steps, so a 3 s window read
+  // 1.03 now and then with nothing wrong. A real mismatch is far larger (44.1 / 48 kHz = 0.92 or 1.09, 2x, ...).
+  spSamples.push({ m: media, w: wall, c: ctxT }); if (spSamples.length > 9) spSamples.shift();
+  if (spSamples.length < 7) return null;
+  const a = spSamples[0], b = spSamples[spSamples.length - 1], dt = (b.w - a.w) / 1000; if (dt < 6) return null;
+  spRate = (b.m - a.m) / dt; const off = Math.abs(spRate - 1) > 0.05;
   spBad = off ? spBad + 1 : 0;
   if (spBad >= 2) { spBad = 0; spSamples = []; speedTrouble(spRate); }
   else if (!off && !$('speedWarn').hidden && Date.now() - spLast > 5000) $('speedWarn').hidden = true;
