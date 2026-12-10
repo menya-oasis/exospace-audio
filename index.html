@@ -7486,12 +7486,12 @@ async function repairOutput() {
 // Bluetooth / a USB DAC at another rate keeps the old context running at the wrong speed, and suspend / resume does not
 // always mend that), a new <audio> element (one element can feed only one context), the same song, place and settings.
 let rebuilding = false;
-async function rebuildAudio() {
+async function rebuildAudio(sinkWant) {
   if (!ctx || rebuilding || capStream) return false;   // (the tab / PC capture keeps the quick repair)
   rebuilding = true;
   try {
     const t = audio.currentTime || 0, was = !audio.paused, oldFs = engFs();
-    const sink = typeof ctx.sinkId === 'string' && ctx.sinkId ? ctx.sinkId : undefined;
+    const sink = sinkWant || (typeof ctx.sinkId === 'string' && ctx.sinkId ? ctx.sinkId : undefined);
     audio.pause();
     const old = ctx;
     try { if (node) { node.port.onmessage = null; node.disconnect(); } if (fallback) { fallback.onaudioprocess = null; fallback.disconnect(); } } catch (e) { /* ignore */ }
@@ -7676,11 +7676,38 @@ function pcRateUi() {
     const next = '#' + h.toString().replace(/=(&|$)/g, '$1');
     const url = 'exospace://rate/' + r;              // ExoSpacePC (a second copy) switches the DAC and ends
     if (window.__exoProto) window.__exoProto(url); else location.href = url;
-    $('pcRateTxt').textContent = r ? `DAC を ${r / 1000} kHz に切り替えています…` : 'DAC を元の設定に戻しています…';
+    $('pcRateTxt').textContent = (r ? `DAC を ${r / 1000} kHz に切り替えています…` : 'DAC を元の設定に戻しています…') + (S.protoOk ? '' : ' 「ExoSpacePC を開きますか?」と出たら、「常に許可」にチェックを入れて「開く」を押してください。');
     const go = () => { history.replaceState(null, '', next); location.reload(); };
     $('pcRateReload').onclick = go;
-    if (S.protoOk) setTimeout(go, 2500); else $('pcRateRow').hidden = false;
+    pcRateFollow(r, next).then((ok) => { if (!ok) $('pcRateRow').hidden = false; });
   };
+}
+// The DAC's rate was changed by ExoSpacePC: wait until the DAC is really at it, then make the audio again on the DAC
+// (rebuildAudio: the song and its place stay; the PC sound is taken again) instead of reloading the page, which stopped
+// the song and started it over.
+let pcRateBusy = 0;
+async function pcRateFollow(r, next) {
+  const my = ++pcRateBusy, outId = $('pcOut').value || S.pc_out, before = ctx ? ctx.sampleRate : 0, t0 = Date.now();
+  let now = 0;
+  while (Date.now() - t0 < 20000) {                   // (the first time the browser asks before ExoSpacePC runs)
+    await new Promise((res) => setTimeout(res, 400));
+    if (my !== pcRateBusy) return true;               // another choice came in
+    now = outId ? await sinkRate(outId) : 0;
+    if (r ? now === r : now && now !== before) break;
+    if (!r && Date.now() - t0 > 3000) break;
+  }
+  if (r && now !== r) return false;
+  if (r && !S.protoOk) { S.protoOk = true; save(); }
+  history.replaceState(null, '', next);
+  const pc = capKind === 'pc' && !!capStream, song = !audio.paused;
+  if (ctx) {
+    if (pc) stopCapture(true);
+    if (!(await rebuildAudio(outId))) { location.reload(); return true; }
+    if (pc) { await pcStart(); if (song && audio.paused) audio.play().catch(() => {}); }   // (taking the PC sound pauses the song)
+  }
+  $('pcRateTxt').textContent = `DAC は ${(now || r) / 1000} kHz になりました。` + (UPN > 1 ? ` ${(engFs() / 1000).toFixed(1)} kHz で処理して ${UPN} 倍で送っています。` : '');
+  $('pcRateRow').hidden = true; upUi(); updateStatus();
+  return true;
 }
 function pcLeave(ev) { ev.preventDefault(); ev.returnValue = ''; }   // closing the tab while running: the browser asks first
 async function pcSink(id) { try { if (ctx && ctx.setSinkId && ctx.sinkId !== id) await ctx.setSinkId(id); return true; } catch (e) { return e; } }
