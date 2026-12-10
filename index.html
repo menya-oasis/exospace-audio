@@ -181,7 +181,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     </div>
     <div class="err" id="err" role="status" hidden></div>
     <div class="err" id="speedWarn" role="status" hidden><span id="speedTxt"></span>
-      <div class="row"><button class="btn small" id="speedFix" type="button">音声出力を再起動</button><button class="btn small" id="speedReload" type="button">アプリを開き直す</button></div></div>
+      <div class="row"><button class="btn small" id="speedFix" type="button">音声出力を作り直す</button><button class="btn small" id="speedReload" type="button">アプリを開き直す</button></div></div>
     <div class="msg" id="speedNote" role="status" hidden></div>
     <div class="err" id="overload" role="status" hidden>この端末では処理が間に合わず、音が途切れたりノイズになったりしています。空間モードを軽いもの (Pro 10 v3・Pro 13・Pro 11 v4・クロスフィードのみ など) にするか、HRTFを切ってください。</div>
   </section>
@@ -6762,7 +6762,13 @@ let directOk = false, capsWait = null, capsDone = null;   // the worklet said it
 class ExoPlayer {
   constructor(el) {
     this.el = el; this.mode = 'el'; this.ls = {}; this.url = ''; this.seq = 0; this.t = null; this.loading = null; this.want = false;
-    for (const ty of ['play', 'pause', 'ended', 'error']) el.addEventListener(ty, () => { if (this.mode === 'el') this.emit(ty); });
+    this.bind(el);
+  }
+  bind(el) { for (const ty of ['play', 'pause', 'ended', 'error']) el.addEventListener(ty, () => { if (this.mode === 'el' && this.el === el) this.emit(ty); }); }
+  swap(el) {                                       // a new element (the audio is being rebuilt): same song, the old one let go
+    const loop = this.el.loop; this.release();
+    try { this.el.pause(); this.el.removeAttribute('src'); this.el.load(); } catch (e) { /* ignore */ }
+    this.el = el; this.bind(el); el.loop = loop; if (this.url) el.src = this.url;
   }
   addEventListener(ty, f) { (this.ls[ty] = this.ls[ty] || []).push(f); }
   emit(ty) { for (const f of this.ls[ty] || []) { try { f(); } catch (e) { console.error(e); } } }
@@ -6873,7 +6879,7 @@ class ExoPlayer {
     return 0;
   }
 }
-const audioEl = $('audio'), audio = new ExoPlayer(audioEl);
+let audioEl = $('audio'); const audio = new ExoPlayer(audioEl);
 let ctx = null, node = null, fallback = null, engineMain = null, mode = '', inGain = null;
 let capStream = null, capSrc = null, capKind = 'tab';   // tab capture / the whole PC through VB-CABLE (below)
 const EXT = !!(typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.id);   // running as the Chrome / Edge extension page
@@ -7474,25 +7480,58 @@ async function repairOutput() {
   try { await ctx.suspend(); await new Promise((r) => setTimeout(r, 150)); await ctx.resume(); } catch (e) { /* ignore */ }
   spSamples = []; spBad = 0;
 }
+// The audio made again from scratch: a new context (it takes the output's rate as it is NOW: a phone that changed to
+// Bluetooth / a USB DAC at another rate keeps the old context running at the wrong speed, and suspend / resume does not
+// always mend that), a new <audio> element (one element can feed only one context), the same song, place and settings.
+let rebuilding = false;
+async function rebuildAudio() {
+  if (!ctx || rebuilding || capStream) return false;   // (the tab / PC capture keeps the quick repair)
+  rebuilding = true;
+  try {
+    const t = audio.currentTime || 0, was = !audio.paused, oldFs = engFs();
+    const sink = typeof ctx.sinkId === 'string' && ctx.sinkId ? ctx.sinkId : undefined;
+    audio.pause();
+    const old = ctx;
+    try { if (node) { node.port.onmessage = null; node.disconnect(); } if (fallback) { fallback.onaudioprocess = null; fallback.disconnect(); } } catch (e) { /* ignore */ }
+    ctx = null; node = null; inGain = null; fallback = null; engineMain = null; mode = ''; liveLoad = null; devRate = 0; UPN = 1;
+    rtLast = null;                                     // the ROOM worker (if on) is joined to the new node
+    try { await old.close(); } catch (e) { /* ignore */ }
+    const el2 = document.createElement('audio'); el2.id = 'audio'; el2.preload = 'auto'; el2.setAttribute('playsinline', '');
+    audioEl.replaceWith(el2); audioEl = el2; audio.swap(el2);
+    await initAudio(sink);
+    if (engFs() !== oldFs) { for (const k in roomApplied) delete roomApplied[k]; roomRequest(buildParams().prm); }
+    else for (const m in roomPlanKeep) roomPlanSend(m);   // the rooms already made, to the new engine
+    firApplied = ''; firRequest();                     // the long EQ filter, made again for the new engine
+    if (t > 0) audio.currentTime = t;                  // (kept by the element until it has loaded)
+    if (was) await audio.play();
+    spSamples = []; spBad = 0; updateStatus();
+    return true;
+  } catch (e) { console.warn('rebuild failed', e); return false; } finally { rebuilding = false; }
+}
 async function speedTrouble(r) {
   const x = r.toFixed(2) + ' 倍', now = Date.now();
-  if (now - spLast > 30000) {                          // first time: reopen the output quietly and say so
-    spLast = now; spRepairs++; await repairOutput();
-    $('speedNote').hidden = false; $('speedNote').textContent = `再生速度が約 ${x}にずれていたので、音声出力を再起動しました（スマホの出力の周波数と合っていなかったためです）。`;
+  if (now - spLast > 30000) {                          // first time: make the audio again quietly and say so
+    spLast = now; spRepairs++; if (!(await rebuildAudio())) await repairOutput();
+    $('speedNote').hidden = false; $('speedNote').textContent = `再生速度が約 ${x}にずれていたので、音声出力を作り直しました（スマホの出力の周波数が変わったためです）。曲は続きから鳴ります。`;
     setTimeout(() => { $('speedNote').hidden = true; }, 12000);
     return;
   }
   spLast = now;
   $('speedWarn').hidden = false;
   $('speedTxt').textContent = `再生速度が約 ${x}になっています（正しくは 1.00 倍）。スマホの出力（Bluetooth・USB DAC など）の周波数と、このアプリの音の周波数（${ctx ? (ctx.sampleRate / 1000).toFixed(1) : '?'} kHz）が合っていません。` +
-    '「音声出力を再起動」で直らないときは、「アプリを開き直す」を押してください（曲は最初からになります）。イヤホンやDACをつなぎ替えた直後に起きやすいです。';
+    '「音声出力を作り直す」を押してください（曲は続きから鳴ります）。それでも直らないときは「アプリを開き直す」を。イヤホンやDACをつなぎ替えた直後に起きやすいです。';
 }
 setInterval(() => {
   if (!ctx || audio.paused || audio.seeking || audio.playbackRate !== 1 || ctx.state !== 'running' || audio.readyState < 3) { spSamples = []; spBad = 0; return; }
   speedSample(audio.currentTime, performance.now(), ctx.currentTime);
 }, 1000);
-if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', () => { if (ctx && ctx.state === 'running') setTimeout(repairOutput, 600); });
-$('speedFix').onclick = async () => { await repairOutput(); $('speedWarn').hidden = true; spLast = Date.now(); };
+// earphones / Bluetooth / a USB DAC plugged in or out: on a phone, playing, the output's rate may have changed: make the
+// audio again at once (a short gap) instead of playing on at the wrong speed until the check above sees it
+if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', () => {
+  if (!ctx || ctx.state !== 'running') return;
+  setTimeout(async () => { if (!CAN_SHARE && !capStream && !audio.paused && (await rebuildAudio())) return; repairOutput(); }, 800);
+});
+$('speedFix').onclick = async () => { if (!(await rebuildAudio())) await repairOutput(); $('speedWarn').hidden = true; spLast = Date.now(); };
 $('speedReload').onclick = () => location.reload();
 
 function updateStatus() {
@@ -8785,7 +8824,7 @@ requestAnimationFrame(drawScope);
   try { lib = await DB.getAllMeta(); } catch (e) { libMsg('この端末では曲を保存できません(プライベートブラウズなど)。取り込んだ曲は閉じると消えます。'); }
   renderLib(); updateStore();
 })();
-window.__exo = { speedSample, get spRepairs() { return spRepairs; }, get S() { return S; }, get node() { return node; }, get ctx() { return ctx; }, DSP, audio, get mode() { return mode; }, get lib() { return lib; }, get queue() { return queue; }, roomStat, roomApplied, firStat };
+window.__exo = { speedSample, rebuild: () => rebuildAudio(), get spRepairs() { return spRepairs; }, get S() { return S; }, get node() { return node; }, get ctx() { return ctx; }, DSP, audio, get mode() { return mode; }, get lib() { return lib; }, get queue() { return queue; }, roomStat, roomApplied, firStat };
 </script>
 <script>if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));}</script>
 </body></html>
