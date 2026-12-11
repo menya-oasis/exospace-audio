@@ -122,11 +122,16 @@ input[type=range] { width: 100%; min-width: 0; accent-color: var(--wall); height
   .np .npTop { grid-column: 1 / -1; }
   .np .npQueue { position: sticky; top: 12px; max-height: calc(100vh - 40px); overflow-y: auto; }
   /* the page itself: the library on the left, the player and the settings on the right */
-  .app.two { max-width: 1240px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 24px; align-items: start; }
+  .app.two { max-width: 1240px; grid-template-columns: minmax(300px, var(--colLw, 1fr)) 24px minmax(420px, 1fr); column-gap: 0; align-items: start; }
   .app.two > header { grid-column: 1 / -1; }
-  .app.two > #colL { grid-column: 1; position: sticky; top: 12px; }
-  .app.two > #colR { grid-column: 2; display: grid; gap: 22px; min-width: 0; }
-  .app.two #libSec .lib { max-height: calc(100vh - 360px); }
+  /* the left pane scrolls on its own (it stays beside the player), so the end of a long list and the library tools are always reachable */
+  .app.two > #colL { grid-column: 1; position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; overscroll-behavior: contain; min-width: 0; border-radius: 14px; }
+  .app.two > #colSplit { grid-column: 2; position: sticky; top: 12px; height: calc(100vh - 24px); cursor: col-resize; touch-action: none; display: grid; place-items: center; }
+  .app.two > #colSplit::before { content: ""; width: 4px; height: 56px; border-radius: 2px; background: var(--line); transition: background .15s, height .15s; }
+  .app.two > #colSplit:hover::before, .app.two > #colSplit:focus-visible::before, .app.two > #colSplit.drag::before { background: var(--wall); height: 96px; }
+  .app.two > #colR { grid-column: 3; display: grid; gap: 22px; min-width: 0; }
+  .app.two #libSec .lib { max-height: none; overflow: visible; }
+  body.colDrag { cursor: col-resize; user-select: none; }
 }
 /* player mode (phones): the library is the page, a small player stays at the bottom, the sound settings are one tap away */
 .pmSeg { display: inline-grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
@@ -7021,7 +7026,7 @@ class ExoPlayer {
   get playbackRate() { return this.direct ? 1 : this.el.playbackRate; }
   ctl(o) { if (node && this.t) node.port.postMessage(Object.assign({ type: 'tctl', id: this.t.id }, o)); }
   release() {                                      // a new song: leave direct playback, the worklet drops the old one
-    this.seq++; this.loading = null;
+    this.seq++; this.loading = null; this.seekPending = 0;   // a place kept for the old song must not carry over to the next
     if (this.direct) { const was = this.t.play; this.t = null; this.mode = 'el'; if (node) node.port.postMessage({ type: 'trk', id: -1 }); if (was) this.emit('pause'); }
   }
   async play() {
@@ -7792,19 +7797,19 @@ async function startCapture(streamId, title) {   // extension: a handle from chr
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { mandatory: { chromeMediaSource: 'tab', chromeMediaSourceId: streamId } }, video: false });
     await useStream(stream, title);
-  } catch (e) { capUi('取り込めませんでした: ' + (e && e.message ? e.message : e) + '。タブを開いたまま、もう一度アイコンを押してください。', false); }
+  } catch (e) { capUi('取り込めませんでした: ' + (e && e.message ? e.message : e) + '。タブを開いたまま、もう一度アイコンを押してください。', capKind === 'tab' && !!capStream, 'tab'); }
 }
 async function startShare() {   // web page: the browser's own "share a tab" picker (Chrome / Edge on a computer)
   let stream;
   try {
     stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: { suppressLocalAudioPlayback: true, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
       selfBrowserSurface: 'exclude', systemAudio: 'exclude', preferCurrentTab: false });
-  } catch (e) { capUi((e && e.name === 'NotAllowedError') ? '取り込めませんでした (選ばれなかったか、このページでは画面共有が許可されていません。公開サイトのURLから開いてください)。' : '取り込めませんでした: ' + (e && e.message ? e.message : e), false); return; }
+  } catch (e) { capUi((e && e.name === 'NotAllowedError') ? '取り込めませんでした (選ばれなかったか、このページでは画面共有が許可されていません。公開サイトのURLから開いてください)。' : '取り込めませんでした: ' + (e && e.message ? e.message : e), capKind === 'tab' && !!capStream, 'tab'); return; }
   if (!stream.getAudioTracks().length) {
     for (const t of stream.getTracks()) t.stop();
-    capUi('音が共有されませんでした。もう一度押して、「タブ」を選び、「タブの音声も共有」にチェックを入れてください。', false); return;
+    capUi('音が共有されませんでした。もう一度押して、「タブ」を選び、「タブの音声も共有」にチェックを入れてください。', capKind === 'tab' && !!capStream, 'tab'); return;
   }
-  try { await useStream(stream, 'タブの音'); } catch (e) { capUi('取り込めませんでした: ' + (e && e.message ? e.message : e), false); }
+  try { await useStream(stream, 'タブの音'); } catch (e) { capUi('取り込めませんでした: ' + (e && e.message ? e.message : e), capKind === 'tab' && !!capStream, 'tab'); }
 }
 async function useStream(stream, title, kind) {
   await initAudio(); stopCapture(true); audio.pause();
@@ -8675,11 +8680,40 @@ pmApply();
 {
   const app = document.querySelector('.app'), mq = window.matchMedia('(min-width: 1000px)'), order = [...app.children];
   const colL = document.createElement('div'); colL.id = 'colL'; const colR = document.createElement('div'); colR.id = 'colR';
+  // the bar between the two: drag it (or focus it and use ← →) to make the library wider or narrower; a double click goes back to half and half
+  const split = document.createElement('div'); split.id = 'colSplit'; split.tabIndex = 0;
+  split.setAttribute('role', 'separator'); split.setAttribute('aria-orientation', 'vertical'); split.setAttribute('aria-label', 'ライブラリの幅 (ドラッグか ← → で変更、ダブルクリックで元に戻す)');
+  split.title = 'ドラッグでライブラリの幅を変える (ダブルクリックで元に戻す)';
+  const KEY = 'exospace.colL', L_MIN = 300, R_MIN = 420, GAP = 24;   // a screen layout, not a sound setting: kept out of the settings file
+  const maxW = () => Math.max(L_MIN, app.clientWidth - GAP - R_MIN);
+  const setW = (w, keep) => {
+    if (w == null) { app.style.removeProperty('--colLw'); split.removeAttribute('aria-valuenow'); if (keep) { try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ } } return; }
+    w = Math.round(Math.max(L_MIN, Math.min(maxW(), w)));
+    app.style.setProperty('--colLw', w + 'px'); split.setAttribute('aria-valuenow', String(w));
+    if (keep) { try { localStorage.setItem(KEY, String(w)); } catch (e) { /* ignore */ } }
+  };
+  const curW = () => colL.getBoundingClientRect().width;
+  split.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return; e.preventDefault();
+    const x0 = e.clientX, w0 = curW(); split.setPointerCapture(e.pointerId); split.classList.add('drag'); document.body.classList.add('colDrag');
+    const mv = (ev) => setW(w0 + ev.clientX - x0, false);
+    const up = (ev) => { split.removeEventListener('pointermove', mv); split.removeEventListener('pointerup', up); split.removeEventListener('pointercancel', up);
+      split.classList.remove('drag'); document.body.classList.remove('colDrag'); setW(w0 + ev.clientX - x0, true); };
+    split.addEventListener('pointermove', mv); split.addEventListener('pointerup', up); split.addEventListener('pointercancel', up);
+  });
+  split.addEventListener('dblclick', () => setW(null, true));
+  split.addEventListener('keydown', (e) => {
+    const d = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+    if (d) { e.preventDefault(); setW(curW() + d * (e.shiftKey ? 80 : 20), true); }
+    else if (e.key === 'Home' || e.key === 'Escape') { e.preventDefault(); setW(null, true); }
+  });
+  const restore = () => { let w = 0; try { w = Number(localStorage.getItem(KEY)) || 0; } catch (e) { /* ignore */ } if (w) setW(w, false); };
+  window.addEventListener('resize', () => { if (app.classList.contains('two') && app.style.getPropertyValue('--colLw')) restore(); });
   const lay = () => {
     if (mq.matches) {
       for (const el of order) { if (el.tagName === 'HEADER' || el.id === 'np' || el.id === 'sheet') continue; (el.id === 'libSec' ? colL : colR).append(el); }
-      app.append(colL, colR); app.classList.add('two');
-    } else if (app.classList.contains('two')) { app.classList.remove('two'); for (const el of order) app.append(el); colL.remove(); colR.remove(); }
+      app.append(colL, split, colR); app.classList.add('two'); restore();
+    } else if (app.classList.contains('two')) { app.classList.remove('two'); for (const el of order) app.append(el); colL.remove(); split.remove(); colR.remove(); setW(null, false); }
   };
   lay(); (mq.addEventListener ? mq.addEventListener('change', lay) : mq.addListener(lay));
 }
