@@ -441,6 +441,16 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       <option value="112">Ultraspherical μ 0.5 (中間)</option>
       <option value="113">Ultraspherical μ 1.0 (中間・遠くの漏れ速く減る)</option></select></div>
     <div class="hint" id="pcWinHint" hidden>PC方式の長いフィルターの両端の絞り方です。Hann・Hamming は EQ の細かい形により忠実で、Blackman-Harris・Nuttall・Kaiser β 12・DPSS (NW 4) は形のなめらかさと余計な揺れの少なさを優先します。Confined Gaussian は時間の広がりが理論上いちばん小さく、響きの尾が短い「キレ」寄り。Planck-taper・Tukey は中央を平らなまま両端だけ絞るので、EQ の形を最も崩さない「忠実」寄り。Ultraspherical は横漏れを −100 dB に抑えつつ、μ で遠くの漏れの減り方を変えられる中間です。フィルターが約 4 万タップと長いので、どれを選んでも違いはごく小さめです。</div>
+    <div class="ctl" id="pcTapsBox" hidden><label for="pcTaps">タップ数</label><select id="pcTaps">
+      <option value="">設定ファイルのまま</option>
+      <option value="auto">窓関数に合わせる</option>
+      <option value="8192">8,193 (遅れ 0.09 秒)</option>
+      <option value="16384">16,385 (遅れ 0.17 秒)</option>
+      <option value="32768">32,769 (遅れ 0.34 秒)</option>
+      <option value="43200">43,201 (PC版の初期値・遅れ 0.45 秒)</option>
+      <option value="65536">65,537 (遅れ 0.68 秒)</option>
+      <option value="98304">98,305 (遅れ 1.02 秒)</option></select></div>
+    <div class="hint" id="pcTapsHint" hidden>タップ数が多いほど、低音の EQ を細かく正確に掛けられます。その代わり、音が出るまでの遅れ (位相 PURE のとき。遅れは 48 kHz での目安) と処理の重さが増えます。「窓関数に合わせる」は、選んだ窓関数でも低音の細かさが PC版の初期値 (Kaiser β 8.6・43,201 タップ) と同じになるタップ数を自動で選びます: 中央が平らな Planck-taper・Tukey なら少なく (遅れが短く)、裾の広い Confined Gaussian・Ultraspherical なら多くなります。</div>
     <div class="msg" id="firInfo" hidden></div>
     <div class="row">
       <button class="btn" id="eqPick">EQファイルを選ぶ</button>
@@ -6511,7 +6521,7 @@ const DEFAULTS = {
   bauer_method: 'exo',
   eqOn: false, eqPre: true, eqName: '', hrOn: false, hrSync: true, hrName: '', hr_mode: 'keep',
   p21_air_db_per_m: [0.0, 0.01, 0.04, 0.10],
-  eq_first: true, eq_engine: 'min', pc_hpf: '', pc_phase: '', pc_window: '', pcfir: { taps: 43200, window_idx: '1', kaiser_beta: 8.6, hpf: 20.0, lpf: 20000.0, filter_ver: 2, interp_mode: 'hermite', phase_mode: 'pure', norm_mode: 'off', h4_ha_weight: 1.0, h4_pa_depth: 1.0, h5_min_hz: 80.0, mix_mode: 'avg' },
+  eq_first: true, eq_engine: 'min', pc_hpf: '', pc_phase: '', pc_window: '', pc_taps: '', pcfir: { taps: 43200, window_idx: '1', kaiser_beta: 8.6, hpf: 20.0, lpf: 20000.0, filter_ver: 2, interp_mode: 'hermite', phase_mode: 'pure', norm_mode: 'off', h4_ha_weight: 1.0, h4_pa_depth: 1.0, h5_min_hz: 80.0, mix_mode: 'avg' },
   ex_enabled: false, ex_mode: 'standard', room_material: 'standard', room_version: 4, room_layout: '3-2', room_rt: 0,
 };
 // ROOM (and the room size / distance Pro 21 and Pro 22 share): the listener's own tuned room is this app's start, not the PC's
@@ -8770,7 +8780,20 @@ function firCfg() {                      // the imported PC settings, with the a
   const wv = /^(1)b([\d.]+)$|^(2|3|4|5|6|14|15|101|102|103|111|112|113)$/.exec(S.pc_window || '');   // the app's own window choice
   if (wv) { c.window_idx = wv[1] || wv[3]; if (wv[2]) c.kaiser_beta = Number(wv[2]); }
   const mk = /^mask(\d+)$/.exec(S.pc_phase || ''); if (mk) { c.phase_mode = 'mask'; c.mask_ms = Number(mk[1]); }
+  if (S.pc_taps === 'auto') c.taps = firAutoTaps(c, engFs());          // the app's own tap count
+  else if (/^\d+$/.test(S.pc_taps || '')) c.taps = Number(S.pc_taps);
   return c;
+}
+// the main lobe's half width (bins) of each window: how wide a single EQ detail is smeared in frequency
+function firWinHalf(c) {
+  const b = Number(c.kaiser_beta != null ? c.kaiser_beta : 8.6);
+  return { '1': Math.sqrt(1 + (b / Math.PI) * (b / Math.PI)), '2': 4, '3': 2, '4': 3, '5': 2, '6': 4, '14': 3, '15': 4,
+    '101': 4.49, '102': 1.11, '103': 1.11, '111': 4.03, '112': 4.14, '113': 4.34 }[String(c.window_idx || '1')] || 2.91;
+}
+// as many taps as give the PC version's default low-end detail (Kaiser 8.6, 43,201 taps at 48 kHz: 3.23 Hz) with this window
+function firAutoTaps(c, fs) {
+  const n = firWinHalf(c) * fs / (2.91 * 48000 / 43201);
+  return Math.max(4096, Math.min(131072, 2 * Math.round(n / 2)));
 }
 function firRequest() {
   if (!ctx) { firShow(); return; }
@@ -8811,7 +8834,11 @@ function firShow() {
   const el = $('firInfo'); if (!el) return;
   $('eqEngine').value = S.eq_engine === 'pc' ? 'pc' : 'min';
   el.hidden = S.eq_engine !== 'pc'; $('pcHpfBox').hidden = el.hidden; $('pcHpf').value = S.pc_hpf == null ? '' : String(S.pc_hpf);
-  $('pcWinBox').hidden = el.hidden; $('pcWinHint').hidden = el.hidden;
+  $('pcWinBox').hidden = el.hidden; $('pcWinHint').hidden = el.hidden; $('pcTapsBox').hidden = el.hidden; $('pcTapsHint').hidden = el.hidden;
+  { const f = S.pcfir || DEFAULTS.pcfir, fs0 = ctx ? engFs() : 48000, ca = Object.assign({}, firCfg()), at = firAutoTaps(ca, fs0);
+    $('pcTaps').options[0].textContent = `設定ファイルのまま (${(Number(f.taps || 43200) + 1).toLocaleString()})`;
+    $('pcTaps').options[1].textContent = `窓関数に合わせる (いまの窓で ${(at + 1).toLocaleString()}・遅れ ${(at / 2 / fs0).toFixed(2)} 秒)`;
+    $('pcTaps').value = [...$('pcTaps').options].some((o) => o.value === S.pc_taps) ? S.pc_taps : ''; }
   { const f = S.pcfir || DEFAULTS.pcfir, n = { '1': 'Kaiser β ' + (f.kaiser_beta != null ? f.kaiser_beta : 8.6), '2': 'Nuttall', '3': 'Hamming', '4': 'Blackman', '5': 'Hann', '6': 'Blackman-Harris', '14': 'DPSS (NW 3)', '15': 'DPSS (NW 4)', '101': 'Confined Gaussian', '102': 'Planck-taper', '103': 'Tukey', '111': 'Ultraspherical μ0.25', '112': 'Ultraspherical μ0.5', '113': 'Ultraspherical μ1.0' }[String(f.window_idx || '1')];
     $('pcWin').options[0].textContent = `設定ファイルのまま (${n || '窓 ' + f.window_idx})`;
     $('pcWin').value = [...$('pcWin').options].some((o) => o.value === S.pc_window) ? S.pc_window : ''; }
@@ -8830,6 +8857,7 @@ function firShow() {
 $('pcHpf').onchange = () => { S.pc_hpf = $('pcHpf').value; save(); firRequest(); firShow(); };
 $('pcPhase').onchange = () => { S.pc_phase = $('pcPhase').value; save(); firRequest(); firShow(); };
 $('pcWin').onchange = () => { S.pc_window = $('pcWin').value; save(); firRequest(); firShow(); };
+$('pcTaps').onchange = () => { S.pc_taps = $('pcTaps').value; save(); firRequest(); firShow(); };
 $('eqEngine').onchange = () => { S.eq_engine = $('eqEngine').value; save(); pushPost(true); renderPost(); firShow(); };
 
 // ---- EX exciter controls ------------------------------------------------------------------------------------------------
