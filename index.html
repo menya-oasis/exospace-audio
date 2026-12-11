@@ -3039,7 +3039,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       for (let i = 0; i < n; i++) { lx[i] *= mix; rx[i] *= mix; const dl = outL[i], dr = outR[i], tl = dl + lx[i], tr = dr + rx[i]; pd += dl * dl + dr * dr; pt += tl * tl + tr * tr; }
       pd /= n; pt /= n;
       let gTgt = 1.0;
-      if (c) {
+      if (c && mix > 1e-4) {                       // (原音: nothing added, so no compensation either, at once)
         const a = 1.0 - Math.exp(-n / (A8_CER_COMP_S * fs)), p = this.p;
         p[0] += a * (pd - p[0]); p[1] += a * (pt - p[1]);
         if (p[1] > 1e-14) gTgt = clip(Math.pow(p[0] / p[1], 0.5 * sn.cerComp), 0.4, 1.0);
@@ -5907,7 +5907,8 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     const xm = (lo + hi) / 2, W = new Float64Array((M + 1) / 2);
     for (let k = 0; k < W.length; k++) W[k] = C(xm * Math.cos(Math.PI * k / M));
     const h = (M - 1) / 2, sh = new Float64Array(h + 1); let mx = 0;
-    for (let d = 0; d <= h; d++) { let a = W[0]; for (let k = 1; k < W.length; k++) a += 2 * W[k] * Math.cos(2 * Math.PI * d * k / M); sh[d] = a; if (Math.abs(a) > mx) mx = Math.abs(a); }
+    const ct = new Float64Array(M); for (let j = 0; j < M; j++) ct[j] = Math.cos(2 * Math.PI * j / M);   // one table, then (d k) mod M
+    for (let d = 0; d <= h; d++) { let a = W[0], j = 0; for (let k = 1; k < W.length; k++) { j += d; if (j >= M) j -= M; a += 2 * W[k] * ct[j]; } sh[d] = a; if (Math.abs(a) > mx) mx = Math.abs(a); }
     for (let d = 0; d <= h; d++) sh[d] /= mx;
     return (FP_UCACHE[key] = sh);                  // half of the window, centre first
   }
@@ -6994,10 +6995,12 @@ class ExoPlayer {
     this.bind(el);
   }
   bind(el) { for (const ty of ['play', 'pause', 'ended', 'error']) el.addEventListener(ty, () => { if (this.mode === 'el' && this.el === el) this.emit(ty); }); }
-  swap(el) {                                       // a new element (the audio is being rebuilt): same song, the old one let go
+  swap(el, t) {                                    // a new element (the audio is being rebuilt): same song and place, the old one let go
     const loop = this.el.loop; this.release();
     try { this.el.pause(); this.el.removeAttribute('src'); this.el.load(); } catch (e) { /* ignore */ }
     this.el = el; this.bind(el); el.loop = loop; if (this.url) el.src = this.url;
+    this.seekPending = t > 0 ? t : 0;                // applied once the new element knows the song (setting it before is not kept everywhere)
+    if (this.seekPending) el.addEventListener('loadedmetadata', () => { if (this.el === el && this.seekPending && !this.direct) { try { el.currentTime = this.seekPending; } catch (e) { /* ignore */ } } this.seekPending = 0; }, { once: true });
   }
   addEventListener(ty, f) { (this.ls[ty] = this.ls[ty] || []).push(f); }
   emit(ty) { for (const f of this.ls[ty] || []) { try { f(); } catch (e) { console.error(e); } } }
@@ -7008,9 +7011,9 @@ class ExoPlayer {
   set loop(v) { this.el.loop = v; }
   get paused() { return this.direct ? !this.t.play : this.el.paused; }
   get duration() { return this.direct ? this.t.len / this.t.fs : this.el.duration; }
-  get currentTime() { return this.direct ? this.t.pos / this.t.fs : this.el.currentTime; }
+  get currentTime() { return this.direct ? this.t.pos / this.t.fs : this.seekPending || this.el.currentTime; }
   set currentTime(v) {
-    if (!this.direct) { this.el.currentTime = v; return; }
+    if (!this.direct) { this.seekPending = 0; this.el.currentTime = v; return; }
     const t = this.t; t.pos = Math.max(0, Math.min(t.len, Math.round(v * t.fs))); this.ctl({ pos: t.pos });
   }
   get seeking() { return this.direct ? false : this.el.seeking; }
@@ -7037,8 +7040,9 @@ class ExoPlayer {
     if (this.t.play) { this.t.play = false; this.ctl({ play: false }); this.emit('pause'); }
   }
   async tryDirect() {
+    if (!node || !ctx || UPN < 2 || !this.url) return false;   // (checked first: no waiting at all without upsampling)
     if (capsWait) await capsWait;
-    if (!directOk || !node || !ctx || UPN < 2 || !this.url) return false;
+    if (!directOk || !node) return false;
     if (!this.loading) {
       const my = this.seq, B = ctx.sampleRate / UPN, url = this.url;
       this.loading = (async () => {
@@ -7055,7 +7059,7 @@ class ExoPlayer {
     const my = this.seq, d = await this.loading;
     if (this.direct) return true;                  // another play() got there first
     if (!d || my !== this.seq || !node) return false;
-    const pos = Math.min(d.len, Math.round((this.el.currentTime || 0) * d.fs));
+    const pos = Math.min(d.len, Math.round((this.seekPending || this.el.currentTime || 0) * d.fs)); this.seekPending = 0;
     this.mode = 'direct'; this.el.pause();         // (its 'pause' is not passed on in this mode)
     this.t = { id: d.id, fs: d.fs, len: d.len, pos, play: false };
     node.port.postMessage({ type: 'trk', id: d.id, L: d.L, R: d.R }, [d.L.buffer, d.R.buffer]);
@@ -7644,7 +7648,7 @@ async function initAudio(sink) {
   UPN = S.upsample ? upFactor(ctx.sampleRate) : 1;
   if (UPN === 1 && ctx.sampleRate > 96000) { const hi = ctx.sampleRate; ctx.close().catch(() => {}); ctx = newCtx({ latencyHint: 'playback', sampleRate: 48000 }, sink); devRate = hi; }
   const src = ctx.createMediaElementSource(audioEl); inGain = ctx.createGain(); src.connect(inGain);
-  capsWait = new Promise((r) => { capsDone = r; setTimeout(r, 800); });   // until the worklet says what it can do
+  directOk = false; capsWait = UPN > 1 ? new Promise((r) => { capsDone = r; setTimeout(r, 800); }) : null;   // until the worklet says what it can do
   try {
     let url;
     if (EXT) url = chrome.runtime.getURL('worklet.js');   // an extension page may not load a worklet from a blob
@@ -7728,12 +7732,11 @@ async function rebuildAudio(sinkWant) {
     rtLast = null;                                     // the ROOM worker (if on) is joined to the new node
     try { await old.close(); } catch (e) { /* ignore */ }
     const el2 = document.createElement('audio'); el2.id = 'audio'; el2.preload = 'auto'; el2.setAttribute('playsinline', '');
-    audioEl.replaceWith(el2); audioEl = el2; audio.swap(el2);
+    audioEl.replaceWith(el2); audioEl = el2; audio.swap(el2, t);
     await initAudio(sink);
     if (engFs() !== oldFs) { for (const k in roomApplied) delete roomApplied[k]; roomRequest(buildParams().prm); }
     else for (const m in roomPlanKeep) roomPlanSend(m);   // the rooms already made, to the new engine
     firApplied = ''; firRequest();                     // the long EQ filter, made again for the new engine
-    if (t > 0) audio.currentTime = t;                  // (kept by the element until it has loaded)
     if (was) await audio.play();
     spSamples = []; spBad = 0; updateStatus();
     return true;
@@ -7776,8 +7779,8 @@ function updateStatus() {
 
 
 // ---- tab capture (extension only): the sound of another tab goes through the same engine ---------------------------
-function capUi(msg, running) {
-  if (capKind === 'pc') {
+function capUi(msg, running, kind) {              // kind: which section shows it (default: the capture running now)
+  if ((kind || capKind) === 'pc') {
     $('pcTxt').hidden = !msg; $('pcTxt').textContent = msg; $('pcStop').hidden = !running; $('pcGo').hidden = running || $('pcDev').hidden;
     $('pcResume').hidden = !(running && ctx && ctx.state !== 'running'); return;
   }
@@ -7941,7 +7944,7 @@ async function pcRateFollow(r, next) {
 function pcLeave(ev) { ev.preventDefault(); ev.returnValue = ''; }   // closing the tab while running: the browser asks first
 async function pcSink(id) { try { if (ctx && ctx.setSinkId && ctx.sinkId !== id) await ctx.setSinkId(id); return true; } catch (e) { return e; } }
 async function pcFind() {
-  const msg = (t) => { capKind = 'pc'; capUi(t, !!capStream); };
+  const msg = (t) => capUi(t, capKind === 'pc' && !!capStream, 'pc');   // (a tab being taken stays the tab's)
   try { const t = await navigator.mediaDevices.getUserMedia({ audio: true }); for (const x of t.getTracks()) x.stop(); }
   catch (e) { msg('マイクの使用が許可されませんでした。アドレスバー左の鍵のマークからマイクを「許可」にして、もう一度押してください (CABLE の音を受け取るためで、マイクの音は使いません)。'); return; }
   const list = await navigator.mediaDevices.enumerateDevices();
@@ -7965,7 +7968,7 @@ async function pcFind() {
 }
 async function pcStart() {
   const inId = $('pcIn').value, outId = $('pcOut').value, outLabel = $('pcOut').selectedOptions[0] ? $('pcOut').selectedOptions[0].textContent : '';
-  const say = (t) => { capKind = 'pc'; capUi(t, false); };
+  const say = (t) => capUi(t, capKind === 'pc' && !!capStream, 'pc');
   if (!inId || !outId) return say('受け取る機器と鳴らす先を選んでください。');
   if (isCable(outLabel)) return say('鳴らす先に CABLE は選べません (音がループして大きな音になります)。DAC やヘッドホンを選んでください。');
   S.pc_in = inId; S.pc_out = outId; save();
@@ -8434,7 +8437,7 @@ async function removeTracks(ids) {                 // from the library (and from
   const curId = queue[cur] && queue[cur].id; queue = queue.filter((q2) => !set.has(q2.id)); cur = curId !== undefined ? queue.findIndex((q2) => q2.id === curId) : cur;
   if (playingGone) { audio.pause(); cur = -1; $('trackTitle').textContent = '曲が選ばれていません'; $('trackSub').textContent = ''; }
   libMsg(`${ids.length} 曲を消しました (元のファイルは消えていません)。`);
-  renderLib(); updateStore();
+  renderLib(); updateStore(); npTrack();
 }
 function confirmRemove(ids, what) {
   sheet(`${what}を消しますか?`, `${ids.length} 曲をこのアプリのライブラリから消します。元のファイルは消えません。プレイリストからも外れます。`, [[`${ids.length} 曲を消す`, () => removeTracks(ids), 'danger']]);
@@ -8489,7 +8492,7 @@ $('files').onchange = (ev) => { const f = Array.from(ev.target.files || []); ev.
 $('libClear').onclick = () => { $('libClearAsk').hidden = false; };
 $('libClearNo').onclick = () => { $('libClearAsk').hidden = true; };
 $('libClearYes').onclick = async () => { $('libClearAsk').hidden = true; audio.pause(); try { await DB.clear(); } catch (e) { /* ignore */ } lib = []; queue = []; cur = -1; libOpen = null;
-  for (const pl of playlists) { pl.ids = []; try { await DB.putPl(pl); } catch (e) { /* ignore */ } } artUrls.clear(); $('trackTitle').textContent = '曲が選ばれていません'; $('trackSub').textContent = ''; renderLib(); updateStore(); };
+  for (const pl of playlists) { pl.ids = []; try { await DB.putPl(pl); } catch (e) { /* ignore */ } } artUrls.clear(); $('trackTitle').textContent = '曲が選ばれていません'; $('trackSub').textContent = ''; renderLib(); updateStore(); npTrack(); };
 
 // the queue: what is shown in the list at the moment you tap a track
 function startQueue(tracks, i, autoplay) { queue = tracks.map((m) => ({ id: m.id })); setTrack(i, autoplay); }
@@ -9480,7 +9483,10 @@ $('cfgFile').onchange = async (ev) => {
   if (!o || o.app !== 'ExoSpace' || o.kind !== 'settings' || !o.items || typeof o.items !== 'object') return say('ExoSpace の設定ファイルではありません (PC版の設定は上の「PC版の設定ファイルを選ぶ」から)。');
   const keys = Object.keys(o.items).filter((k) => CFG_KEYS(k) && typeof o.items[k] === 'string');
   if (!keys.length) return say('ファイルに設定が入っていませんでした。');
-  try { for (const k of keys) localStorage.setItem(k, o.items[k]); } catch (e) { return say('この端末では保存できませんでした (ブラウザの保存が止められているか、容量が足りません)。'); }
+  try {                                           // exactly the file's settings: ones it does not have (e.g. no head size) go
+    const old = []; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (CFG_KEYS(k) && !keys.includes(k)) old.push(k); }
+    for (const k of old) localStorage.removeItem(k);
+    for (const k of keys) localStorage.setItem(k, o.items[k]); } catch (e) { return say('この端末では保存できませんでした (ブラウザの保存が止められているか、容量が足りません)。'); }
   say(`${keys.length} 項目を読み込みました。反映のため読み込み直します…`); setTimeout(() => location.reload(), 800);
 };
 if (EXT || /claude|usercontent/.test(location.hostname)) $('hrEarLab').hidden = true;   // the lab page sits next to the app only on its own site
