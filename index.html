@@ -97,6 +97,12 @@ input[type=range] { width: 100%; min-width: 0; accent-color: var(--wall); height
 .tabs { display: flex; gap: 6px; overflow-x: auto; margin: 8px 0 2px; padding-bottom: 2px; }
 .tabs button { flex: none; border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 999px; padding: 6px 13px; min-height: 38px; font: inherit; font-size: 13px; }
 .tabs button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.libSum { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; }
+.libSum::-webkit-details-marker { display: none; }
+.libSum h2 { margin: 0; }
+.libTog::after { content: "閉じる ▲"; font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; white-space: nowrap; }
+#libDet:not([open]) .libTog::after { content: "開く ▼"; }
+#libDet[open] > .libSum { margin-bottom: 6px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
 .chips button { border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 10px; padding: 6px 10px; min-height: 40px; font: inherit; font-size: 13px; text-align: left; max-width: 100%; overflow-wrap: anywhere; display: flex; align-items: center; gap: 8px; }
 .chips button img { width: 32px; height: 32px; border-radius: 4px; object-fit: cover; background: var(--line); flex: none; }
@@ -254,7 +260,8 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   </section>
 
   <section class="group" aria-label="ライブラリ" id="libSec">
-    <h2>ライブラリ <span class="num" id="libCount"></span></h2>
+   <details id="libDet" open>
+    <summary class="libSum"><h2>ライブラリ <span class="num" id="libCount"></span></h2><span class="libTog" aria-hidden="true"></span></summary>
     <div class="hint">一度取り込んだ曲はこの端末に保存され、次からは選び直さずに探して再生できます。どの曲も、空間処理を通して鳴ります。</div>
     <div class="row">
       <button class="btn" id="addDir">フォルダーを取り込む</button>
@@ -279,6 +286,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       <button class="btn" id="libClear">取り込んだ曲をすべて消す</button>
       <div class="msg err" id="libClearAsk" hidden>本当に消しますか? 元のファイルは消えません。<div class="row"><button class="btn" id="libClearYes">消す</button><button class="btn" id="libClearNo">やめる</button></div></div>
     </details>
+   </details>
   </section>
 
   <div class="sheet" id="sheet" hidden><div class="sheetIn" id="sheetIn" role="dialog" aria-modal="true"></div></div>
@@ -8295,7 +8303,7 @@ function openRow(type, key, title, sub) {
   row.append(go, ar); return row;
 }
 let libStack = [];                                 // where 「戻る」 goes: the view opened before this one
-function openView(type, key, sub) { if (libOpen) libStack.push(libOpen); libOpen = { type, key, sub: sub || '' }; shown = 200; $('libQ').value = ''; renderLib(); $('libSec').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+function openView(type, key, sub) { $('libDet').open = true; if (libOpen) libStack.push(libOpen); libOpen = { type, key, sub: sub || '' }; shown = 200; $('libQ').value = ''; renderLib(); $('libSec').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
 
 // ---- the sheet: a song's menu, playlists to add to, a name to type, and "really delete?" --------------------------------
 function sheet(title, sub, items) {               // items: [label, fn, cls] or an element
@@ -8379,6 +8387,9 @@ $('libHead').addEventListener('click', async (ev) => {
   else if (a === 'rename') { const pl = playlists.find((x) => x.id === o.key); if (pl) askName('名前を変える', pl.name, async (nm) => { pl.name = nm; await savePl(pl); renderLib(); }); }
   else if (a === 'dellist') { const pl = playlists.find((x) => x.id === o.key); if (pl) sheet(`プレイリスト「${pl.name}」を消しますか?`, '入っている曲はライブラリに残ります。', [['プレイリストを消す', async () => { try { await DB.delPl(pl.id); } catch (e) { /* ignore */ } playlists = playlists.filter((x) => x !== pl); libOpen = null; renderLib(); }, 'danger']]); }
 });
+// the library folds away (remembered): a long list need not sit between the player and the settings
+$('libDet').open = !S.libClosed;
+$('libDet').addEventListener('toggle', () => { if (!!S.libClosed === !$('libDet').open) return; S.libClosed = !$('libDet').open; save(); });
 $('libTabs').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-tab]'); if (!b) return; libTab = b.dataset.tab; libOpen = null; libStack = []; shown = 200; renderLib(); });
 $('libMore').onclick = () => { shown += 200; renderLib(); };
 for (const id of ['libQ', 'libFolder', 'libSort']) $(id).addEventListener(id === 'libQ' ? 'input' : 'change', () => { shown = 200; renderLib(); });
