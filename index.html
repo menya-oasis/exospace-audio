@@ -97,6 +97,37 @@ input[type=range] { width: 100%; min-width: 0; accent-color: var(--wall); height
 .tabs { display: flex; gap: 6px; overflow-x: auto; margin: 8px 0 2px; padding-bottom: 2px; }
 .tabs button { flex: none; border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 999px; padding: 6px 13px; min-height: 38px; font: inherit; font-size: 13px; }
 .tabs button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.plHead { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 12px; align-items: center; cursor: pointer; border: 0; background: transparent; padding: 0; text-align: left; color: inherit; font: inherit; width: 100%; }
+.plHead .art { width: 56px; height: 56px; aspect-ratio: auto; border-radius: 6px; }
+.plHead .artNone, .np .artNone { display: grid; place-items: center; color: var(--muted); background: var(--line); }
+.plHead .open { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; white-space: nowrap; }
+.np { position: fixed; inset: 0; z-index: 50; background: var(--bg); overflow-y: auto; overscroll-behavior: contain; }
+.np .npIn { max-width: 560px; margin: 0 auto; display: grid; gap: 14px;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) calc(24px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+.np .npTop { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.np .npTop span { color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .12em; }
+.np .npMain { display: grid; gap: 14px; align-content: start; }
+.np .npArt { display: block; width: 100%; max-width: min(100%, 440px); aspect-ratio: 1; margin: 0 auto; border-radius: 12px; object-fit: cover; background: var(--line); font-size: 64px; }
+.np .npInfo .title { font-size: 20px; }
+.np .npInfo { text-align: center; }
+.np .btn.play { width: 72px; height: 72px; font-size: 24px; }
+.np .btn.round { width: 52px; height: 52px; }
+.np .npMode { border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 8px; }
+.np .npMode label { font-size: 12px; font-weight: 700; color: var(--muted); letter-spacing: .08em; }
+.np .npQueue h2 { margin: 4px 0; }
+.np .npQueue .lib { max-height: none; }
+.np .lib .tr .qn { color: var(--muted); font-family: var(--font-num); font-size: 12px; margin-right: 6px; }
+@media (min-width: 1000px) {
+  .np .npIn { max-width: 1120px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 40px; align-items: start; }
+  .np .npTop { grid-column: 1 / -1; }
+  .np .npQueue { position: sticky; top: 12px; max-height: calc(100vh - 40px); overflow-y: auto; }
+  /* the page itself: the library on the left, the player and the settings on the right */
+  .app.two { max-width: 1240px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 24px; align-items: start; }
+  .app.two > header { grid-column: 1 / -1; }
+  .app.two > #colL { grid-column: 1; position: sticky; top: 12px; }
+  .app.two > #colR { grid-column: 2; display: grid; gap: 22px; min-width: 0; }
+  .app.two #libSec .lib { max-height: calc(100vh - 360px); }
+}
 .libSum { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; }
 .libSum::-webkit-details-marker { display: none; }
 .libSum h2 { margin: 0; }
@@ -198,10 +229,12 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   </header>
 
   <section class="player" aria-label="再生">
-    <div>
-      <div class="title" id="trackTitle">曲が選ばれていません</div>
-      <div class="sub" id="trackSub">手持ちの音楽ファイルを選ぶか、デモ音で試せます。</div>
-    </div>
+    <button class="plHead" id="plHead" type="button" aria-label="再生中の画面を開く">
+      <img class="art" id="plArt" alt="" hidden><span class="art artNone" id="plArtNone" aria-hidden="true">♪</span>
+      <span style="min-width:0"><span class="title" id="trackTitle" style="display:block">曲が選ばれていません</span>
+      <span class="sub" id="trackSub" style="display:block">手持ちの音楽ファイルを選ぶか、デモ音で試せます。</span></span>
+      <span class="open">⤢ 再生中</span>
+    </button>
     <div class="seek">
       <span class="num" id="tCur">0:00</span>
       <input type="range" id="seek" min="0" max="1000" value="0" step="1" aria-label="再生位置" disabled>
@@ -289,6 +322,28 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
    </details>
   </section>
 
+  <div class="np" id="np" hidden role="dialog" aria-modal="true" aria-label="再生中">
+    <div class="npIn">
+      <div class="npTop"><button class="btn small" id="npClose" type="button">▼ 閉じる</button><span>再生中</span><span style="width:70px"></span></div>
+      <div class="npMain">
+        <img class="npArt" id="npArt" alt="" hidden><div class="npArt artNone" id="npArtNone" aria-hidden="true">♪</div>
+        <div class="npInfo"><div class="title" id="npTitle"></div><div class="sub" id="npSub"></div></div>
+        <div class="seek"><span class="num" id="npCur">0:00</span><input type="range" id="npSeek" min="0" max="1000" value="0" step="1" aria-label="再生位置"><span class="num" id="npDur">0:00</span></div>
+        <div class="transport">
+          <button class="btn round" id="npPrev" type="button" aria-label="前の曲">⏮</button>
+          <button class="btn play" id="npPlay" type="button" aria-label="再生">▶</button>
+          <button class="btn round" id="npNext" type="button" aria-label="次の曲">⏭</button>
+        </div>
+        <div class="row"><button class="btn" id="npShuf" type="button"></button><button class="btn" id="npRep" type="button"></button></div>
+        <div class="npMode">
+          <label for="npModeSel">空間モード</label><select id="npModeSel"></select>
+          <div class="seg" role="group" aria-label="原音とExoSpace" id="npSeg"><button id="npDry" type="button" aria-pressed="false">原音</button><button id="npFx" type="button" aria-pressed="true">ExoSpace</button></div>
+          <div class="hint" id="npLockNote" hidden>「空間処理を必ず通す」がオンなので、原音には切り替えられません (聴き比べの欄で切れます)。</div>
+        </div>
+      </div>
+      <div class="npQueue"><h2>次に再生 <span class="num" id="npQn"></span></h2><div class="hint" id="npQHint"></div><div class="lib" id="npQ" role="list"></div></div>
+    </div>
+  </div>
   <div class="sheet" id="sheet" hidden><div class="sheetIn" id="sheetIn" role="dialog" aria-modal="true"></div></div>
 
   <section aria-label="処理" class="group">
@@ -8431,6 +8486,7 @@ async function setTrack(i, autoplay) {
   }
   for (const r of $('libList').querySelectorAll('.tr.now')) r.classList.remove('now');
   if (q.id !== undefined) { const r = $('libList').querySelector(`.tr[data-id="${q.id}"]`); if (r) r.classList.add('now'); }
+  npTrack();
   if (autoplay) play();
 }
 async function play() {
@@ -8466,6 +8522,102 @@ if ('mediaSession' in navigator) {
     navigator.mediaSession.setActionHandler('previoustrack', () => $('prev').onclick());
     navigator.mediaSession.setActionHandler('nexttrack', () => $('next').onclick());
   } catch (e) { /* ignore */ }
+}
+
+// ---- 再生中: the full-screen player (big cover, the space mode, what plays next) -------------------------------------------
+function npArtFor(q) { const m = q && q.id !== undefined ? metaOf(q.id) : null; return m && m.art ? m.art : ''; }
+function showArt(img, none, key) {                 // a cover, or the ♪ box
+  const my = (img._k = key || '');
+  if (!key) { img.hidden = true; none.hidden = false; return; }
+  artUrl(key).then((u) => { if (img._k !== my) return; if (u) { img.src = u; img.hidden = false; none.hidden = true; } else { img.hidden = true; none.hidden = false; } });
+}
+function npTrack() {                               // the song changed (or the queue): cover, names, the list
+  const q = queue[cur], key = npArtFor(q);
+  showArt($('plArt'), $('plArtNone'), key);
+  if ($('np').hidden) return;
+  showArt($('npArt'), $('npArtNone'), key);
+  $('npTitle').textContent = $('trackTitle').textContent;
+  const m = q && q.id !== undefined ? metaOf(q.id) : null;
+  $('npSub').textContent = m ? [m.artist, m.album].filter(Boolean).join(' · ') : (q ? q.name ? 'デモ' : '' : '');
+  npQueue();
+}
+function npQueue() {
+  const box = $('npQ'); box.innerHTML = '';
+  const n = queue.length, rest = cur >= 0 ? n - cur - 1 : n;
+  $('npQn').textContent = rest > 0 ? rest + ' 曲' : '';
+  $('npQHint').textContent = shuffleOn ? 'シャッフル中: 次の曲はこの中からランダムに選ばれます。' : rest > 0 ? 'タップでその曲へ。↑ ↓ で順番を変え、× で外せます。' : 'この後に再生する曲はありません。';
+  const frag = document.createDocumentFragment(), from = Math.max(0, cur), to = Math.min(n, from + 300);
+  for (let i = from; i < to; i++) {
+    const it = queue[i], m = it.id !== undefined ? metaOf(it.id) : null;
+    const row = document.createElement('div'); row.className = 'tr' + (i === cur ? ' now' : ''); row.setAttribute('role', 'listitem');
+    const go = document.createElement('button'); go.className = 'go'; go.dataset.qi = i;
+    const tt = document.createElement('span'); tt.className = 'tt'; const no = document.createElement('span'); no.className = 'qn'; no.textContent = i === cur ? '▶' : String(i - cur);
+    tt.append(no, m ? titleOf(m) : it.name || ''); const ts = document.createElement('span'); ts.className = 'ts'; ts.textContent = m ? [m.artist, m.album].filter(Boolean).join(' · ') : '';
+    go.append(tt, ts); const acts = document.createElement('span'); acts.className = 'acts';
+    if (i !== cur) {
+      for (const [d, t] of [[-1, '↑'], [1, '↓']]) { const b = document.createElement('button'); b.className = 'mv'; b.dataset.qmv = d; b.dataset.qi = i; b.textContent = t; b.setAttribute('aria-label', (m ? titleOf(m) : '') + (d < 0 ? ' を前へ' : ' を後へ')); acts.append(b); }
+      const x = document.createElement('button'); x.className = 'del'; x.dataset.qdel = i; x.textContent = '×'; x.setAttribute('aria-label', (m ? titleOf(m) : '') + ' を次に再生から外す'); acts.append(x);
+    }
+    row.append(go, acts); frag.append(row);
+  }
+  if (to < n) { const h = document.createElement('div'); h.className = 'hint'; h.style.padding = '8px 2px'; h.textContent = `ほか ${n - to} 曲`; frag.append(h); }
+  box.append(frag);
+}
+$('npQ').addEventListener('click', (ev) => {
+  const mv = ev.target.closest('[data-qmv]'), dl = ev.target.closest('[data-qdel]'), go = ev.target.closest('button.go');
+  if (mv) {
+    const i = +mv.dataset.qi, j = i + Number(mv.dataset.qmv); if (j <= cur || j >= queue.length) return;   // (not above the playing one)
+    [queue[i], queue[j]] = [queue[j], queue[i]]; npQueue(); const b = $('npQ').querySelector(`[data-qmv="${mv.dataset.qmv}"][data-qi="${j}"]`); if (b) b.focus();
+  } else if (dl) { const i = +dl.dataset.qdel; if (i === cur) return; queue.splice(i, 1); if (i < cur) cur--; npQueue(); }
+  else if (go) setTrack(+go.dataset.qi, true);
+});
+function npSync() {                                // play / pause, place, shuffle / repeat, mode, 原音 / ExoSpace
+  if ($('np').hidden) return;
+  $('npPlay').textContent = audio.paused ? '▶' : '❚❚'; $('npPlay').setAttribute('aria-label', audio.paused ? '再生' : '一時停止');
+  if (!npSeeking && audio.duration) { $('npSeek').value = Math.round(audio.currentTime / audio.duration * 1000); $('npCur').textContent = fmtT(audio.currentTime); }
+  $('npDur').textContent = fmtT(audio.duration); $('npSeek').disabled = !audio.duration;
+  $('npShuf').textContent = $('shuf').textContent; $('npShuf').setAttribute('aria-pressed', $('shuf').getAttribute('aria-pressed'));
+  $('npRep').textContent = $('rep').textContent; $('npRep').setAttribute('aria-pressed', $('rep').getAttribute('aria-pressed'));
+  if ($('npModeSel').options.length !== $('mode').options.length) $('npModeSel').innerHTML = $('mode').innerHTML;
+  if (document.activeElement !== $('npModeSel')) $('npModeSel').value = S.mode;
+  $('npDry').setAttribute('aria-pressed', String(!!S.bypass)); $('npFx').setAttribute('aria-pressed', String(!S.bypass));
+  $('npLockNote').hidden = !S.lockFx; $('npDry').disabled = !!S.lockFx;
+}
+let npSeeking = false;
+function npOpen() {
+  if (!$('np').hidden) return;
+  $('np').hidden = false; document.documentElement.style.overflow = 'hidden';
+  try { history.pushState({ np: 1 }, '', location.href); } catch (e) { /* ignore */ }   // the phone's back button closes it
+  npTrack(); npSync(); $('npClose').focus();
+}
+function npClose(fromHistory) {
+  if ($('np').hidden) return;
+  $('np').hidden = true; document.documentElement.style.overflow = '';
+  if (!fromHistory && history.state && history.state.np) { try { history.back(); } catch (e) { /* ignore */ } }
+  $('plHead').focus();
+}
+window.addEventListener('popstate', () => { if (!$('np').hidden) npClose(true); });
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !$('np').hidden && $('sheet').hidden) npClose(); });
+$('plHead').onclick = npOpen; $('npClose').onclick = () => npClose();
+$('npPlay').onclick = () => toggle(); $('npPrev').onclick = () => $('prev').onclick(); $('npNext').onclick = () => $('next').onclick();
+$('npShuf').onclick = () => { $('shuf').onclick(); npSync(); npQueue(); }; $('npRep').onclick = () => { $('rep').onclick(); npSync(); };
+$('npSeek').addEventListener('input', () => { npSeeking = true; if (audio.duration) $('npCur').textContent = fmtT($('npSeek').value / 1000 * audio.duration); });
+$('npSeek').addEventListener('change', () => { if (audio.duration) audio.currentTime = $('npSeek').value / 1000 * audio.duration; npSeeking = false; });
+$('npModeSel').onchange = () => { $('mode').value = $('npModeSel').value; $('mode').onchange(); npSync(); };
+$('npDry').onclick = () => { $('segDry').onclick(); npSync(); }; $('npFx').onclick = () => { $('segFx').onclick(); npSync(); };
+setInterval(npSync, 250);
+
+// ---- wide screens (a computer): the library on the left, the player and the settings on the right ----------------------
+{
+  const app = document.querySelector('.app'), mq = window.matchMedia('(min-width: 1000px)'), order = [...app.children];
+  const colL = document.createElement('div'); colL.id = 'colL'; const colR = document.createElement('div'); colR.id = 'colR';
+  const lay = () => {
+    if (mq.matches) {
+      for (const el of order) { if (el.tagName === 'HEADER' || el.id === 'np' || el.id === 'sheet') continue; (el.id === 'libSec' ? colL : colR).append(el); }
+      app.append(colL, colR); app.classList.add('two');
+    } else if (app.classList.contains('two')) { app.classList.remove('two'); for (const el of order) app.append(el); colL.remove(); colR.remove(); }
+  };
+  lay(); (mq.addEventListener ? mq.addEventListener('change', lay) : mq.addListener(lay));
 }
 
 // demo: plucked notes panned hard left / right (makes the crossfeed and the room easy to hear)
