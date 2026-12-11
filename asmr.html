@@ -292,6 +292,32 @@ details summary { cursor: pointer; font-weight: 700; padding: 8px 0; }
     <div class="msg" id="capMsg" role="status" hidden></div>
   </section>
 
+  <section class="group" aria-label="パソコン全体の音" id="pcSec" hidden>
+    <h2>パソコン全体の音 (VB-CABLE)</h2>
+    <div class="hint">パソコンで鳴るすべての音 (ほかのアプリ・ブラウザ・動画) をここで受け取り、近接メーター・音量そろえ・強調を掛けて DAC から鳴らします。Chrome / Edge で使えます。</div>
+    <div id="pcRateBox" hidden>
+      <div class="ctl"><label for="pcRate">DAC に送る周波数</label><span></span><select id="pcRate"></select></div>
+      <div class="hint" id="pcRateTxt">アップサンプリングするときは、DAC が受けられる一番上 (44.1 kHz の音源が多いなら 352.8 kHz、48 kHz の動画などが多いなら 384 kHz) を選びます。ExoSpacePC が Windows の DAC の設定を切り替え、このウィンドウを閉じると元に戻します。初回だけ、ブラウザが「ExoSpaceASMR を開きますか?」のように聞くので、「常に許可」にチェックを入れて「開く」を押してください。</div>
+      <div class="row" id="pcRateRow" hidden><button class="btn small" id="pcRateReload" type="button">切り替わったら押す (読み込み直す)</button></div>
+    </div>
+    <div class="msg" id="pcLaunch" hidden>ExoSpaceASMR から開きました。Windows の出力は CABLE Input に切り替わっています。<b>このウィンドウを閉じると、元の機器に自動で戻ります。</b></div>
+    <ol class="hint" id="pcSteps">
+      <li>VB-CABLE (無料) を 1 回だけ入れます: <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener">vb-audio.com/Cable</a> → 「Download」→ 中の <b>VBCABLE_Setup_x64.exe</b> を右クリック →「管理者として実行」→ 入れ終わったら再起動。</li>
+      <li>Windows の出力を <b>CABLE Input</b> にします (タスクバー右下のスピーカー → 出力の一覧から選ぶ)。この時点ではパソコンの音が聞こえなくなりますが、正常です。</li>
+      <li>下の「機器を探す」を押し、マイクの使用を「許可」します (CABLE の音を受け取るためで、マイクの音は使いません)。</li>
+      <li>「受け取る」が <b>CABLE Output</b>、「鳴らす先」がいつもの DAC やヘッドホンになっているのを確かめて、「開始」を押します。</li>
+    </ol>
+    <div class="hint" id="pcAuto">出力の切り替えと戻しを自動にしたいときは、<a href="pc-launcher/ExoSpaceASMR.zip" download>ExoSpaceASMR.zip</a> (Windows 用・約 60 KB) を使ってください。中の ExoSpaceASMR.exe を起動すると、出力を CABLE Input にしてこの画面を専用のウィンドウで開き、そのウィンドウを閉じると元の機器に戻します (上の 2 と、毎回の切り替えが要らなくなります)。初めての起動では Windows の警告が出ます (署名のない小さなアプリのため):「詳細情報」→「実行」で進めてください。</div>
+    <div class="row"><button class="btn" id="pcFind" type="button">機器を探す</button></div>
+    <div id="pcDev" hidden>
+      <div class="ctl"><label for="pcIn">受け取る (CABLE Output)</label><span></span><select id="pcIn"></select></div>
+      <div class="ctl"><label for="pcOut">鳴らす先 (DAC・ヘッドホン)</label><span></span><select id="pcOut"></select></div>
+    </div>
+    <div class="row"><button class="btn" id="pcGo" type="button" hidden>開始</button><button class="btn" id="pcResume" type="button" hidden>ここを押して音を出す</button><button class="btn" id="pcStop" type="button" hidden>止める</button></div>
+    <div class="msg" id="pcTxt" role="status" hidden></div>
+    <div class="hint">使い終わったら「止める」を押して、Windows の出力を元の機器 (DAC など) に戻してください。戻さないと、パソコンの音が出ないままです。音の遅れは 0.05 秒前後あります。CABLE と DAC は、Windows の設定でどちらも 48000 Hz にしておくのがおすすめです (アップサンプリングするときは DAC だけ上げます)。</div>
+  </section>
+
   <section class="group" aria-label="ライブラリ">
     <h2>ライブラリ <span class="num" id="libCount"></span></h2>
     <div class="hint">取り込んだ音源はこの端末だけに保存され、外へは送られません。音量は、一度再生すると測った値が残ります。</div>
@@ -340,6 +366,16 @@ details summary { cursor: pointer; font-weight: 700; padding: 8px 0; }
       <button class="tog" id="limOn" aria-pressed="true" aria-label="リミッター"></button>
     </div>
     <div class="notice" id="limWarn" hidden>リミッターを切ったまま大きく持ち上げると、音割れすることがあります。</div>
+    <div class="sw">
+      <div class="t"><b>アップサンプリング (ExoSpace アプリと同じ)</b><span id="upTxt"></span></div>
+      <button class="tog" id="upOn" aria-pressed="false" aria-label="アップサンプリング"></button>
+    </div>
+    <details><summary>アップサンプリングについて</summary>
+      <div class="hint">処理 (メーター・音量そろえ・強調・EQ・リミッター) は 44.1 / 48 kHz のまま行い、その結果を DAC の周波数 (2・4・8 倍) まで、ExoSpace アプリと同じ長い直線位相フィルター (カイザー窓 sinc・阻止域 −180 dB) で引き上げてから出します。ブラウザや Windows による変換を通さずに、DAC にそのままの周波数で届きます。<br>
+      使うには、DAC 側の周波数を上げておく必要があります: Windows の「サウンドの詳細設定 → 再生 → DAC を右クリック → プロパティ → 詳細」で <b>176400 / 192000 / 352800 / 384000 Hz</b> のどれかを選びます (DAC が対応する一番上がおすすめ)。44.1 kHz の音源が多いなら 176400 / 352800 Hz、動画や 48 kHz が多いなら 192000 / 384000 Hz。ExoSpacePC から開いたときは、「パソコン全体の音」の「DAC に送る周波数」で選べます。<br>
+      音の遅れが約 0.01 秒増え、処理の負荷が上がります。</div>
+    </details>
+    <div class="row" id="upReloadRow" hidden><button class="btn small" id="upReload" type="button">今すぐ反映する (ページを読み込み直す)</button></div>
   </section>
 
   <section class="group" aria-label="ヘッドホンEQ">
@@ -660,6 +696,175 @@ function kweight(fs) {
 }
 // RBJ band-pass, 0 dB peak at f; returns [b, a] for y = b0 x + b2 x[n-2] - a1 y[n-1] - a2 y[n-2]
 function bpCoef(f, Q, fs) { const w0 = 2 * Math.PI * f / fs, al = Math.sin(w0) / (2 * Q), a0 = 1 + al; return [[al / a0, 0, -al / a0], [-2 * Math.cos(w0) / a0, (1 - al) / a0]]; }
+// ---- upsampling (the same code as the ExoSpace app's worklet) ----
+function exoKaiserLen(R, fp, fst, A) { return Math.ceil((A - 7.95) / (2.285 * 2 * Math.PI * (fst - fp) / R)) + 1; }
+function exoKaiser(L, fc, A) {                // L taps, cut-off fc (cycles per sample), symmetric, DC gain 1
+  const beta = A > 50 ? 0.1102 * (A - 8.7) : 0.5842 * Math.pow(A - 21, 0.4) + 0.07886 * (A - 21);
+  const i0 = (x) => { let s = 1, t = 1; for (let k = 1; k < 200; k++) { t *= (x / (2 * k)) * (x / (2 * k)); s += t; if (t < 1e-20 * s) break; } return s; };
+  const h = new Float64Array(L), c = (L - 1) / 2, ib = i0(beta); let sum = 0;
+  for (let i = 0; i < L; i++) { const t = i - c, w = i0(beta * Math.sqrt(Math.max(0, 1 - (t / c) * (t / c)))) / ib;
+    h[i] = (t === 0 ? 2 * fc : Math.sin(2 * Math.PI * fc * t) / (Math.PI * t)) * w; sum += h[i]; }
+  for (let i = 0; i < L; i++) h[i] /= sum;         // DC gain 1
+  return h;
+}
+function exoLowpass(R, fp, fst, A, stretch) { // taps at rate R: flat to fp, down A dB from fst; even length, symmetric
+  let L = Math.ceil(exoKaiserLen(R, fp, fst, A) * (stretch || 1)); L += L & 1;   // (the length formula falls a little short
+                                                 //  at these levels: the sharp up step is designed for 182 dB, 4 % longer, to be sure of 180)
+  return exoKaiser(L, (fp + fst) / 2 / R, A);
+}
+function exoStopPeak(h, R, fst) {             // highest gain (dB) of a symmetric filter from fst to R/2
+  const L = h.length, c = (L - 1) / 2, G = 1536; let mx = 0;
+  for (let g = 0; g <= G; g++) {
+    const w = 2 * Math.PI * (fst + (R / 2 - fst) * g / G) / R; let s = 0;
+    for (let i = 0; i < L; i++) s += h[i] * Math.cos(w * (i - c));
+    if (Math.abs(s) > mx) mx = Math.abs(s);
+  }
+  return 20 * Math.log10(mx + 1e-300);
+}
+function exoHalfband(R, fp, fst, A) {         // a step of 2 whose band edges sit evenly around R/4 (fp + fst = R/2):
+  let L = exoKaiserLen(R, fp, fst, A);         // odd length 4m+3, centre tap ~1/2, every second tap from it exactly 0;
+  L = 4 * Math.ceil((L - 3) / 4) + 3;          // made longer until the stop band is really down A dB
+  for (;;) { const h = exoKaiser(L, 0.25, A); if (L > 600 || exoStopPeak(h, R, fst) <= -A) return h; L += 4; }
+}
+class ExoHist {                                    // per channel: the last H inputs, then the new block, in one straight buffer
+  constructor(H) { this.H = H; this.b = [new Float64Array(H + 256), new Float64Array(H + 256)]; }
+  load(x, n, c) {                                  // -> buffer with x[i] at H + i
+    let b = this.b[c]; if (b.length < this.H + n) { const nb = new Float64Array(this.H + n); nb.set(b.subarray(0, this.H)); b = this.b[c] = nb; }
+    const H = this.H; for (let i = 0; i < n; i++) b[H + i] = x[i]; return b;
+  }
+  keep(n, c) { this.b[c].copyWithin(0, n, n + this.H); }   // the last H inputs stay for the next block
+}
+class ExoUpHB {                                    // x2 up, half-band g (length 4m+3, centre c = 2m+1, gain 2):
+  constructor(g) {                                 // even outputs = m+1 symmetric pairs, odd outputs = a delayed copy
+    const c = (g.length - 1) / 2, m = (c - 1) / 2; this.m = m;
+    this.a = new Float64Array(m + 1); for (let q = 0; q <= m; q++) this.a[q] = 2 * g[2 * q];
+    this.gc = 2 * g[c]; this.h = new ExoHist(2 * m + 1); this.delay = c / 2;
+  }
+  run(x, n, c, y) {
+    const m = this.m, e = 2 * m + 1, a = this.a, gc = this.gc, H = this.h.H, b = this.h.load(x, n, c);
+    for (let i = 0; i < n; i++) {
+      const j = H + i; let s = 0;                  // b[j - q] = x[i - q]
+      for (let q = 0; q <= m; q++) s += a[q] * (b[j - q] + b[j - e + q]);
+      y[2 * i] = s; y[2 * i + 1] = gc * b[j - m];
+    }
+    this.h.keep(n, c);
+  }
+}
+class ExoDownHB {                                  // /2 down, half-band g: centre tap + m+1 symmetric pairs per output
+  constructor(g) {
+    const c = (g.length - 1) / 2, m = (c - 1) / 2; this.c = c; this.m = m;
+    this.a = new Float64Array(m + 1); for (let q = 0; q <= m; q++) this.a[q] = g[2 * q];
+    this.gc = g[c]; this.h = new ExoHist(g.length - 1); this.ph = [0, 0]; this.delay = c / 2;
+  }
+  run(x, n, ch, y) {                               // an output at every second input (the same phase as ExoDown2)
+    const m = this.m, c = this.c, e = 4 * m + 2, a = this.a, gc = this.gc, H = this.h.H, b = this.h.load(x, n, ch), ph = this.ph[ch]; let k = 0;
+    for (let i = ph === 1 ? 0 : 1; i < n; i += 2) {
+      const j = H + i; let s = gc * b[j - c];
+      for (let q = 0; q <= m; q++) s += a[q] * (b[j - 2 * q] + b[j - e + 2 * q]);
+      y[k++] = s;
+    }
+    this.ph[ch] = ph ^ (n & 1); this.h.keep(n, ch); return k;
+  }
+}
+class ExoFFT {                                     // in-place complex radix-2 FFT of size n, tables made once, no allocation
+  constructor(n) {
+    this.n = n; const bits = Math.round(Math.log2(n)); this.rev = new Uint32Array(n);
+    for (let i = 0; i < n; i++) { let r = 0, x = i; for (let b = 0; b < bits; b++) { r = (r << 1) | (x & 1); x >>= 1; } this.rev[i] = r; }
+    this.cs = new Float64Array(n / 2); this.sn = new Float64Array(n / 2);
+    for (let k = 0; k < n / 2; k++) { this.cs[k] = Math.cos(2 * Math.PI * k / n); this.sn[k] = -Math.sin(2 * Math.PI * k / n); }
+  }
+  run(re, im, inv) {                               // inv: sign +1, not scaled
+    const n = this.n, rev = this.rev, cs = this.cs, sn = this.sn, sg = inv ? -1 : 1;
+    for (let i = 0; i < n; i++) { const j = rev[i]; if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+    for (let len = 2; len <= n; len <<= 1) {
+      const half = len >> 1, step = n / len;
+      for (let k = 0; k < half; k++) {
+        const wr = cs[k * step], wi = sg * sn[k * step];
+        for (let s = k; s < n; s += len) {
+          const t = s + half, tr = re[t] * wr - im[t] * wi, ti = re[t] * wi + im[t] * wr;
+          re[t] = re[s] - tr; im[t] = im[s] - ti; re[s] += tr; im[s] += ti;
+        }
+      }
+    }
+  }
+}
+class ExoUpFFT {                                   // x2 up with the long, sharp low-pass h (even length, gain 2), 128 in -> 256 out:
+  constructor(h) {                                 // uniformly partitioned overlap-save at the input rate, blocks of 128, FFT 256.
+    const B = 128, N = 256, K = h.length / 2, P = Math.ceil(K / B);   // Both phases at once: the partitions hold p0 + i p1, so one
+    this.B = B; this.N = N; this.P = P; this.f = new ExoFFT(N);       // inverse FFT gives the even outputs (real) and the odd (imag).
+    this.hr = []; this.hi = [];
+    for (let q = 0; q < P; q++) {
+      const re = new Float64Array(N), im = new Float64Array(N);
+      for (let j = 0; j < B && q * B + j < K; j++) { const t = 2 * (q * B + j); re[j] = 2 * h[t]; im[j] = 2 * h[t + 1]; }
+      this.f.run(re, im, false); this.hr.push(re); this.hi.push(im);
+    }
+    this.ch = [0, 1].map(() => ({ x: new Float64Array(N), xr: Array.from({ length: P }, () => new Float64Array(N)),
+      xi: Array.from({ length: P }, () => new Float64Array(N)), s: 0 }));
+    this.yr = new Float64Array(N); this.yi = new Float64Array(N);
+    this.delay = (h.length - 1) / 2 / 2;
+  }
+  run(x, c, y) {                                   // x: 128 samples at the input rate -> y: 256
+    const B = this.B, N = this.N, P = this.P, st = this.ch[c], xb = st.x;
+    for (let i = 0; i < B; i++) { xb[i] = xb[i + B]; xb[i + B] = x[i]; }               // the last two blocks
+    const s = st.s = (st.s + 1) % P, ar = st.xr[s], ai = st.xi[s];
+    for (let i = 0; i < N; i++) { ar[i] = xb[i]; ai[i] = 0; }
+    this.f.run(ar, ai, false);
+    const yr = this.yr, yi = this.yi; yr.fill(0); yi.fill(0);
+    for (let q = 0; q < P; q++) {                  // sum over the partitions: X(block - q) * H(q)
+      const k = (s - q + P) % P, xr = st.xr[k], xi = st.xi[k], hr = this.hr[q], hi = this.hi[q];
+      for (let i = 0; i < N; i++) { const a = xr[i], b = xi[i], u = hr[i], v = hi[i]; yr[i] += a * u - b * v; yi[i] += a * v + b * u; }
+    }
+    this.f.run(yr, yi, true);
+    const sc = 1 / N;
+    for (let i = 0; i < B; i++) { y[2 * i] = yr[B + i] * sc; y[2 * i + 1] = yi[B + i] * sc; }
+  }
+}
+class ExoDown2 {                                   // /2 down: every second output of a symmetric low-pass (even length)
+  constructor(h) { this.h = h; this.L = h.length; this.hs = new ExoHist(h.length - 1); this.ph = [0, 0]; this.delay = (h.length - 1) / 2 / 2; }
+  run(x, n, c, y) {
+    const L = this.L, H2 = L >> 1, h = this.h, H = this.hs.H, b = this.hs.load(x, n, c), ph = this.ph[c]; let k = 0;
+    for (let i = ph === 1 ? 0 : 1; i < n; i += 2) {
+      const j = H + i, e = j - (L - 1); let a = 0;
+      for (let q = 0; q < H2; q++) a += h[q] * (b[j - q] + b[e + q]);
+      y[k++] = a;
+    }
+    this.ph[c] = ph ^ (n & 1); this.hs.keep(n, c); return k;
+  }
+}
+class ExoUp {
+  constructor(N, B) {
+    this.N = N; const S = Math.round(Math.log2(N)); this.ups = []; this.downs = []; let lat = 0, latUp = 0;
+    for (let k = 0; k < S; k++) {                  // up: B -> 2B (the sharp one, FFT), 2B -> 4B, ... (half-band)
+      const Bk = B * (1 << k), st = k === 0 ? new ExoUpFFT(exoLowpass(2 * Bk, 0.965 * B / 2, B / 2, 182, 1.04))
+        : new ExoUpHB(exoHalfband(2 * Bk, B / 2, Bk - B / 2, 180));
+      this.ups.push(st); latUp += st.delay / (1 << k);
+    }
+    for (let k = S - 1; k >= 0; k--) {             // down: R -> R/2, ... (half-band), 2B -> B (the sharp one, last)
+      const M = B * (1 << k), st = k === 0 ? new ExoDown2(exoLowpass(2 * M, 0.9 * B / 2, B / 2, 120))
+        : new ExoDownHB(exoHalfband(2 * M, B / 2, M - B / 2, 120));
+      this.downs.push(st); lat += st.delay / (1 << k);
+    }
+    this.latUp = latUp; this.lat = lat + latUp;   // in samples at B (up only / both ways)
+    this.t = []; for (let k = 0; k <= S; k++) this.t.push(new Float64Array(128));   // the steps between (down)
+    this.ut = []; for (let k = 0; k < S; k++) this.ut.push(new Float64Array(256 << k));   // the steps between (up)
+  }
+  down(x, c, y, m) {                               // x: n samples at R -> y[m..]: n/N samples at B (channel c)
+    let a = x, n = x.length;
+    for (let s = 0; s < this.downs.length; s++) {
+      const last = s === this.downs.length - 1, out = last ? this.t[this.downs.length] : this.t[s];
+      n = this.downs[s].run(a, n, c, out); a = out;
+    }
+    for (let i = 0; i < n; i++) y[m + i] = a[i];
+  }
+  upBlock(x, c, y) {                               // x: one engine block (128 at B) -> y: 128*N samples at R
+    let a = this.ut[0]; this.ups[0].run(x, c, a); let n = 256;
+    for (let s = 1; s < this.ups.length; s++) {
+      const out = s === this.ups.length - 1 ? y : this.ut[s];
+      this.ups[s].run(a, n, c, out); a = out; n *= 2;
+    }
+    if (this.ups.length === 1) for (let i = 0; i < 256; i++) y[i] = a[i];
+  }
+}
 class Chain {
   constructor(coefs) { this.set(coefs); }
   set(coefs) { this.c = coefs.map((r) => Float64Array.from(r)); this.z = coefs.map(() => new Float64Array(2)); }
@@ -675,9 +880,21 @@ class Chain {
   }
 }
 class AsmrProc extends AudioWorkletProcessor {
-  constructor() {
+  constructor(opt) {
     super();
-    const fs = sampleRate;
+    // upsampling: the context runs at the DAC's rate R = N x B; everything below runs at B (44.1 / 48 kHz) exactly as
+    // without upsampling, and the result goes up to R with the same filters as the ExoSpace app (ExoUp, from index.html)
+    const N = (opt && opt.processorOptions && opt.processorOptions.up) || 1;
+    this.N = N;
+    const fs = sampleRate / N;
+    if (N > 1) {
+      this.u = new ExoUp(N, fs);
+      this.bi = [new Float32Array(128), new Float32Array(128)]; this.bn = 0;          // input gathered into one block at B
+      this.bo = [new Float32Array(128), new Float32Array(128)];
+      this.QM = 4 * 128 * N; this.q = [new Float64Array(this.QM), new Float64Array(this.QM)];   // output at R, one block of
+      this.qr = 0; this.qw = 128 * N;                                                          // silence first
+      this.ub = [new Float64Array(128 * N), new Float64Array(128 * N)]; this.zR = new Float32Array(128);
+    }
     const kw = kweight(fs);
     this.kL = new Chain(kw); this.kR = new Chain(kw);
     this.blkN = Math.round(0.1 * fs); this.blkC = 0; this.blkE = 0;
@@ -763,6 +980,25 @@ class AsmrProc extends AudioWorkletProcessor {
     if (!out || !out[0]) return true;
     const oL = out[0], oR = out[1] || out[0], n = oL.length;
     const inp = inputs[0], i0 = inp && inp[0], i1 = inp && (inp[1] || inp[0]);
+    if (this.N > 1 && n % this.N === 0) {
+      const u = this.u, m = n / this.N, Q = this.q, QM = this.QM;
+      if (this.zR.length < n) this.zR = new Float32Array(n);
+      const l = i0 || this.zR.subarray(0, n), r = i1 || l;
+      u.down(l, 0, this.bi[0], this.bn); u.down(r, 1, this.bi[1], this.bn); this.bn += m;
+      if (this.bn >= 128) {                      // a full block at B: the same processing as without upsampling, then up to R
+        this.run(this.bi[0], this.bi[1], this.bo[0], this.bo[1], 128); this.bn = 0;
+        u.upBlock(this.bo[0], 0, this.ub[0]); u.upBlock(this.bo[1], 1, this.ub[1]);
+        const M = 128 * this.N, w = this.qw;
+        for (let i = 0; i < M; i++) { Q[0][(w + i) % QM] = this.ub[0][i]; Q[1][(w + i) % QM] = this.ub[1][i]; }
+        this.qw = (w + M) % QM;
+      }
+      const q0 = this.qr;
+      for (let i = 0; i < n; i++) { oL[i] = Q[0][(q0 + i) % QM]; if (oR !== oL) oR[i] = Q[1][(q0 + i) % QM]; }
+      this.qr = (q0 + n) % QM;
+    } else this.run(i0, i1, oL, oR, n);
+    return true;
+  }
+  run(i0, i1, oL, oR, n) {
     const s = this.s, K = this.K, acc = this.acc, rl = this.rl, rr = this.rr;
     for (let i = 0; i < n; i++) {
       const xl = i0 ? i0[i] : 0, xr = i1 ? i1[i] : 0;
@@ -915,7 +1151,6 @@ class AsmrProc extends AudioWorkletProcessor {
       }
       oL[i] = yl; if (oR !== oL) oR[i] = yr;
     }
-    return true;
   }
 }
 /* control from the INPUT's 50 ms frame (taps sit before any processing, so the shelf never feeds its own control) */
@@ -992,7 +1227,7 @@ const store = {
   set(k, v) { try { localStorage.setItem('exoasmr.' + k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } },
 };
 const S = {
-  target: store.get('target', -30), norm: store.get('norm', true), lim: store.get('lim', true), trim: store.get('trim', 0),
+  target: store.get('target', -30), norm: store.get('norm', true), lim: store.get('lim', true), trim: store.get('trim', 0), upsample: store.get('upsample', false), pc_in: store.get('pc_in', ''), pc_out: store.get('pc_out', ''), protoOk: store.get('protoOk', false),
   mon: store.get('mon', 'st'), shade: store.get('shade3', 3), mic: store.get('mic', 'auto'), near: store.get('near', 0), wide: store.get('wide', 0), k3d: store.get('k3d', 0), k3p: store.get('k3p', { lo: true, hi: true, ref: true }), voice: store.get('voice', 0), vcF: store.get('vcF', 3200), vcLoud: store.get('vcLoud', true), rub: store.get('rub', 0), rbF: store.get('rbF', 1130), eqOn: store.get('eqOn', false), eqText: store.get('eqText', ''), autoNext: store.get('autoNext', true),
 };
 const fmtT = (t) => { if (!isFinite(t)) return '0:00'; t = Math.max(0, Math.floor(t)); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0'); };
@@ -1101,24 +1336,48 @@ async function importFiles(fl) {
 
 /* ---------------- audio graph ---------------- */
 let ctx = null, node = null, srcNode = null, workletOk = false;
-async function ensureAudio() {
+// upsampling (as in the ExoSpace app): the context runs at the DAC's rate, the processing at 1/UPN of it (44.1 / 48 kHz)
+let UPN = 1;
+const engFs = () => (ctx ? ctx.sampleRate / UPN : 48000);
+function upFactor(R) {   // 96 / 192 / 384 kHz -> 48 kHz x 2 / 4 / 8 ; 88.2 / 176.4 / 352.8 kHz -> 44.1 kHz x ...
+  const B = R % 48000 === 0 ? 48000 : R % 44100 === 0 ? 44100 : 0, N = B ? R / B : 1;
+  return N >= 2 && N <= 16 && 128 % N === 0 ? N : 1;
+}
+// a context on a given output device (Chrome / Edge 110+): it then runs at THAT device's rate (the PC mode plays on the DAC)
+function newCtx(opt, sink) {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (sink) { try { return new AC(Object.assign({ sinkId: sink }, opt)); } catch (e) { /* older browser: below */ } }
+  return new AC(opt);
+}
+async function sinkRate(sink) {   // the rate a context on that device would get, without keeping it
+  try { const t = newCtx({ latencyHint: 'playback' }, sink); const r = t.sampleRate; t.close().catch(() => {}); return r; } catch (e) { return 0; }
+}
+function setStatus() {
+  if (!ctx) { $('status').textContent = '未起動'; return; }
+  const fs = ctx.sampleRate;
+  $('status').textContent = !workletOk ? '処理なしで再生中'
+    : UPN > 1 ? `${(fs / UPN / 1000).toFixed(1)} kHz で処理 → ${UPN}倍 ${(fs / 1000).toFixed(1)} kHz` : `${(fs / 1000).toFixed(1)} kHz で処理中`;
+}
+async function ensureAudio(sink) {
   if (ctx) { if (ctx.state === 'suspended') try { await ctx.resume(); } catch (e) { /* ignore */ } return; }
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) { showMsg($('err'), 'このブラウザでは音声処理を使えません。音源はそのまま再生されます。', true); return; }
-  ctx = new AC({ latencyHint: 'playback' });
+  ctx = newCtx({ latencyHint: 'playback' }, sink);
+  UPN = S.upsample ? upFactor(ctx.sampleRate) : 1;
   srcNode = ctx.createMediaElementSource(audio);
   try {
     const url = URL.createObjectURL(new Blob([$('wk').textContent], { type: 'application/javascript' }));
     await ctx.audioWorklet.addModule(url);
-    node = new AudioWorkletNode(ctx, 'asmr-proc', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] });
+    node = new AudioWorkletNode(ctx, 'asmr-proc', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { up: UPN } });
     srcNode.connect(node); node.connect(ctx.destination);
     node.port.onmessage = onWorklet; workletOk = true;
     sendAll();
   } catch (e) {
+    UPN = 1;
     srcNode.connect(ctx.destination);
     showMsg($('err'), 'このブラウザでは処理を組み込めませんでした。音源はそのまま鳴り、メーターと音量そろえは動きません。', true);
   }
-  $('status').textContent = workletOk ? `${(ctx.sampleRate / 1000).toFixed(1)} kHz で処理中` : '処理なしで再生中';
+  setStatus(); upUi();
   if (ctx.state === 'suspended') try { await ctx.resume(); } catch (e) { /* ignore */ }
 }
 function post(m) { if (node) node.port.postMessage(m); }
@@ -1334,7 +1593,7 @@ function updateSub() {
   $('trackSub').textContent = bits.join(' · ');
 }
 async function playTrack(m) {
-  if (capStream) stopCapture(true);
+  if (capStream) stopCapture(capKind !== 'pc');   // (the PC sound says it stopped: Windows is still on CABLE)
   await ensureAudio();
   let blob = m.file || m.blob;
   if (!blob && typeof m.id === 'number') { try { blob = await DB.get('blob', m.id); } catch (e) { blob = null; } }
@@ -1391,12 +1650,32 @@ function setMon(mode) {
 }
 for (const [k, id] of Object.entries(MON)) $(id).addEventListener('click', () => setMon(k));
 
-/* ---------------- tab capture (Chrome / Edge on a computer) ---------------- */
-let capStream = null, capSrc = null, capT0 = 0;
+/* ---------------- tab capture / the whole PC (Chrome / Edge on a computer) ---------------- */
+let capStream = null, capSrc = null, capT0 = 0, capKind = '';
 const CAN_SHARE = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) && !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 const live = () => !!capStream || !audio.paused;
 const nowT = () => (capStream && ctx ? ctx.currentTime - capT0 : audio.currentTime);
-function capUi(running) { $('capStart').hidden = running; $('capStop').hidden = !running; }
+function capUi(running) { $('capStart').hidden = running && capKind === 'tab'; $('capStop').hidden = !(running && capKind === 'tab'); }
+function pcUi(msg, running) {
+  showMsg($('pcTxt'), msg); $('pcStop').hidden = !running; $('pcGo').hidden = running || $('pcDev').hidden || !$('pcIn').value;
+  $('pcResume').hidden = !(running && ctx && ctx.state !== 'running');
+}
+// a live stream (a tab, or CABLE Output) through the same processing; the meter and the loudness start over
+async function useStream(at, kind, label) {
+  await ensureAudio();
+  if (!ctx) { for (const t of at) t.stop(); return false; }
+  stopCapture(true);
+  audio.pause();
+  capStream = new MediaStream(at); capKind = kind; capSrc = ctx.createMediaStreamSource(capStream);
+  capSrc.connect(node || ctx.destination);
+  capT0 = ctx.currentTime;
+  at[0].onended = () => stopCapture(false);
+  cur = { id: kind, tab: true, demo: true, name: label, folder: '', lufs: null, lufsSec: 0 };
+  blocks = []; subs = []; saveAt = 0; FR.length = 0; HIST.length = 0; LV.length = 0; SNAPS.length = 0; snap = null; micReset(); loopReset();
+  $('trackTitle').textContent = cur.name; $('seek').disabled = true; $('tCur').textContent = '0:00'; $('tDur').textContent = 'ライブ';
+  sendGain(); renderLib(); renderNotes(); drawHist(); capUi(true);
+  return true;
+}
 async function startShare() {
   let stream;
   try {
@@ -1410,28 +1689,151 @@ async function startShare() {
   const at = stream.getAudioTracks();
   if (!at.length) { for (const t of stream.getTracks()) t.stop(); showMsg($('capMsg'), '音が含まれていませんでした。もう一度押して、「タブの音声も共有」にチェックを入れてください。', true); return; }
   for (const t of stream.getVideoTracks()) t.stop();
-  await ensureAudio();
-  if (!ctx) { for (const t of at) t.stop(); return; }
-  stopCapture(true);
-  audio.pause();
-  capStream = stream; capSrc = ctx.createMediaStreamSource(new MediaStream(at));
-  capSrc.connect(node || ctx.destination);
-  capT0 = ctx.currentTime;
-  at[0].onended = () => stopCapture(false);
-  const label = at[0].label || 'タブの音';
-  cur = { id: 'tab', tab: true, demo: true, name: 'タブの音: ' + label, folder: '', lufs: null, lufsSec: 0 };
-  blocks = []; subs = []; saveAt = 0; FR.length = 0; HIST.length = 0; LV.length = 0; SNAPS.length = 0; snap = null; micReset(); loopReset();
-  $('trackTitle').textContent = cur.name; $('seek').disabled = true; $('tCur').textContent = '0:00'; $('tDur').textContent = 'ライブ';
-  sendGain(); renderLib(); renderNotes(); drawHist(); capUi(true);
+  if (!(await useStream(at, 'tab', 'タブの音: ' + (at[0].label || 'タブの音')))) return;
   showMsg($('capMsg'), '取り込み中です。音量は聴きながら測り、数十秒かけて合わせていきます。');
 }
 function stopCapture(silent) {
+  const was = capKind;
   if (capSrc) { try { capSrc.disconnect(); } catch (e) { /* ignore */ } capSrc = null; }
   if (capStream) { for (const t of capStream.getTracks()) { t.onended = null; t.stop(); } capStream = null; }
-  capUi(false);
-  if (!silent) { showMsg($('capMsg'), '取り込みをやめました。タブの音は元に戻ります。'); if (cur && cur.tab) { $('tDur').textContent = '0:00'; } }
+  capKind = ''; capUi(false);
+  if (was === 'pc') {
+    window.removeEventListener('beforeunload', pcLeave);
+    pcUi(silent ? '' : PC_LAUNCH ? '止めました。このウィンドウを閉じると、Windows の出力が元の機器に戻ります。続けるときは「開始」。' : '止めました。Windows の出力を元の機器 (DAC など) に戻してください。戻さないと、パソコンの音が出ないままです。', false);
+  }
+  if (!silent) { if (was === 'tab') showMsg($('capMsg'), '取り込みをやめました。タブの音は元に戻ります。'); if (cur && cur.tab) { $('tDur').textContent = '0:00'; } }
 }
 if (CAN_SHARE) { $('capSec').hidden = false; $('capStart').addEventListener('click', startShare); $('capStop').addEventListener('click', () => stopCapture(false)); }
+
+// ---- the whole PC through VB-CABLE: Windows plays into "CABLE Input", this page takes "CABLE Output" like a microphone,
+// runs it through the same processing and plays it on the real DAC (the context is made on that device). The page cannot
+// change the Windows default output, so switching to CABLE and back is the listener's step, or ExoSpaceASMR.exe's.
+const CAN_PC = CAN_SHARE && !!(window.AudioContext && AudioContext.prototype.setSinkId) && !!navigator.mediaDevices.enumerateDevices;
+const isCable = (label) => /CABLE|VB-Audio/i.test(label || '');
+// opened by ExoSpaceASMR.exe (#pc&out=<the Windows output before it switched to CABLE>&rate=..&rates=..)
+const PC_HASH = new URLSearchParams(location.hash.slice(1)), PC_LAUNCH = CAN_PC && PC_HASH.has('pc'), PC_OUT = PC_HASH.get('out') || '';
+const PC_RATES = (PC_HASH.get('rates') || '').split(',').map(Number).filter((r) => r >= 8000), PC_RATE = Number(PC_HASH.get('rate')) || 0;
+function pcLeave(ev) { ev.preventDefault(); ev.returnValue = ''; }   // closing the tab while running: the browser asks first
+function pcRateUi() {
+  if (!PC_LAUNCH || !PC_RATES.length) return;
+  const lab = (r) => (r / 1000) + ' kHz' + (r % 48000 === 0 && r > 48000 ? ` (48 kHz × ${r / 48000})` : r % 44100 === 0 && r > 44100 ? ` (44.1 kHz × ${r / 44100})` : '');
+  $('pcRate').innerHTML = PC_RATES.map((r) => `<option value="${r}">${lab(r)}</option>`).join('') + '<option value="0">元の設定に戻す</option>';
+  $('pcRate').value = String(PC_RATE || 0); $('pcRateBox').hidden = false;
+  let want = 0; try { want = Number(sessionStorage.getItem('exoasmr.wantRate')) || 0; sessionStorage.removeItem('exoasmr.wantRate'); } catch (e) { /* ignore */ }
+  if (want && want === PC_RATE && !S.protoOk) { S.protoOk = true; store.set('protoOk', true); }
+  $('pcRate').onchange = () => {
+    const r = Number($('pcRate').value);
+    if (r >= 88200 && !S.upsample) { S.upsample = true; store.set('upsample', true); }
+    try { sessionStorage.setItem('exoasmr.wantRate', String(r)); } catch (e) { /* ignore */ }
+    const h = new URLSearchParams(location.hash.slice(1)); if (r) h.set('rate', String(r)); else h.delete('rate');
+    const next = '#' + h.toString().replace(/=(&|$)/g, '$1');
+    location.href = 'exospace://rate/' + r;          // ExoSpaceASMR (a second copy) switches the DAC and ends
+    $('pcRateTxt').textContent = (r ? `DAC を ${r / 1000} kHz に切り替えています…` : 'DAC を元の設定に戻しています…') + (S.protoOk ? '' : ' 「ExoSpaceASMR (または ExoSpacePC) を開きますか?」と出たら、「常に許可」にチェックを入れて「開く」を押してください。');
+    const go = () => { history.replaceState(null, '', next); location.reload(); };
+    $('pcRateReload').onclick = go;
+    pcRateFollow(r, next).then((ok) => { if (!ok) $('pcRateRow').hidden = false; });
+  };
+}
+// wait until the DAC is really at the new rate, then start again on it (the page is read again and takes the PC sound again)
+let pcRateBusy = 0;
+async function pcRateFollow(r, next) {
+  const my = ++pcRateBusy, outId = $('pcOut').value || S.pc_out, before = ctx ? ctx.sampleRate : 0, t0 = Date.now();
+  let now = 0;
+  while (Date.now() - t0 < 20000) {
+    await new Promise((res) => setTimeout(res, 400));
+    if (my !== pcRateBusy) return true;
+    now = outId ? await sinkRate(outId) : 0;
+    if (r ? now === r : now && now !== before) break;
+    if (!r && Date.now() - t0 > 3000) break;
+  }
+  if (r && now !== r) return false;
+  if (r && !S.protoOk) { S.protoOk = true; store.set('protoOk', true); }
+  history.replaceState(null, '', next); location.reload();
+  return true;
+}
+async function pcFind() {
+  const msg = (t) => pcUi(t, capKind === 'pc' && !!capStream);
+  try { const t = await navigator.mediaDevices.getUserMedia({ audio: true }); for (const x of t.getTracks()) x.stop(); }
+  catch (e) { msg('マイクの使用が許可されませんでした。アドレスバー左の鍵のマークからマイクを「許可」にして、もう一度押してください (CABLE の音を受け取るためで、マイクの音は使いません)。'); return false; }
+  const list = await navigator.mediaDevices.enumerateDevices();
+  const ins = list.filter((d) => d.kind === 'audioinput' && d.deviceId !== 'default' && d.deviceId !== 'communications');
+  const outs = list.filter((d) => d.kind === 'audiooutput' && d.deviceId !== 'default' && d.deviceId !== 'communications' && !isCable(d.label));
+  // "default" follows the Windows setting, which is CABLE Input while this runs (that would loop), so only real devices are offered
+  const opt = (d, i, what) => `<option value="${d.deviceId}">${(d.label || what + ' ' + (i + 1)).replace(/[<>&]/g, '')}</option>`;
+  $('pcIn').innerHTML = ins.map((d, i) => opt(d, i, '入力')).join('');
+  $('pcOut').innerHTML = outs.map((d, i) => opt(d, i, '出力')).join('');
+  const cab = ins.find((d) => S.pc_in === d.deviceId) || ins.find((d) => /CABLE Output/i.test(d.label)) || ins.find((d) => isCable(d.label));
+  if (cab) $('pcIn').value = cab.deviceId;
+  const was = PC_LAUNCH && PC_OUT && (outs.find((d) => d.label === PC_OUT) || outs.find((d) => d.label.includes(PC_OUT) || PC_OUT.includes(d.label)));
+  if (was) $('pcOut').value = was.deviceId;
+  else if (outs.some((d) => d.deviceId === S.pc_out)) $('pcOut').value = S.pc_out;
+  $('pcDev').hidden = false;
+  if (!cab) msg('CABLE Output が見つかりません。VB-CABLE を入れて (ZIP を「すべて展開」→ VBCABLE_Setup_x64.exe を右クリック →「管理者として実行」→「Install Driver」)、パソコンを再起動してから、もう一度「機器を探す」を押してください。いま見えている入力機器: ' + (ins.map((d) => d.label || '(名前なし)').join(' / ') || 'なし'));
+  else if (!outs.length) msg('鳴らす先の機器が見つかりません。DAC やヘッドホンをつないでから、もう一度押してください。');
+  else msg('');
+  $('pcGo').hidden = !!capStream || !cab || !outs.length;
+  return !!cab && outs.length > 0;
+}
+async function pcStart() {
+  const inId = $('pcIn').value, outId = $('pcOut').value, outLabel = $('pcOut').selectedOptions[0] ? $('pcOut').selectedOptions[0].textContent : '';
+  const say = (t) => pcUi(t, capKind === 'pc' && !!capStream);
+  if (!inId || !outId) return say('受け取る機器と鳴らす先を選んでください。');
+  if (isCable(outLabel)) return say('鳴らす先に CABLE は選べません (音がループして大きな音になります)。DAC やヘッドホンを選んでください。');
+  S.pc_in = inId; S.pc_out = outId; store.set('pc_in', inId); store.set('pc_out', outId);
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: inId }, echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 } }, video: false });
+  } catch (e) { return say('受け取れませんでした: ' + (e && e.message ? e.message : e)); }
+  if (!ctx) await ensureAudio(outId);   // made on the DAC itself: its rate (and the upsampling) follows the DAC, not CABLE
+  else if (ctx.sampleRate !== (await sinkRate(outId)) && (S.upsample || UPN > 1)) {
+    // the audio was already started on another device / rate: start again on the DAC (the page is read again and goes on)
+    for (const t of stream.getTracks()) t.stop();
+    try { sessionStorage.setItem('exoasmr.pcAuto', '1'); } catch (e) { /* ignore */ }
+    say('DAC の周波数に合わせて読み込み直します…'); setTimeout(() => location.reload(), 300); return;
+  }
+  if (!ctx) { for (const t of stream.getTracks()) t.stop(); return say('このブラウザでは音声処理を使えません。'); }
+  try { if (ctx.setSinkId && ctx.sinkId !== outId) await ctx.setSinkId(outId); }   // the real DAC first, so nothing plays back into CABLE
+  catch (e) { for (const t of stream.getTracks()) t.stop(); return say('鳴らす先を切り替えられませんでした: ' + (e && e.message ? e.message : e) + '。Chrome / Edge を最新にしてください。'); }
+  const at = stream.getAudioTracks();
+  if (!(await useStream(at, 'pc', 'パソコン全体の音'))) return say('始められませんでした。');
+  const st = at[0] && at[0].getSettings ? at[0].getSettings() : {};
+  let t = PC_LAUNCH ? '処理中。パソコンの音は、ここで処理されてから選んだ機器で鳴ります。終わるときは、このウィンドウを閉じてください (出力が元に戻ります)。'
+    : '処理中。パソコンの音は、ここで処理されてから選んだ機器で鳴ります。このタブは閉じないでください。';
+  t += ` (受け取り ${st.channelCount || '?'}ch ${st.sampleRate ? st.sampleRate / 1000 + ' kHz' : ''} → 処理 ${engFs() / 1000} kHz${UPN > 1 ? ` → ${UPN}倍 ${ctx.sampleRate / 1000} kHz` : ''})`;
+  if (!isCable($('pcIn').selectedOptions[0] ? $('pcIn').selectedOptions[0].textContent : '')) t += ' (注意: 受け取る機器が CABLE Output ではありません。マイクなどの音が処理されています。)';
+  if (st.channelCount === 1) t += ' (注意: CABLE がモノラルで届いています。Windows のサウンド設定で CABLE Output を 2ch にしてください。)';
+  pcUi(t, true);
+  if (!PC_LAUNCH) window.addEventListener('beforeunload', pcLeave);   // with the launcher, closing is how it ends
+}
+if (CAN_PC) {
+  $('pcSec').hidden = false;
+  $('pcFind').onclick = pcFind; $('pcGo').onclick = pcStart;
+  $('pcStop').onclick = () => { if (capKind === 'pc' && capStream) stopCapture(false); };
+  $('pcResume').onclick = async () => { try { await ctx.resume(); } catch (e) { /* ignore */ } pcUi($('pcTxt').textContent, !!capStream); };
+  let pcAuto = false; try { pcAuto = sessionStorage.getItem('exoasmr.pcAuto') === '1'; sessionStorage.removeItem('exoasmr.pcAuto'); } catch (e) { /* ignore */ }
+  if (pcAuto && !PC_LAUNCH) setTimeout(async () => { if (await pcFind()) pcStart(); }, 300);   // after the reload above
+  if (PC_LAUNCH) {
+    pcRateUi();
+    $('pcLaunch').hidden = false; $('pcSteps').hidden = true; $('pcAuto').hidden = true; $('capSec').hidden = true;
+    document.title = 'ExoSpace パソコン全体 (ASMR)';   // ExoSpaceASMR.exe watches for this window by its title
+    setTimeout(async () => { if (await pcFind()) pcStart(); }, 300);   // the first time, the browser asks for the microphone here
+  }
+}
+
+// upsampling: decided when the audio starts (the context is made at the DAC's rate), so a change needs a reload
+function upUi() {
+  const on = !!S.upsample; $('upOn').setAttribute('aria-pressed', String(on));
+  let t;
+  if (!ctx) t = on ? 'オン (再生を始めると、DAC の周波数を確かめて使います)' : 'オフ';
+  else if (on && UPN > 1) t = `オン: ${(engFs() / 1000).toFixed(1)} kHz で処理して、${UPN} 倍の ${(ctx.sampleRate / 1000).toFixed(1)} kHz で DAC へ`;
+  else if (on) t = `オンですが使えていません: 出力の周波数が ${(ctx.sampleRate / 1000).toFixed(1)} kHz です。` + (PC_LAUNCH && PC_RATES.length ? '「パソコン全体の音」の「DAC に送る周波数」で 176.4 kHz 以上を選んでください。' : 'Windows で DAC を 176400〜384000 Hz にしてから、ページを読み込み直してください (下の説明)。');
+  else t = 'オフ (今まで通り)';
+  $('upTxt').textContent = t;
+  $('upReloadRow').hidden = !ctx || (UPN > 1) === (on && upFactor(ctx.sampleRate) > 1);
+}
+$('upOn').addEventListener('click', () => { S.upsample = !S.upsample; store.set('upsample', S.upsample); upUi(); });
+$('upReload').addEventListener('click', () => location.reload());
+upUi();
 
 /* ---------------- demo (synthetic) ---------------- */
 function makeDemo() {
@@ -1885,7 +2287,7 @@ function micReset() {
 }
 function micTick(ok, lagSteps) {
   if (++micCnt % 10 !== 0 || !ok || !ctx) return; // one non-overlapping 1 s window
-  const us = lagSteps * 2 / ctx.sampleRate * 1e6;
+  const us = lagSteps * 2 / engFs() * 1e6;
   if (us < 400) return;
   MIC.lat++; if (us >= 620) MIC.big++;
   if (MIC.lat >= 20) {
@@ -2276,7 +2678,7 @@ function parseEq(text) {
   return out;
 }
 function sendEq() {
-  const fs = ctx ? ctx.sampleRate : 48000;
+  const fs = engFs();
   const eqAB = typeof abCond === 'undefined' || abCond == null || abTarget !== 'eq' ? 1 : abCond;
   post({ type: 'eq', on: !!eqAB && S.eqOn && eq.filters.length > 0, pre: Math.pow(10, eq.pre / 20), sos: eq.filters.map((f) => design(f, fs)) });
 }
@@ -2604,7 +3006,7 @@ $('profDel').addEventListener('click', () => {
   clearTimeout(profDelArm); profDelArm = 0; $('profDel').textContent = '選んでいる機器を消す';
   profiles = profiles.filter((x) => x !== p); rawSet('profiles', profiles); profApply(profiles[0].id); showMsg($('profMsg'), `「${p.name}」を消しました。`);
 });
-try { if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', () => { $('devNotice').hidden = false; }); } catch (e) { /* not offered here */ }
+try { if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', () => { if (!PC_LAUNCH && capKind !== 'pc') $('devNotice').hidden = false; }); } catch (e) { /* not offered here */ }
 
 /* ---------------- start ---------------- */
 setMon(S.mon);

@@ -338,6 +338,9 @@ void start(void) {
   ExpandEnvironmentStringsW(L"%LOCALAPPDATA%\\ExoSpacePC", gDir, 300); CreateDirectoryW(gDir, 0);
   filePath(gRestore, L"restore.txt"); filePath(gLast, L"last-device.txt");
   GetModuleFileNameW(0, gExe, 300);
+  // the same program opens the ASMR page when it is named ExoSpaceASMR.exe (or started with --asmr)
+  const WCHAR *base = gExe; for (const WCHAR *p = gExe; *p; p++) if (*p == '\\' || *p == '/') base = p + 1;   // the file name only
+  int asmr = whas(base, L"ASMR") || whas(base, L"asmr") || whas(base, L"Asmr") || whas(cl, L"--asmr");
 
   filePath(gFmtFile, L"restore-format.bin"); filePath(gPref, L"rate.txt");
   if (restoreOnly) { restore(); ExitProcess(0); }      // RunOnce at sign-in after a crash / power cut
@@ -404,7 +407,8 @@ void start(void) {
   (void)prof;
   cmd[0] = 0;
   wcat(cmd, L"\"", 4096); wcat(cmd, browser, 4096);
-  wcat(cmd, L"\" --window-size=560,900 --app=\"https://menya-oasis.github.io/exospace-audio/#pc", 4096);
+  wcat(cmd, L"\" --window-size=560,900 --app=\"https://menya-oasis.github.io/exospace-audio/", 4096);
+  wcat(cmd, asmr ? L"asmr.html#pc" : L"#pc", 4096);   // the page names itself "ExoSpace パソコン全体" (+ " (ASMR)"): see winCb
   if (origName[0]) { wcat(cmd, L"&out=", 4096); urlenc(cmd, origName, 4000); }
   if (now) { WCHAR num[12], rev[12]; int k = 0, j = 0; DWORD v = now; do { rev[k++] = '0' + v % 10; v /= 10; } while (v); while (k) num[j++] = rev[--k]; num[j] = 0;
     wcat(cmd, L"&rate=", 4096); wcat(cmd, num, 4096); wcat(cmd, L"&rates=", 4096); urlenc(cmd, rates, 4000); }
