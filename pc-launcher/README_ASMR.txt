@@ -35,6 +35,14 @@ ExoSpaceASMR.exe — パソコン全体の音に ExoSpace ASMR を掛けるた�
     ページから周波数を切り替えるため、exospace:// というリンクを ExoSpaceASMR で開く登録をしています (HKEY_CURRENT_USER\Software\Classes\exospace)。
     使わなくなったら、このフォルダーと ExoSpaceASMR.exe を消せば、ほぼ元どおりです (上の登録は残っても害はありません)。
 
+■ 曲だけ聴くとき (ExoSpaceASMR-DAC.exe)
+  ・パソコン全体の音は使わず、ExoSpace ASMR のライブラリの音源を聴くときは、ExoSpaceASMR-DAC.exe をダブルクリックします。
+  ・Windows の出力はいつもの DAC のまま (CABLE には切り替えません)。VB-CABLE がなくても使えます。
+  ・ExoSpace ASMR の画面が専用のウィンドウで開き、「音量」の欄に「DAC に送る周波数」が出ます。192 / 384 kHz などを選ぶと、
+    DAC が切り替わり、ページが読み込み直されて、聴いていた音源が同じ位置で止まった状態に戻ります (▶ で続きから)。
+    アップサンプリングは自動でオンになります。
+  ・ウィンドウを閉じると、DAC の周波数は元の設定に戻ります。
+
 ■ ExoSpacePC.exe との違い
-  ・中身は ExoSpacePC.exe と同じプログラムで、名前に ASMR が入っていると ExoSpace ASMR の画面を開きます。
-  ・どちらか一方しか同時には起動できません。
+  ・中身は ExoSpacePC.exe と同じプログラムで、名前に ASMR が入っていると ExoSpace ASMR の画面を開きます (さらに DAC が入っていると、上の「曲だけ聴くとき」の動きになります)。
+  ・ExoSpacePC.exe・ExoSpaceASMR.exe・ExoSpaceASMR-DAC.exe は、どれか 1 つしか同時には起動できません。

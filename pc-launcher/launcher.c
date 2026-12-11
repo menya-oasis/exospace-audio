@@ -308,10 +308,10 @@ static int findBrowser(WCHAR *out, int cap) {
   return 0;
 }
 // the ExoSpace window: the page names itself "ExoSpace パソコン全体" when ExoSpacePC opens it
-static int gWinSeen;
+static int gWinSeen; static const WCHAR *gWinTitle = L"ExoSpace パソコン全体";   // "ExoSpace DAC" in the DAC-only mode
 static BOOL winCb(HWND h, long long l) {
   static WCHAR t[300]; (void)l;
-  if (IsWindowVisible(h) && GetWindowTextW(h, t, 300) > 0 && whas(t, L"ExoSpace パソコン全体")) { gWinSeen = 1; return 0; }
+  if (IsWindowVisible(h) && GetWindowTextW(h, t, 300) > 0 && whas(t, gWinTitle)) { gWinSeen = 1; return 0; }
   return 1;
 }
 static int exoWindowOpen(void) { gWinSeen = 0; EnumWindows(winCb, 0); return gWinSeen; }
@@ -341,6 +341,8 @@ void start(void) {
   // the same program opens the ASMR page when it is named ExoSpaceASMR.exe (or started with --asmr)
   const WCHAR *base = gExe; for (const WCHAR *p = gExe; *p; p++) if (*p == '\\' || *p == '/') base = p + 1;   // the file name only
   int asmr = whas(base, L"ASMR") || whas(base, L"asmr") || whas(base, L"Asmr") || whas(cl, L"--asmr");
+  // ... and only looks after the DAC's rate (no CABLE, the songs in the page play on the DAC) when named ...-DAC.exe
+  int dacOnly = whas(base, L"DAC") || whas(base, L"dac") || whas(cl, L"--dac");
 
   filePath(gFmtFile, L"restore-format.bin"); filePath(gPref, L"rate.txt");
   if (restoreOnly) { restore(); ExitProcess(0); }      // RunOnce at sign-in after a crash / power cut
@@ -367,6 +369,43 @@ void start(void) {
     say(L"Windows の音声機器を調べられませんでした。", 0x10); ExitProcess(1);
   }
   static WCHAR cable[512], cur[512], curName[512], orig[512], origName[512], browser[400], cmd[4096], prof[340], seen[3000], msg[3600];
+  if (dacOnly) {                                       // only the DAC's rate: Windows stays on the DAC, nothing else changes
+    if (!asmr) { say(L"DAC の周波数だけを切り替えるモードは、今は ExoSpace ASMR 用です。ファイル名を ExoSpaceASMR-DAC.exe にしてください。", 0x40); ExitProcess(0); }
+    if (!findBrowser(browser, 400)) { say(L"Chrome も Edge も見つかりませんでした。どちらかを入れてから起動してください。", 0x10); ExitProcess(0); }
+    getDefault(cur, curName, 512);
+    if (!cur[0] || isCable(curName)) {                 // left on CABLE: the DAC used last time, if known
+      fileRead(gLast, orig, origName, 512);
+      if (orig[0] && setDefault(orig)) { wcpy(cur, orig, 512); wcpy(curName, origName, 512); }
+      else { say(L"Windows の出力が CABLE Input になっています。タスクバーのスピーカーから DAC やヘッドホンを選んでから、もう一度起動してください。", 0x30); ExitProcess(0); }
+    }
+    static WCHAR drates[200]; DWORD dnow = 0, dpref = readPref();
+    regProtocol();
+    if (saveFormats(cur)) {                            // the original rate, kept before anything changes
+      runOnce(1);                                      // (a crash: put back at the next sign-in)
+      probeRates(cur, drates, 200);
+      if (dpref) setRate(cur, dpref);
+      dnow = curRate(cur);
+    }
+    gWinTitle = L"ExoSpace DAC";
+    cmd[0] = 0;
+    wcat(cmd, L"\"", 4096); wcat(cmd, browser, 4096);
+    wcat(cmd, L"\" --window-size=560,900 --app=\"https://menya-oasis.github.io/exospace-audio/asmr.html#dac", 4096);
+    if (curName[0]) { wcat(cmd, L"&out=", 4096); urlenc(cmd, curName, 4000); }
+    if (dnow) { WCHAR num[12], rev[12]; int k = 0, j = 0; DWORD v = dnow; do { rev[k++] = '0' + v % 10; v /= 10; } while (v); while (k) num[j++] = rev[--k]; num[j] = 0;
+      wcat(cmd, L"&rate=", 4096); wcat(cmd, num, 4096); wcat(cmd, L"&rates=", 4096); urlenc(cmd, drates, 4000); }
+    wcat(cmd, L"\"", 4096);
+    STARTUPINFOW si; PROCESS_INFORMATION pi; memset(&si, 0, sizeof si); memset(&pi, 0, sizeof pi); si.cb = sizeof si;
+    if (CreateProcessW(0, cmd, 0, 0, 0, 0, 0, 0, &si, &pi)) {
+      CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+      int seen = 0;
+      for (int i = 0; i < 1800 && !seen; i++) { if (exoWindowOpen()) seen = 1; else Sleep(100); }
+      if (seen) { int miss = 0; while (miss < 15) { Sleep(200); if (exoWindowOpen()) miss = 0; else miss++; } }
+      else say(L"ExoSpace ASMR のウィンドウが開きませんでした。DAC の周波数を元に戻して終わります。", 0x30);
+    } else say(L"ブラウザを開けませんでした。", 0x30);
+    restoreFormats(); runOnce(0);                      // the DAC's own rate back
+    REL(gEnum);
+    ExitProcess(0);
+  }
   int fc = findCable(cable, 512, seen, 3000);
   if (fc == -1) {
     say(L"VB-CABLE は入っていますが、無効になっています。\n\nWindows の「設定 → システム → サウンド → サウンドの詳細設定」の「再生」タブで、何もないところを右クリック →「無効なデバイスの表示」にチェック → CABLE Input を右クリック →「有効」にしてから、もう一度起動してください。", 0x30);
