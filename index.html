@@ -97,6 +97,11 @@ input[type=range] { width: 100%; min-width: 0; accent-color: var(--wall); height
 .tabs { display: flex; gap: 6px; overflow-x: auto; margin: 8px 0 2px; padding-bottom: 2px; }
 .tabs button { flex: none; border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 999px; padding: 6px 13px; min-height: 38px; font: inherit; font-size: 13px; }
 .tabs button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+.chips button { border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 10px; padding: 6px 10px; min-height: 40px; font: inherit; font-size: 13px; text-align: left; max-width: 100%; overflow-wrap: anywhere; display: flex; align-items: center; gap: 8px; }
+.chips button img { width: 32px; height: 32px; border-radius: 4px; object-fit: cover; background: var(--line); flex: none; }
+.chips button small { color: var(--muted); font-size: 11px; display: block; }
+.chips button[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); font-weight: 700; }
 .lhead { display: grid; gap: 8px; margin: 8px 0 4px; }
 .lhead .top { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; align-items: center; }
 .lhead .top.noart { grid-template-columns: minmax(0, 1fr); }
@@ -8164,10 +8169,13 @@ function albumsOf(list) {                          // album key -> { key, name, 
   for (const a of map.values()) a.tracks.sort(byDiscTrack);
   return [...map.values()].sort((x, y) => nat.compare(x.name, y.name));
 }
+function artistAlbums(k) {                         // an artist's albums (or folders, for songs without an album), oldest first
+  return albumsOf(lib.filter((m) => artistOf(m) === k)).sort((x, y) => (x.year || '9999').localeCompare(y.year || '9999') || nat.compare(x.name, y.name));
+}
 function tracksOfOpen() {                          // the tracks of what is opened, in playing order
   const o = libOpen; if (!o) return [];
   if (o.type === 'album') return lib.filter((m) => artKeyOf(m) === o.key).sort(byDiscTrack);
-  if (o.type === 'artist') return albumsOf(lib.filter((m) => artistOf(m) === o.key)).flatMap((a) => a.tracks);
+  if (o.type === 'artist') { const al = artistAlbums(o.key), one = o.sub && al.find((a) => a.key === o.sub); return one ? one.tracks : al.flatMap((a) => a.tracks); }
   if (o.type === 'folder') return lib.filter((m) => m.folder === o.key).sort((a, b) => nat.compare(a.name, b.name));
   if (o.type === 'fav') return lib.filter((m) => m.fav).sort((a, b) => (a.favT || 0) - (b.favT || 0));
   if (o.type === 'list') { const pl = playlists.find((x) => x.id === o.key); return pl ? pl.ids.map(metaOf).filter(Boolean) : []; }
@@ -8211,19 +8219,35 @@ function renderLib() {
     const o = libOpen, all = tracksOfOpen(), v = all.filter((m) => qOk(m, q)); shownList = v;
     if (o.type === 'album') { const m0 = all[0]; if (!m0) { libOpen = null; return renderLib(); }
       head.innerHTML = headHtml(albumOf(m0), [artistOf(m0), m0.year, all.length + ' 曲'].filter(Boolean).join(' · '), m0.art || all.find((m) => m.art)?.art || '', [['play', '▶ すべて再生'], ['shuf', 'シャッフル'], ['addlist', 'プレイリストに追加'], ['delall', 'アルバムを消す']]); }
-    else if (o.type === 'artist') head.innerHTML = headHtml(o.key, albumsOf(all).length + ' アルバム · ' + all.length + ' 曲', null, [['play', '▶ すべて再生'], ['shuf', 'シャッフル'], ['addlist', 'プレイリストに追加']]);
+    else if (o.type === 'artist') {                // pick one of the artist's albums (folders) here, or all of them
+      const al = artistAlbums(o.key), one = o.sub && al.find((a) => a.key === o.sub), n = al.reduce((t, a) => t + a.tracks.length, 0);
+      head.innerHTML = headHtml(o.key, al.length + ' アルバム · ' + n + ' 曲' + (one ? ' ｜ いま: ' + one.name : ''), one ? one.art || '' : null,
+        [['play', one ? '▶ このアルバムを再生' : '▶ すべて再生'], ['shuf', 'シャッフル'], ['addlist', 'プレイリストに追加']].concat(one ? [['openalbum', 'アルバムとして開く']] : []));
+      if (al.length > 1) {
+        const ch = document.createElement('div'); ch.className = 'chips'; ch.setAttribute('role', 'group'); ch.setAttribute('aria-label', 'アルバムを選ぶ');
+        const chip = (key, title, sub, art) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.sub = key; b.setAttribute('aria-pressed', String((o.sub || '') === key));
+          if (art !== undefined) { const im = document.createElement('img'); im.alt = ''; if (art) im.dataset.art = art; b.append(im); }
+          const t = document.createElement('span'); t.textContent = title; const sm = document.createElement('small'); sm.textContent = sub; t.append(sm); b.append(t); return b; };
+        ch.append(chip('', 'すべてのアルバム', n + ' 曲'));
+        for (const a of al) ch.append(chip(a.key, a.name, [a.year, a.tracks.length + ' 曲'].filter(Boolean).join(' · '), a.art || ''));
+        head.append(ch);
+      }
+    }
     else if (o.type === 'folder') head.innerHTML = headHtml(o.key, all.length + ' 曲', null, [['play', '▶ すべて再生'], ['shuf', 'シャッフル'], ['addlist', 'プレイリストに追加'], ['delall', 'フォルダーの曲を消す']]);
     else if (o.type === 'fav') head.innerHTML = headHtml('★ お気に入り', all.length + ' 曲 (曲の「⋯」から入れたり外したりできます)', null, [['play', '▶ すべて再生'], ['shuf', 'シャッフル']]);
     else { const pl = playlists.find((x) => x.id === o.key); if (!pl) { libOpen = null; return renderLib(); }
       head.innerHTML = headHtml(pl.name, all.length + ' 曲 (↑ ↓ で並べ替え)', null, [['play', '▶ すべて再生'], ['shuf', 'シャッフル'], ['rename', '名前を変える'], ['dellist', 'プレイリストを消す']]); }
     fillArt(head);
-    if (o.type === 'artist' && !q) {               // the artist's albums first, then all songs
-      const g = document.createElement('div'); g.className = 'agrid';
-      for (const a of albumsOf(all)) g.append(albumCard(a, a.year ? a.year : a.tracks.length + ' 曲'));
-      frag.append(g); const h = document.createElement('div'); h.className = 'fh'; h.textContent = 'すべての曲'; frag.append(h);
+    if (o.type === 'artist' && !o.sub) {           // all albums: a heading at each one
+      let last = null; const al = artistAlbums(o.key);
+      const keyOf = new Map(); for (const a of al) for (const m of a.tracks) keyOf.set(m.id, a);
+      if (al.length > 1) {
+        v.forEach((m, i) => { const a = keyOf.get(m.id); if (a !== last) { last = a; const h = document.createElement('div'); h.className = 'fh'; h.textContent = a.name + (a.year ? ' (' + a.year + ')' : ''); frag.append(h); } frag.append(trackRow(m, i, { no: true, sub: () => '' })); });
+        box.append(frag); fillArt(box); return;
+      }
     }
     if (!v.length) { box.append(frag); if (!all.length) box.insertAdjacentHTML('beforeend', '<div class="hint" style="padding:10px 2px">まだ曲がありません。曲の「⋯」→「プレイリストに追加」で入れてください。</div>'); else box.insertAdjacentHTML('beforeend', '<div class="hint" style="padding:10px 2px">見つかりませんでした。</div>'); return; }
-    v.forEach((m, i) => frag.append(trackRow(m, i, { no: o.type === 'album', move: o.type === 'list' && !q, sub: o.type === 'album' ? (m) => m.artist && m.artist !== artistOf(m) ? m.artist : '' : null })));
+    v.forEach((m, i) => frag.append(trackRow(m, i, { no: o.type === 'album' || o.type === 'artist', move: o.type === 'list' && !q, sub: o.type === 'album' || o.type === 'artist' ? (m) => m.artist && m.artist !== artistOf(m) ? m.artist : '' : null })));
     box.append(frag); fillArt(box); return;
   }
   if (libTab === 'songs') {
@@ -8270,7 +8294,8 @@ function openRow(type, key, title, sub) {
   go.append(tt, ts); const ar = document.createElement('span'); ar.className = 'ts'; ar.style.padding = '0 8px'; ar.textContent = '›';
   row.append(go, ar); return row;
 }
-function openView(type, key) { libOpen = { type, key }; shown = 200; $('libQ').value = ''; renderLib(); $('libSec').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+let libStack = [];                                 // where 「戻る」 goes: the view opened before this one
+function openView(type, key, sub) { if (libOpen) libStack.push(libOpen); libOpen = { type, key, sub: sub || '' }; shown = 200; $('libQ').value = ''; renderLib(); $('libSec').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
 
 // ---- the sheet: a song's menu, playlists to add to, a name to type, and "really delete?" --------------------------------
 function sheet(title, sub, items) {               // items: [label, fn, cls] or an element
@@ -8341,17 +8366,20 @@ $('libList').addEventListener('click', async (ev) => {
   }
 });
 $('libHead').addEventListener('click', async (ev) => {
-  const bk = ev.target.closest('[data-back]'), ac = ev.target.closest('[data-act]'); if (!bk && !ac) return;
-  if (bk) { libOpen = null; renderLib(); return; }
+  const bk = ev.target.closest('[data-back]'), ac = ev.target.closest('[data-act]'), sb0 = ev.target.closest('[data-sub]'); if (!bk && !ac && !sb0) return;
+  if (bk) { libOpen = libStack.pop() || null; renderLib(); return; }
+  const sb = ev.target.closest('[data-sub]');
+  if (sb && libOpen && libOpen.type === 'artist') { libOpen.sub = sb.dataset.sub; renderLib(); return; }
   const a = ac.dataset.act, all = tracksOfOpen(), o = libOpen;
   if (a === 'newlist') askName('新しいプレイリスト', '', async (nm) => { await savePl({ name: nm, ids: [], t: Date.now() }); renderLib(); });
   else if (a === 'play' || a === 'shuf') { if (!all.length) return; if (a === 'shuf' && !shuffleOn) $('shuf').onclick(); if (a === 'play' && shuffleOn) $('shuf').onclick(); startQueue(all, a === 'shuf' ? Math.floor(Math.random() * all.length) : 0, true); }
   else if (a === 'addlist') addToList(all.map((m) => m.id));
+  else if (a === 'openalbum' && o.sub) openView('album', o.sub);
   else if (a === 'delall') confirmRemove(all.map((m) => m.id), o.type === 'album' ? 'アルバム「' + albumOf(all[0]) + '」' : 'フォルダー「' + o.key + '」の曲');
   else if (a === 'rename') { const pl = playlists.find((x) => x.id === o.key); if (pl) askName('名前を変える', pl.name, async (nm) => { pl.name = nm; await savePl(pl); renderLib(); }); }
   else if (a === 'dellist') { const pl = playlists.find((x) => x.id === o.key); if (pl) sheet(`プレイリスト「${pl.name}」を消しますか?`, '入っている曲はライブラリに残ります。', [['プレイリストを消す', async () => { try { await DB.delPl(pl.id); } catch (e) { /* ignore */ } playlists = playlists.filter((x) => x !== pl); libOpen = null; renderLib(); }, 'danger']]); }
 });
-$('libTabs').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-tab]'); if (!b) return; libTab = b.dataset.tab; libOpen = null; shown = 200; renderLib(); });
+$('libTabs').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-tab]'); if (!b) return; libTab = b.dataset.tab; libOpen = null; libStack = []; shown = 200; renderLib(); });
 $('libMore').onclick = () => { shown += 200; renderLib(); };
 for (const id of ['libQ', 'libFolder', 'libSort']) $(id).addEventListener(id === 'libQ' ? 'input' : 'change', () => { shown = 200; renderLib(); });
 $('addDir').onclick = () => $('dirIn').click();
