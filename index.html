@@ -128,6 +128,35 @@ input[type=range] { width: 100%; min-width: 0; accent-color: var(--wall); height
   .app.two > #colR { grid-column: 2; display: grid; gap: 22px; min-width: 0; }
   .app.two #libSec .lib { max-height: calc(100vh - 360px); }
 }
+/* player mode (phones): the library is the page, a small player stays at the bottom, the sound settings are one tap away */
+.pmSeg { display: inline-grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+.pmSeg button { border: 0; background: transparent; color: inherit; padding: 5px 12px; min-height: 34px; font: inherit; font-size: 13px; white-space: nowrap; }
+.pmSeg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.tabs .pmOnly { display: none; }
+.mini { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; background: var(--surface); border-top: 1px solid var(--line);
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center;
+  padding: 8px max(12px, env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px)); }
+.miniOpen { display: grid; grid-template-columns: 46px minmax(0, 1fr); gap: 10px; align-items: center; border: 0; background: transparent; padding: 0; text-align: left; color: inherit; font: inherit; min-width: 0; min-height: 48px; }
+.mini .art { width: 46px; height: 46px; aspect-ratio: auto; border-radius: 6px; }
+.mini .artNone { display: grid; place-items: center; color: var(--muted); background: var(--line); }
+.miniTxt { min-width: 0; }
+.miniTxt b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
+.miniTxt span { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.miniTxt span.warn { color: #b3261e; }
+.mini .btn.round { width: 46px; height: 46px; }
+.mini #miniPlay { background: var(--on); color: var(--on-ink); border-color: var(--on); }
+body.pm { padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
+body.pm .app > section:not(#libSec) { display: none; }
+body.pm .libSum, body.pm #libImport, body.pm #libDet > .hint:first-of-type { display: none; }
+body.pm #libSec { border: 0; background: transparent; padding: 0; }
+body.pm #libSec .lib { max-height: none; overflow: visible; }
+body.pm #libTabs { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg); margin: 0; padding: 6px 0; }
+body.pm #libTabs .pmOnly { display: inline-block; font-size: 17px; padding: 4px 14px; }
+body.pm #libTabs { flex-wrap: wrap; overflow: visible; }
+body.pm #libTabs button { padding: 5px 11px; min-height: 38px; }
+body.pm #asmrLink { display: none; }
+body.pm .lib .fh { top: calc(96px + env(safe-area-inset-top, 0px)); background: var(--bg); }
+@media (min-width: 1000px) { .pmSeg { display: none; } }
 .libSum { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; }
 .libSum::-webkit-details-marker { display: none; }
 .libSum h2 { margin: 0; }
@@ -225,6 +254,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
 <div class="app">
   <header>
     <h1>ExoSpace Mobile</h1>
+    <div class="pmSeg" id="pmSeg" role="group" aria-label="画面"><button type="button" id="pmPlayer" aria-pressed="false">♪ プレイヤー</button><button type="button" id="pmSettings" aria-pressed="true">⚙ 音の設定</button></div>
     <div class="hdr-r"><div class="status num" id="status">未起動</div><a class="applink" id="asmrLink" href="./asmr.html">ExoSpace ASMR へ →</a></div>
   </header>
 
@@ -296,7 +326,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
    <details id="libDet" open>
     <summary class="libSum"><h2>ライブラリ <span class="num" id="libCount"></span></h2><span class="libTog" aria-hidden="true"></span></summary>
     <div class="hint">一度取り込んだ曲はこの端末に保存され、次からは選び直さずに探して再生できます。どの曲も、空間処理を通して鳴ります。</div>
-    <div class="row">
+    <div class="row" id="libImport">
       <button class="btn" id="addDir">フォルダーを取り込む</button>
       <button class="btn" id="addFiles">ファイルを追加</button>
       <button class="btn" id="demo">デモ音</button>
@@ -305,7 +335,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     <input type="file" id="files" accept="audio/*,.flac,.m4a,.mp3,.wav,.aac,.ogg,.opus" multiple hidden>
     <div class="msg" id="libMsg" hidden></div>
     <div class="tabs" id="libTabs" role="group" aria-label="ライブラリの見方">
-      <button type="button" data-tab="songs" aria-pressed="true">曲</button><button type="button" data-tab="albums" aria-pressed="false">アルバム</button><button type="button" data-tab="artists" aria-pressed="false">アーティスト</button><button type="button" data-tab="folders" aria-pressed="false">フォルダー</button><button type="button" data-tab="lists" aria-pressed="false">プレイリスト</button>
+      <button type="button" class="pmOnly" id="pmAdd" aria-label="曲を追加・デモ音">＋</button><button type="button" data-tab="songs" aria-pressed="true">曲</button><button type="button" data-tab="albums" aria-pressed="false">アルバム</button><button type="button" data-tab="artists" aria-pressed="false">アーティスト</button><button type="button" data-tab="folders" aria-pressed="false">フォルダー</button><button type="button" data-tab="lists" aria-pressed="false">プレイリスト</button>
     </div>
     <div id="libHead"></div>
     <input type="search" id="libQ" class="srch" placeholder="曲名・アーティスト・アルバム・フォルダーで探す" aria-label="ライブラリを検索" autocomplete="off">
@@ -343,6 +373,10 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       </div>
       <div class="npQueue"><h2>次に再生 <span class="num" id="npQn"></span></h2><div class="hint" id="npQHint"></div><div class="lib" id="npQ" role="list"></div></div>
     </div>
+  </div>
+  <div class="mini" id="mini" hidden>
+    <button class="miniOpen" id="miniOpen" type="button" aria-label="再生中の画面を開く"><img class="art" id="miniArt" alt="" hidden><span class="art artNone" id="miniArtNone" aria-hidden="true">♪</span><span class="miniTxt"><b id="miniTitle">曲が選ばれていません</b><span id="miniSub"></span></span></button>
+    <button class="btn round" id="miniPlay" type="button" aria-label="再生">▶</button><button class="btn round" id="miniNext" type="button" aria-label="次の曲">⏭</button>
   </div>
   <div class="sheet" id="sheet" hidden><div class="sheetIn" id="sheetIn" role="dialog" aria-modal="true"></div></div>
 
@@ -8444,7 +8478,7 @@ $('libHead').addEventListener('click', async (ev) => {
 });
 // the library folds away (remembered): a long list need not sit between the player and the settings
 $('libDet').open = !S.libClosed;
-$('libDet').addEventListener('toggle', () => { if (!!S.libClosed === !$('libDet').open) return; S.libClosed = !$('libDet').open; save(); });
+$('libDet').addEventListener('toggle', () => { if (document.body.classList.contains('pm') || !!S.libClosed === !$('libDet').open) return; S.libClosed = !$('libDet').open; save(); });
 $('libTabs').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-tab]'); if (!b) return; libTab = b.dataset.tab; libOpen = null; libStack = []; shown = 200; renderLib(); });
 $('libMore').onclick = () => { shown += 200; renderLib(); };
 for (const id of ['libQ', 'libFolder', 'libSort']) $(id).addEventListener(id === 'libQ' ? 'input' : 'change', () => { shown = 200; renderLib(); });
@@ -8533,7 +8567,7 @@ function showArt(img, none, key) {                 // a cover, or the ♪ box
 }
 function npTrack() {                               // the song changed (or the queue): cover, names, the list
   const q = queue[cur], key = npArtFor(q);
-  showArt($('plArt'), $('plArtNone'), key);
+  showArt($('plArt'), $('plArtNone'), key); if (typeof miniTrack === 'function') miniTrack();
   if ($('np').hidden) return;
   showArt($('npArt'), $('npArtNone'), key);
   $('npTitle').textContent = $('trackTitle').textContent;
@@ -8606,6 +8640,33 @@ $('npSeek').addEventListener('change', () => { if (audio.duration) audio.current
 $('npModeSel').onchange = () => { $('mode').value = $('npModeSel').value; $('mode').onchange(); npSync(); };
 $('npDry').onclick = () => { $('segDry').onclick(); npSync(); }; $('npFx').onclick = () => { $('segFx').onclick(); npSync(); };
 setInterval(npSync, 250);
+
+// ---- player mode (phones): the library as the page + a small player at the bottom; 「音の設定」 shows the rest ---------------
+const PM_MQ = window.matchMedia('(max-width: 999px)');
+if (S.playerMode === undefined) { S.playerMode = !CAN_SHARE; save(); }   // a phone starts as a player
+function pmOn() { return !!S.playerMode && PM_MQ.matches; }
+function pmApply() {
+  const on = pmOn(); document.body.classList.toggle('pm', on);
+  $('pmPlayer').setAttribute('aria-pressed', String(on)); $('pmSettings').setAttribute('aria-pressed', String(!on));
+  if (on) $('libDet').open = true; else $('libDet').open = !S.libClosed;
+  $('mini').hidden = !on; miniSync(); miniTrack();
+}
+function miniTrack() { if ($('mini').hidden) return; showArt($('miniArt'), $('miniArtNone'), npArtFor(queue[cur])); $('miniTitle').textContent = $('trackTitle').textContent; }
+function miniSync() {
+  if ($('mini').hidden) return;
+  $('miniPlay').textContent = audio.paused ? '▶' : '❚❚'; $('miniPlay').setAttribute('aria-label', audio.paused ? '再生' : '一時停止');
+  // a warning from the player (wrong speed, too heavy, cannot play) would be hidden with it: say so here
+  const w = ['err', 'speedWarn', 'overload'].map((id) => $(id)).find((e) => !e.hidden);
+  const sub = $('miniSub'); sub.classList.toggle('warn', !!w);
+  sub.textContent = w ? '⚠ ' + (w.id === 'err' ? w.textContent : w.id === 'overload' ? '処理が重すぎます (音の設定で確認)' : '再生速度がずれています (音の設定で確認)') : $('trackSub').textContent;
+}
+$('pmPlayer').onclick = () => { S.playerMode = true; save(); pmApply(); window.scrollTo(0, 0); };
+$('pmSettings').onclick = () => { S.playerMode = false; save(); pmApply(); window.scrollTo(0, 0); };
+$('miniOpen').onclick = npOpen; $('miniPlay').onclick = () => toggle(); $('miniNext').onclick = () => $('next').onclick();
+$('pmAdd').onclick = () => sheet('曲を追加', '', [['フォルダーを取り込む', () => $('addDir').click()], ['ファイルを追加', () => $('files').click()], ['デモ音', () => $('demo').onclick()]]);
+(PM_MQ.addEventListener ? PM_MQ.addEventListener('change', pmApply) : PM_MQ.addListener(pmApply));
+setInterval(miniSync, 300);
+pmApply();
 
 // ---- wide screens (a computer): the library on the left, the player and the settings on the right ----------------------
 {
