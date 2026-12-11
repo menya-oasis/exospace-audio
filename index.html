@@ -90,6 +90,32 @@ input[type=range] { width: 100%; min-width: 0; accent-color: var(--wall); height
 .lib .tr .ts { display: block; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .lib .tr.now .tt { color: var(--wall); font-weight: 700; }
 .lib .tr button.del { border: 0; background: transparent; color: var(--muted); width: 40px; min-height: 44px; font-size: 18px; }
+.lib .tr .acts { display: flex; align-items: center; }
+.lib .tr button.mv { border: 0; background: transparent; color: var(--muted); width: 34px; min-height: 44px; font-size: 15px; }
+.lib .tr .tt .fav { color: var(--wall); margin-right: 4px; }
+.lib .tr .no { color: var(--muted); font-family: var(--font-num); font-size: 12px; margin-right: 6px; }
+.tabs { display: flex; gap: 6px; overflow-x: auto; margin: 8px 0 2px; padding-bottom: 2px; }
+.tabs button { flex: none; border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 999px; padding: 6px 13px; min-height: 38px; font: inherit; font-size: 13px; }
+.tabs button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.lhead { display: grid; gap: 8px; margin: 8px 0 4px; }
+.lhead .top { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; align-items: center; }
+.lhead .top.noart { grid-template-columns: minmax(0, 1fr); }
+.lhead b { display: block; font-size: 16px; overflow-wrap: anywhere; }
+.lhead span { display: block; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.lhead .row .btn { padding: 6px 12px; min-height: 40px; }
+.art { display: block; width: 100%; max-width: 100%; aspect-ratio: 1; border-radius: 8px; background: var(--line); object-fit: cover; }
+.agrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 12px 10px; padding: 10px 0; }
+.acard { border: 0; background: transparent; color: inherit; text-align: left; padding: 0; font: inherit; min-width: 0; }
+.acard b { display: block; font-size: 13px; margin-top: 5px; overflow-wrap: anywhere; line-height: 1.35; }
+.acard span { display: block; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.sheet { position: fixed; inset: 0; background: rgba(0, 0, 0, .45); display: flex; align-items: flex-end; justify-content: center; z-index: 60; }
+.sheetIn { background: var(--surface); color: var(--ink); border-radius: 16px 16px 0 0; width: 100%; max-width: 560px; max-height: 82vh; overflow-y: auto; display: grid; gap: 8px;
+  padding: 16px max(16px, env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+.sheetIn .st { font-weight: 700; overflow-wrap: anywhere; }
+.sheetIn .ss { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; margin-top: -4px; }
+.sheetIn .btn { width: 100%; text-align: left; }
+.sheetIn .btn.danger { color: #b3261e; border-color: #b3261e; }
+.sheetIn input[type="text"] { width: 100%; min-height: 44px; background: var(--bg); color: inherit; border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; font: inherit; }
 .row button[aria-pressed=true] { background: var(--on); color: var(--on-ink); }
 .row .btn { flex: 1 1 auto; }
 
@@ -233,17 +259,24 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     <input type="file" id="dirIn" webkitdirectory directory multiple hidden>
     <input type="file" id="files" accept="audio/*,.flac,.m4a,.mp3,.wav,.aac,.ogg,.opus" multiple hidden>
     <div class="msg" id="libMsg" hidden></div>
-    <input type="search" id="libQ" class="srch" placeholder="曲名・アーティスト・フォルダーで探す" aria-label="ライブラリを検索" autocomplete="off">
-    <div class="row"><select id="libFolder" aria-label="フォルダーで絞り込み"></select><select id="libSort" aria-label="並び順">
-      <option value="folder">フォルダー順</option><option value="name">曲名順</option><option value="added">追加が新しい順</option></select></div>
+    <div class="tabs" id="libTabs" role="group" aria-label="ライブラリの見方">
+      <button type="button" data-tab="songs" aria-pressed="true">曲</button><button type="button" data-tab="albums" aria-pressed="false">アルバム</button><button type="button" data-tab="artists" aria-pressed="false">アーティスト</button><button type="button" data-tab="folders" aria-pressed="false">フォルダー</button><button type="button" data-tab="lists" aria-pressed="false">プレイリスト</button>
+    </div>
+    <div id="libHead"></div>
+    <input type="search" id="libQ" class="srch" placeholder="曲名・アーティスト・アルバム・フォルダーで探す" aria-label="ライブラリを検索" autocomplete="off">
+    <div class="row" id="libSongOpts"><select id="libFolder" aria-label="フォルダーで絞り込み"></select><select id="libSort" aria-label="並び順">
+      <option value="folder">フォルダー順</option><option value="name">曲名順</option><option value="artist">アーティスト・アルバム順</option><option value="added">追加が新しい順</option></select></div>
     <div id="libList" class="lib" role="list"></div>
     <button class="btn" id="libMore" hidden>もっと表示</button>
     <details class="more"><summary>ライブラリの管理</summary>
       <div class="hint" id="libStore"></div>
+      <div class="hint">曲ごと・アルバムごと・フォルダーごとに消すときは、曲の「⋯」や、アルバム・フォルダーを開いた画面から消せます。</div>
       <button class="btn" id="libClear">取り込んだ曲をすべて消す</button>
       <div class="msg err" id="libClearAsk" hidden>本当に消しますか? 元のファイルは消えません。<div class="row"><button class="btn" id="libClearYes">消す</button><button class="btn" id="libClearNo">やめる</button></div></div>
     </details>
   </section>
+
+  <div class="sheet" id="sheet" hidden><div class="sheetIn" id="sheetIn" role="dialog" aria-modal="true"></div></div>
 
   <section aria-label="処理" class="group">
     <h2>聴き比べ</h2>
@@ -7876,8 +7909,12 @@ const DB = {
   db: null, ok: true,
   open() {
     return this.db ? Promise.resolve(this.db) : new Promise((res, rej) => {
-      let r; try { r = indexedDB.open('exospace-lib', 1); } catch (e) { this.ok = false; return rej(e); }
-      r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('meta', { keyPath: 'id', autoIncrement: true }); d.createObjectStore('blob'); };
+      let r; try { r = indexedDB.open('exospace-lib', 2); } catch (e) { this.ok = false; return rej(e); }
+      r.onupgradeneeded = (ev) => {                // v1: meta + blob; v2: + cover art (small JPEGs, one per album) and playlists
+        const d = r.result;
+        if (ev.oldVersion < 1) { d.createObjectStore('meta', { keyPath: 'id', autoIncrement: true }); d.createObjectStore('blob'); }
+        if (ev.oldVersion < 2) { d.createObjectStore('art'); d.createObjectStore('pl', { keyPath: 'id', autoIncrement: true }); }
+      };
       r.onsuccess = () => { this.db = r.result; res(r.result); };
       r.onerror = () => { this.ok = false; rej(r.error); };
     });
@@ -7897,7 +7934,17 @@ const DB = {
     });
   },
   del(id) { return this.tx(['meta', 'blob'], 'readwrite', (t) => { t.objectStore('meta').delete(id); t.objectStore('blob').delete(id); }); },
-  clear() { return this.tx(['meta', 'blob'], 'readwrite', (t) => { t.objectStore('meta').clear(); t.objectStore('blob').clear(); }); },
+  delMany(ids) { return this.tx(['meta', 'blob'], 'readwrite', (t) => { for (const id of ids) { t.objectStore('meta').delete(id); t.objectStore('blob').delete(id); } }); },
+  clear() { return this.tx(['meta', 'blob', 'art'], 'readwrite', (t) => { t.objectStore('meta').clear(); t.objectStore('blob').clear(); t.objectStore('art').clear(); }); },
+  putMeta(m) { return this.tx(['meta'], 'readwrite', (t) => { t.objectStore('meta').put(m); }); },
+  putMetas(ms) { return this.tx(['meta'], 'readwrite', (t) => { for (const m of ms) t.objectStore('meta').put(m); }); },
+  getArt(k) { return this.open().then((d) => new Promise((res, rej) => { const r = d.transaction('art').objectStore('art').get(k); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); })); },
+  hasArt(k) { return this.open().then((d) => new Promise((res, rej) => { const r = d.transaction('art').objectStore('art').count(k); r.onsuccess = () => res(r.result > 0); r.onerror = () => rej(r.error); })); },
+  putArt(k, blob) { return this.tx(['art'], 'readwrite', (t) => { t.objectStore('art').put(blob, k); }); },
+  delArt(ks) { return this.tx(['art'], 'readwrite', (t) => { for (const k of ks) t.objectStore('art').delete(k); }); },
+  getAllPl() { return this.open().then((d) => new Promise((res, rej) => { const r = d.transaction('pl').objectStore('pl').getAll(); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); })); },
+  async putPl(pl) { const d = await this.open(); return new Promise((res, rej) => { const t = d.transaction('pl', 'readwrite'); const r = t.objectStore('pl').put(pl); r.onsuccess = () => { pl.id = r.result; }; t.oncomplete = () => res(pl.id); t.onerror = () => rej(t.error); }); },
+  delPl(id) { return this.tx(['pl'], 'readwrite', (t) => { t.objectStore('pl').delete(id); }); },
 };
 let lib = [];                 // all meta records
 let queue = []; let cur = -1; // queue items: { id } for a library track, or { url, name } for the demo
@@ -7917,12 +7964,33 @@ function id3Text(b) {
   } catch (e) { return ''; }
   return t.replace(/\0+$/g, '').replace(/\0/g, ' / ').trim();
 }
+const numOf = (v) => { const n = parseInt(String(v || '').trim(), 10); return isFinite(n) && n > 0 ? n : 0; };   // "3/12" -> 3
+// a picture frame / block: [mime, bytes]; the front cover is preferred (type 3), else the first one
+function keepPic(out, mime, data, type) { if (!data || data.length < 64) return; if (!out.pic || (type === 3 && out.picType !== 3)) { out.pic = { mime: mime || 'image/jpeg', data }; out.picType = type; } }
+function apicOf(b, out) {                          // ID3 APIC: enc, mime\0, type, description (enc-terminated), data
+  const enc = b[0]; let i = 1; while (i < b.length && b[i] !== 0) i++;
+  const mime = String.fromCharCode(...b.subarray(1, i)).toLowerCase(); i++; const type = b[i]; i++;
+  if (enc === 1 || enc === 2) { while (i + 1 < b.length && !(b[i] === 0 && b[i + 1] === 0)) i += 2; i += 2; } else { while (i < b.length && b[i] !== 0) i++; i++; }
+  keepPic(out, mime.includes('/') ? mime : 'image/' + (mime || 'jpeg'), b.subarray(i), type);
+}
+function flacPicOf(b, out) {                       // FLAC PICTURE (also Vorbis METADATA_BLOCK_PICTURE): big-endian fields
+  const dv = new DataView(b.buffer, b.byteOffset, b.length); let q = 0; const type = dv.getUint32(q); q += 4;
+  const ml = dv.getUint32(q); q += 4; const mime = String.fromCharCode(...b.subarray(q, q + ml)); q += ml;
+  const dl = dv.getUint32(q); q += 4 + dl + 16; const n = dv.getUint32(q); q += 4;
+  keepPic(out, mime, b.subarray(q, q + n), type);
+}
+function vorbisKV(k, v, out) {
+  if (k === 'TITLE') out.title = v; else if (k === 'ARTIST') out.artist = v; else if (k === 'ALBUM') out.album = v;
+  else if (k === 'ALBUMARTIST' || k === 'ALBUM ARTIST') out.albumArtist = v; else if (k === 'TRACKNUMBER') out.track = numOf(v);
+  else if (k === 'DISCNUMBER') out.disc = numOf(v); else if (k === 'DATE' || k === 'YEAR') out.year = String(v).slice(0, 4);
+}
 async function readTags(file) {
   const out = {};
   try {
-    const buf = new Uint8Array(await file.slice(0, 262144).arrayBuffer());
+    let buf = new Uint8Array(await file.slice(0, 262144).arrayBuffer());
     if (buf[0] === 0x49 && buf[1] === 0x44 && buf[2] === 0x33) {                         // "ID3"
       const ver = buf[3], size = ((buf[6] & 127) << 21) | ((buf[7] & 127) << 14) | ((buf[8] & 127) << 7) | (buf[9] & 127);
+      if (10 + size > buf.length) buf = new Uint8Array(await file.slice(0, Math.min(10 + size, 16777216)).arrayBuffer());   // a big cover picture
       let p = 10; const end = Math.min(buf.length, 10 + size);
       while (p + 10 < end) {
         const id = String.fromCharCode(buf[p], buf[p + 1], buf[p + 2], buf[p + 3]); if (!/^[A-Z0-9]{4}$/.test(id)) break;
@@ -7930,18 +7998,23 @@ async function readTags(file) {
         if (fs <= 0 || p + 10 + fs > buf.length) break;
         const body = buf.subarray(p + 10, p + 10 + fs);
         if (id === 'TIT2') out.title = id3Text(body); else if (id === 'TPE1') out.artist = id3Text(body); else if (id === 'TALB') out.album = id3Text(body);
+        else if (id === 'TPE2') out.albumArtist = id3Text(body); else if (id === 'TRCK') out.track = numOf(id3Text(body)); else if (id === 'TPOS') out.disc = numOf(id3Text(body));
+        else if (id === 'TYER' || id === 'TDRC') out.year = id3Text(body).slice(0, 4); else if (id === 'APIC') { try { apicOf(body, out); } catch (e) { /* ignore */ } }
         p += 10 + fs;
       }
     } else if (buf[0] === 0x66 && buf[1] === 0x4C && buf[2] === 0x61 && buf[3] === 0x43) {   // "fLaC"
       let p = 4;
-      while (p + 4 < buf.length) {
-        const last = buf[p] & 128, type = buf[p] & 127, len = (buf[p + 1] << 16) | (buf[p + 2] << 8) | buf[p + 3];
+      for (let k = 0; k < 64 && p + 4 <= file.size; k++) {                                 // block by block: a picture may be big
+        const hd = p + 4 <= buf.length ? buf.subarray(p, p + 4) : new Uint8Array(await file.slice(p, p + 4).arrayBuffer());
+        const last = hd[0] & 128, type = hd[0] & 127, len = (hd[1] << 16) | (hd[2] << 8) | hd[3];
+        if (type === 6 && !out.pic && len < 16777216) { try { flacPicOf(new Uint8Array(await file.slice(p + 4, p + 4 + len).arrayBuffer()), out); } catch (e) { /* ignore */ } }
+        if (type === 4 && p + 4 + len > buf.length && len < 4194304) buf = new Uint8Array(await file.slice(0, p + 4 + len).arrayBuffer());
         if (type === 4 && p + 4 + len <= buf.length) {
           const dv = new DataView(buf.buffer, buf.byteOffset + p + 4, len); let q = 0; const vl = dv.getUint32(q, true); q += 4 + vl; const n = dv.getUint32(q, true); q += 4;
           for (let i = 0; i < n && q + 4 <= len; i++) {
             const l = dv.getUint32(q, true); q += 4; const kv = utf8(buf.subarray(p + 4 + q, p + 4 + q + l)); q += l; const e = kv.indexOf('='); if (e < 0) continue;
             const k = kv.slice(0, e).toUpperCase(), v = kv.slice(e + 1).trim();
-            if (k === 'TITLE') out.title = v; else if (k === 'ARTIST') out.artist = v; else if (k === 'ALBUM') out.album = v;
+            if (k === 'METADATA_BLOCK_PICTURE') { try { flacPicOf(Uint8Array.from(atob(v), (c) => c.charCodeAt(0)), out); } catch (er) { /* ignore */ } } else vorbisKV(k, v, out);
           }
         }
         if (last) break; p += 4 + len;
@@ -7972,8 +8045,11 @@ async function mp4Tags(file) {
         for (let j = i + 8; j + 16 <= i + sz;) {                       // the 'data' box inside each item
           const dz = u32(b, j); if (dz < 16 || j + dz > i + sz) break;
           if (typ(b, j + 4) === 'data') {
-            const v = utf8(b.subarray(j + 16, j + dz)).trim();
-            if (t === '\u00a9nam') out.title = v; else if (t === '\u00a9ART') out.artist = v; else if (t === '\u00a9alb') out.album = v; else if (t === 'aART' && !out.artist) out.artist = v;
+            const raw = b.subarray(j + 16, j + dz), v = utf8(raw).trim();
+            if (t === '\u00a9nam') out.title = v; else if (t === '\u00a9ART') out.artist = v; else if (t === '\u00a9alb') out.album = v;
+            else if (t === 'aART') { out.albumArtist = v; if (!out.artist) out.artist = v; } else if (t === '\u00a9day') out.year = v.slice(0, 4);
+            else if ((t === 'trkn' || t === 'disk') && raw.length >= 4) out[t === 'trkn' ? 'track' : 'disc'] = (raw[2] << 8) | raw[3];
+            else if (t === 'covr' && !out.pic) keepPic(out, (b[j + 11] === 14 ? 'image/png' : 'image/jpeg'), raw, 3);
           }
           j += dz;
         }
@@ -8002,6 +8078,7 @@ async function importFiles(files, fromDir) {
     try {
       const tg = await readTags(f);
       const meta = { key, name: f.name.replace(/\.[^.]+$/, ''), title: tg.title || '', artist: tg.artist || '', album: tg.album || '', folder, size: f.size, added: Date.now() + i };
+      await applyTags(meta, tg);
       meta.id = await DB.add(meta, f); lib.push(meta); have.add(key); added++; if (firstId === null) firstId = meta.id;
     } catch (e) {
       failed++;
@@ -8020,48 +8097,261 @@ async function updateStore() {
   $('libStore').textContent = `取り込み済み ${lib.length} 曲、合計 約 ${(tot / 1e6).toFixed(0)} MB${q}`;
 }
 
-// the list on screen
+// ---- cover art: a small JPEG per album (the file's own picture, scaled down), kept in the 'art' store ------------------------
+const artKeyOf = (m) => m.album ? 'al:' + (m.albumArtist || m.artist || '') + '|' + m.album : 'fo:' + m.folder;
+async function thumbOf(pic) {
+  const bm = await createImageBitmap(new Blob([pic.data], { type: pic.mime }));
+  const k = Math.min(1, 320 / Math.max(bm.width, bm.height)), w = Math.max(1, Math.round(bm.width * k)), h = Math.max(1, Math.round(bm.height * k));
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(bm, 0, 0, w, h); bm.close && bm.close();
+  return new Promise((res) => cv.toBlob((b) => res(b), 'image/jpeg', 0.86));
+}
+async function applyTags(m, tg) {                 // the fields the album / artist views use, and the cover (once per album)
+  m.albumArtist = tg.albumArtist || ''; m.track = tg.track || 0; m.disc = tg.disc || 0; m.year = tg.year || ''; m.tagv = 2;
+  if (tg.pic) {
+    const k = artKeyOf(m);
+    try { if (!(await DB.hasArt(k))) { const t = await thumbOf(tg.pic); if (t) await DB.putArt(k, t); } m.art = k; } catch (e) { /* not a picture this browser reads */ }
+  }
+}
+const artUrls = new Map();                         // art key -> object URL (made once)
+async function artUrl(k) {
+  if (!k) return '';
+  if (artUrls.has(k)) return artUrls.get(k);
+  const p = DB.getArt(k).then((b) => (b ? URL.createObjectURL(b) : '')).catch(() => '');
+  artUrls.set(k, p); const u = await p; artUrls.set(k, u); return u;
+}
+function fillArt(root) {                           // <img data-art="key"> -> its picture, when it comes
+  for (const im of root.querySelectorAll('img[data-art]')) { const k = im.dataset.art; im.removeAttribute('data-art'); artUrl(k).then((u) => { if (u) im.src = u; }); }
+}
+// tracks taken in before covers / track numbers were read: read them again from the stored files, in the background
+let rescanning = false;
+async function rescanTags() {
+  if (rescanning) return; const todo = lib.filter((m) => m.tagv !== 2); if (!todo.length) return;
+  rescanning = true; let n = 0;
+  for (const m of todo) {
+    n++; if (n % 5 === 1) libMsg(`ジャケットと曲番号を読み込み中 ${n} / ${todo.length}`);
+    try { const b = await DB.getBlob(m.id); if (b) { const tg = await readTags(b); if (!m.title && tg.title) m.title = tg.title; if (!m.artist && tg.artist) m.artist = tg.artist; if (!m.album && tg.album) m.album = tg.album; await applyTags(m, tg); await DB.putMeta(m); } } catch (e) { /* ignore */ }
+  }
+  rescanning = false; libMsg(''); renderLib();
+}
+
+// ---- the views: 曲 / アルバム / アーティスト / フォルダー / プレイリスト, and one album / artist / folder / list opened
 const titleOf = (m) => m.title || m.name;
 const subOf = (m) => [m.artist, m.album].filter(Boolean).join(' · ') || m.folder;
+const artistOf = (m) => m.albumArtist || m.artist || '(アーティスト不明)';
+const albumOf = (m) => m.album || (m.folder.split('/').pop() || m.folder);
+const nat = new Intl.Collator('ja', { numeric: true, sensitivity: 'base' });
+const byDiscTrack = (a, b) => (a.disc || 1) - (b.disc || 1) || (a.track || 9999) - (b.track || 9999) || nat.compare(a.name, b.name);
+let libTab = 'songs', libOpen = null;              // libOpen: { type: 'album' | 'artist' | 'folder' | 'list' | 'fav', key }
+let playlists = [];                                // { id, name, ids: [], t }
 let shown = 200;
+const qOk = (m, q) => !q || (titleOf(m) + ' ' + m.artist + ' ' + m.album + ' ' + (m.albumArtist || '') + ' ' + m.folder + ' ' + m.name).toLowerCase().includes(q);
 function visibleTracks() {
   const q = $('libQ').value.trim().toLowerCase(), fo = $('libFolder').value, so = $('libSort').value;
-  let v = lib.filter((m) => (!fo || m.folder === fo) && (!q || (titleOf(m) + ' ' + m.artist + ' ' + m.album + ' ' + m.folder + ' ' + m.name).toLowerCase().includes(q)));
-  const nat = new Intl.Collator('ja', { numeric: true, sensitivity: 'base' });
+  let v = lib.filter((m) => (!fo || m.folder === fo) && qOk(m, q));
   if (so === 'name') v.sort((a, b) => nat.compare(titleOf(a), titleOf(b)));
   else if (so === 'added') v.sort((a, b) => b.added - a.added);
+  else if (so === 'artist') v.sort((a, b) => nat.compare(artistOf(a), artistOf(b)) || nat.compare(albumOf(a), albumOf(b)) || byDiscTrack(a, b));
   else v.sort((a, b) => nat.compare(a.folder, b.folder) || nat.compare(a.name, b.name));
   return v;
 }
+function albumsOf(list) {                          // album key -> { key, name, artist, tracks, art }
+  const map = new Map();
+  for (const m of list) {
+    const k = artKeyOf(m); let a = map.get(k);
+    if (!a) { a = { key: k, name: albumOf(m), artist: artistOf(m), tracks: [], art: '', year: m.year || '' }; map.set(k, a); }
+    a.tracks.push(m); if (!a.art && m.art) a.art = m.art;
+  }
+  for (const a of map.values()) a.tracks.sort(byDiscTrack);
+  return [...map.values()].sort((x, y) => nat.compare(x.name, y.name));
+}
+function tracksOfOpen() {                          // the tracks of what is opened, in playing order
+  const o = libOpen; if (!o) return [];
+  if (o.type === 'album') return lib.filter((m) => artKeyOf(m) === o.key).sort(byDiscTrack);
+  if (o.type === 'artist') return albumsOf(lib.filter((m) => artistOf(m) === o.key)).flatMap((a) => a.tracks);
+  if (o.type === 'folder') return lib.filter((m) => m.folder === o.key).sort((a, b) => nat.compare(a.name, b.name));
+  if (o.type === 'fav') return lib.filter((m) => m.fav).sort((a, b) => (a.favT || 0) - (b.favT || 0));
+  if (o.type === 'list') { const pl = playlists.find((x) => x.id === o.key); return pl ? pl.ids.map(metaOf).filter(Boolean) : []; }
+  return [];
+}
 function fillFolders() {
-  const sel = $('libFolder'), keep = sel.value, fs = Array.from(new Set(lib.map((m) => m.folder))).sort((a, b) => a.localeCompare(b, 'ja', { numeric: true }));
+  const sel = $('libFolder'), keep = sel.value, fs = Array.from(new Set(lib.map((m) => m.folder))).sort((a, b) => nat.compare(a, b));
   sel.innerHTML = '<option value="">すべてのフォルダー (' + lib.length + ')</option>' + fs.map((f) => `<option value="${esc(f)}">${esc(f)}</option>`).join('');
   sel.value = fs.includes(keep) ? keep : '';
 }
 let shownList = [];
+function trackRow(m, i, opt) {                     // one song: tap to play from here; ⋯ for the rest (and ↑ ↓ in a playlist)
+  const row = document.createElement('div'); row.className = 'tr' + (queue[cur] && m.id === queue[cur].id ? ' now' : ''); row.setAttribute('role', 'listitem'); row.dataset.id = m.id;
+  const go = document.createElement('button'); go.className = 'go'; go.dataset.i = i;
+  const tt = document.createElement('span'); tt.className = 'tt';
+  if (opt && opt.no && m.track) { const n = document.createElement('span'); n.className = 'no'; n.textContent = (m.disc > 1 ? m.disc + '-' : '') + m.track; tt.append(n); }
+  if (m.fav) { const f = document.createElement('span'); f.className = 'fav'; f.textContent = '★'; f.setAttribute('aria-label', 'お気に入り'); tt.append(f); }
+  tt.append(titleOf(m));
+  const ts = document.createElement('span'); ts.className = 'ts'; ts.textContent = opt && opt.sub ? opt.sub(m) : subOf(m);
+  go.append(tt, ts);
+  const acts = document.createElement('span'); acts.className = 'acts';
+  if (opt && opt.move) for (const [d, t] of [[-1, '↑'], [1, '↓']]) { const b = document.createElement('button'); b.className = 'mv'; b.dataset.mv = d; b.dataset.i = i; b.textContent = t; b.setAttribute('aria-label', titleOf(m) + (d < 0 ? ' を上へ' : ' を下へ')); acts.append(b); }
+  const mo = document.createElement('button'); mo.className = 'del'; mo.dataset.menu = m.id; mo.dataset.i = i; mo.textContent = '⋯'; mo.setAttribute('aria-label', titleOf(m) + ' のメニュー');
+  acts.append(mo); row.append(go, acts); return row;
+}
+function headHtml(title, sub, art, btns) {
+  return `<div class="lhead"><button class="btn small" type="button" data-back="1" style="justify-self:start">← 戻る</button>`
+    + `<div class="top${art === null ? ' noart' : ''}">${art === null ? '' : `<img class="art" alt="" ${art ? `data-art="${esc(art)}"` : ''}>`}<div><b>${esc(title)}</b><span>${esc(sub)}</span></div></div>`
+    + `<div class="row">${btns.map(([k, t]) => `<button class="btn small" type="button" data-act="${k}">${t}</button>`).join('')}</div></div>`;
+}
 function renderLib() {
   fillFolders();
   $('libCount').textContent = lib.length ? lib.length + ' 曲' : '';
-  const v = visibleTracks(); shownList = v; const box = $('libList'); box.innerHTML = '';
-  if (!lib.length) { box.innerHTML = '<div class="hint" style="padding:10px 2px">まだ曲がありません。「フォルダーを取り込む」か「ファイルを追加」で入れてください。</div>'; $('libMore').hidden = true; return; }
-  if (!v.length) { box.innerHTML = '<div class="hint" style="padding:10px 2px">見つかりませんでした。</div>'; $('libMore').hidden = true; return; }
-  const frag = document.createDocumentFragment(); let lastF = null; const nowId = queue[cur] && queue[cur].id;
-  const so = $('libSort').value;
-  v.slice(0, shown).forEach((m, i) => {
-    if (so === 'folder' && m.folder !== lastF) { lastF = m.folder; const h = document.createElement('div'); h.className = 'fh'; h.textContent = m.folder; frag.appendChild(h); }
-    const row = document.createElement('div'); row.className = 'tr' + (m.id === nowId ? ' now' : ''); row.setAttribute('role', 'listitem'); row.dataset.id = m.id;
-    const go = document.createElement('button'); go.className = 'go'; go.dataset.i = i;
-    const tt = document.createElement('span'); tt.className = 'tt'; tt.textContent = titleOf(m); const ts = document.createElement('span'); ts.className = 'ts'; ts.textContent = subOf(m);
-    go.append(tt, ts); const dl = document.createElement('button'); dl.className = 'del'; dl.dataset.id = m.id; dl.textContent = '×'; dl.setAttribute('aria-label', titleOf(m) + ' をライブラリから外す');
-    row.append(go, dl); frag.appendChild(row);
-  });
-  box.appendChild(frag); $('libMore').hidden = v.length <= shown; $('libMore').textContent = `もっと表示 (残り ${v.length - shown} 曲)`;
+  for (const b of $('libTabs').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.tab === libTab));
+  const head = $('libHead'), box = $('libList'), q = $('libQ').value.trim().toLowerCase();
+  head.innerHTML = ''; box.innerHTML = ''; $('libMore').hidden = true; shownList = [];
+  $('libSongOpts').hidden = !(libTab === 'songs' && !libOpen);
+  if (!lib.length && libTab !== 'lists') { box.innerHTML = '<div class="hint" style="padding:10px 2px">まだ曲がありません。「フォルダーを取り込む」か「ファイルを追加」で入れてください。</div>'; return; }
+  const frag = document.createDocumentFragment(), none = (t) => { box.innerHTML = `<div class="hint" style="padding:10px 2px">${t}</div>`; };
+  if (libOpen) {                                   // one album / artist / folder / list
+    const o = libOpen, all = tracksOfOpen(), v = all.filter((m) => qOk(m, q)); shownList = v;
+    if (o.type === 'album') { const m0 = all[0]; if (!m0) { libOpen = null; return renderLib(); }
+      head.innerHTML = headHtml(albumOf(m0), [artistOf(m0), m0.year, all.length + ' 曲'].filter(Boolean).join(' · '), m0.art || all.find((m) => m.art)?.art || '', [['play', '▶ すべて再生'], ['shuf', 'シャッフル'], ['addlist', 'プレイリストに追加'], ['delall', 'アルバムを消す']]); }
+    else if (o.type === 'artist') head.innerHTML = headHtml(o.key, albumsOf(all).length + ' アルバム · ' + all.length + ' 曲', null, [['play', '▶ すべて再生'], ['shuf', 'シャッフル'], ['addlist', 'プレイリストに追加']]);
+    else if (o.type === 'folder') head.innerHTML = headHtml(o.key, all.length + ' 曲', null, [['play', '▶ すべて再生'], ['shuf', 'シャッフル'], ['addlist', 'プレイリストに追加'], ['delall', 'フォルダーの曲を消す']]);
+    else if (o.type === 'fav') head.innerHTML = headHtml('★ お気に入り', all.length + ' 曲 (曲の「⋯」から入れたり外したりできます)', null, [['play', '▶ すべて再生'], ['shuf', 'シャッフル']]);
+    else { const pl = playlists.find((x) => x.id === o.key); if (!pl) { libOpen = null; return renderLib(); }
+      head.innerHTML = headHtml(pl.name, all.length + ' 曲 (↑ ↓ で並べ替え)', null, [['play', '▶ すべて再生'], ['shuf', 'シャッフル'], ['rename', '名前を変える'], ['dellist', 'プレイリストを消す']]); }
+    fillArt(head);
+    if (o.type === 'artist' && !q) {               // the artist's albums first, then all songs
+      const g = document.createElement('div'); g.className = 'agrid';
+      for (const a of albumsOf(all)) g.append(albumCard(a, a.year ? a.year : a.tracks.length + ' 曲'));
+      frag.append(g); const h = document.createElement('div'); h.className = 'fh'; h.textContent = 'すべての曲'; frag.append(h);
+    }
+    if (!v.length) { box.append(frag); if (!all.length) box.insertAdjacentHTML('beforeend', '<div class="hint" style="padding:10px 2px">まだ曲がありません。曲の「⋯」→「プレイリストに追加」で入れてください。</div>'); else box.insertAdjacentHTML('beforeend', '<div class="hint" style="padding:10px 2px">見つかりませんでした。</div>'); return; }
+    v.forEach((m, i) => frag.append(trackRow(m, i, { no: o.type === 'album', move: o.type === 'list' && !q, sub: o.type === 'album' ? (m) => m.artist && m.artist !== artistOf(m) ? m.artist : '' : null })));
+    box.append(frag); fillArt(box); return;
+  }
+  if (libTab === 'songs') {
+    const v = visibleTracks(); shownList = v; if (!v.length) return none('見つかりませんでした。');
+    let lastF = null; const so = $('libSort').value;
+    v.slice(0, shown).forEach((m, i) => {
+      if (so === 'folder' && m.folder !== lastF) { lastF = m.folder; const h = document.createElement('div'); h.className = 'fh'; h.textContent = m.folder; frag.appendChild(h); }
+      frag.appendChild(trackRow(m, i));
+    });
+    box.appendChild(frag); $('libMore').hidden = v.length <= shown; $('libMore').textContent = `もっと表示 (残り ${v.length - shown} 曲)`;
+  } else if (libTab === 'albums') {
+    const al = albumsOf(lib.filter((m) => qOk(m, q))); if (!al.length) return none('見つかりませんでした。');
+    const g = document.createElement('div'); g.className = 'agrid';
+    for (const a of al.slice(0, shown)) g.append(albumCard(a, a.artist));
+    frag.append(g); box.append(frag); fillArt(box);
+    $('libMore').hidden = al.length <= shown; $('libMore').textContent = `もっと表示 (残り ${al.length - shown} アルバム)`;
+  } else if (libTab === 'artists') {
+    const map = new Map(); for (const m of lib) { if (!qOk(m, q)) continue; const k = artistOf(m); const e = map.get(k) || { n: 0, al: new Set() }; e.n++; e.al.add(artKeyOf(m)); map.set(k, e); }
+    const ar = [...map.entries()].sort((x, y) => nat.compare(x[0], y[0])); if (!ar.length) return none('見つかりませんでした。');
+    for (const [k, e] of ar) frag.append(openRow('artist', k, k, `${e.al.size} アルバム · ${e.n} 曲`));
+    box.append(frag);
+  } else if (libTab === 'folders') {
+    const map = new Map(); for (const m of lib) if (qOk(m, q)) map.set(m.folder, (map.get(m.folder) || 0) + 1);
+    const fo = [...map.entries()].sort((x, y) => nat.compare(x[0], y[0])); if (!fo.length) return none('見つかりませんでした。');
+    for (const [k, n] of fo) frag.append(openRow('folder', k, k, n + ' 曲'));
+    box.append(frag);
+  } else {                                         // プレイリスト: お気に入り, then the user's lists
+    head.innerHTML = '<div class="row" style="margin:6px 0"><button class="btn small" type="button" data-act="newlist">＋ 新しいプレイリスト</button></div>';
+    frag.append(openRow('fav', 'fav', '★ お気に入り', lib.filter((m) => m.fav).length + ' 曲'));
+    for (const pl of playlists.slice().sort((a, b) => nat.compare(a.name, b.name))) if (!q || pl.name.toLowerCase().includes(q)) frag.append(openRow('list', pl.id, pl.name, pl.ids.filter((id) => metaOf(id)).length + ' 曲'));
+    box.append(frag);
+  }
+}
+function albumCard(a, sub) {
+  const c = document.createElement('button'); c.type = 'button'; c.className = 'acard'; c.dataset.open = 'album'; c.dataset.key = a.key;
+  const im = document.createElement('img'); im.className = 'art'; im.alt = ''; im.loading = 'lazy'; if (a.art) im.dataset.art = a.art;
+  const b = document.createElement('b'); b.textContent = a.name; const sp = document.createElement('span'); sp.textContent = sub;
+  c.append(im, b, sp); return c;
+}
+function openRow(type, key, title, sub) {
+  const row = document.createElement('div'); row.className = 'tr'; row.setAttribute('role', 'listitem');
+  const go = document.createElement('button'); go.className = 'go'; go.dataset.open = type; go.dataset.key = key;
+  const tt = document.createElement('span'); tt.className = 'tt'; tt.textContent = title; const ts = document.createElement('span'); ts.className = 'ts'; ts.textContent = sub;
+  go.append(tt, ts); const ar = document.createElement('span'); ar.className = 'ts'; ar.style.padding = '0 8px'; ar.textContent = '›';
+  row.append(go, ar); return row;
+}
+function openView(type, key) { libOpen = { type, key }; shown = 200; $('libQ').value = ''; renderLib(); $('libSec').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+
+// ---- the sheet: a song's menu, playlists to add to, a name to type, and "really delete?" --------------------------------
+function sheet(title, sub, items) {               // items: [label, fn, cls] or an element
+  const box = $('sheetIn'); box.innerHTML = '';
+  const t = document.createElement('div'); t.className = 'st'; t.textContent = title; box.append(t);
+  if (sub) { const s2 = document.createElement('div'); s2.className = 'ss'; s2.textContent = sub; box.append(s2); }
+  for (const it of items) {
+    if (it instanceof Node) { box.append(it); continue; }
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn' + (it[2] ? ' ' + it[2] : ''); b.textContent = it[0];
+    b.onclick = async () => { const keep = await it[1](); if (keep !== true) closeSheet(); }; box.append(b);
+  }
+  const c = document.createElement('button'); c.type = 'button'; c.className = 'btn'; c.textContent = '閉じる'; c.onclick = closeSheet; box.append(c);
+  $('sheet').hidden = false; const f = box.querySelector('input,button'); if (f) f.focus();
+}
+function closeSheet() { $('sheet').hidden = true; $('sheetIn').innerHTML = ''; }
+$('sheet').addEventListener('click', (ev) => { if (ev.target === $('sheet')) closeSheet(); });
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !$('sheet').hidden) closeSheet(); });
+function askName(title, init, done) {
+  const inp = document.createElement('input'); inp.type = 'text'; inp.value = init || ''; inp.placeholder = 'プレイリストの名前'; inp.maxLength = 80;
+  const ok = async () => { const v = inp.value.trim(); if (!v) { inp.focus(); return true; } await done(v); };
+  inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); ok().then((k) => { if (k !== true) closeSheet(); }); } });
+  sheet(title, '', [inp, ['決定', ok]]); setTimeout(() => inp.focus(), 50);
+}
+async function savePl(pl) { try { await DB.putPl(pl); } catch (e) { libMsg('プレイリストを保存できませんでした。'); } if (!playlists.includes(pl)) playlists.push(pl); }
+function addToList(ids) {                         // which playlist: an existing one, or a new one
+  const n = ids.length, what = n === 1 ? titleOf(metaOf(ids[0])) : n + ' 曲';
+  const items = playlists.slice().sort((a, b) => nat.compare(a.name, b.name)).map((pl) => [pl.name + ` (${pl.ids.length} 曲)`, async () => { pl.ids.push(...ids); await savePl(pl); libMsg(`「${pl.name}」に ${n} 曲入れました。`); renderLib(); }]);
+  items.unshift(['＋ 新しいプレイリストを作って入れる', () => { askName('新しいプレイリスト', '', async (nm) => { const pl = { name: nm, ids: ids.slice(), t: Date.now() }; await savePl(pl); libMsg(`「${nm}」を作って ${n} 曲入れました。`); renderLib(); }); return true; }]);
+  sheet('プレイリストに追加', what, items);
+}
+async function setFav(m, on) { m.fav = on; m.favT = on ? Date.now() : 0; try { await DB.putMeta(m); } catch (e) { /* ignore */ } renderLib(); }
+async function removeTracks(ids) {                 // from the library (and from the queue and the playlists); the original files stay
+  const set = new Set(ids), playingGone = queue[cur] && set.has(queue[cur].id);
+  try { await DB.delMany(ids); } catch (e) { libMsg('消せませんでした。'); return; }
+  const gone = lib.filter((m) => set.has(m.id)); lib = lib.filter((m) => !set.has(m.id));
+  const arts = new Set(gone.map((m) => m.art).filter(Boolean)); for (const m of lib) arts.delete(m.art);   // covers no one uses now
+  if (arts.size) { try { await DB.delArt([...arts]); } catch (e) { /* ignore */ } for (const k of arts) { const u = artUrls.get(k); if (typeof u === 'string' && u) URL.revokeObjectURL(u); artUrls.delete(k); } }
+  for (const pl of playlists) { const before = pl.ids.length; pl.ids = pl.ids.filter((id) => !set.has(id)); if (pl.ids.length !== before) await savePl(pl); }
+  const curId = queue[cur] && queue[cur].id; queue = queue.filter((q2) => !set.has(q2.id)); cur = curId !== undefined ? queue.findIndex((q2) => q2.id === curId) : cur;
+  if (playingGone) { audio.pause(); cur = -1; $('trackTitle').textContent = '曲が選ばれていません'; $('trackSub').textContent = ''; }
+  libMsg(`${ids.length} 曲を消しました (元のファイルは消えていません)。`);
+  renderLib(); updateStore();
+}
+function confirmRemove(ids, what) {
+  sheet(`${what}を消しますか?`, `${ids.length} 曲をこのアプリのライブラリから消します。元のファイルは消えません。プレイリストからも外れます。`, [[`${ids.length} 曲を消す`, () => removeTracks(ids), 'danger']]);
+}
+function songMenu(m, i) {
+  const inList = libOpen && libOpen.type === 'list' ? playlists.find((x) => x.id === libOpen.key) : null;
+  const items = [
+    ['▶ ここから再生', () => startQueue(shownList, i, true)],
+    [m.fav ? '★ お気に入りから外す' : '☆ お気に入りに入れる', () => setFav(m, !m.fav)],
+    ['プレイリストに追加', () => { addToList([m.id]); return true; }],
+  ];
+  if (inList) items.push(['このプレイリストから外す', async () => { const k = shownList.indexOf(m); const j = k >= 0 ? inList.ids.indexOf(m.id) : -1; if (j >= 0) inList.ids.splice(j, 1); await savePl(inList); renderLib(); }]);
+  if (m.album) items.push(['アルバムを開く', () => openView('album', artKeyOf(m))]);
+  items.push(['アーティストを開く', () => openView('artist', artistOf(m))]);
+  items.push(['この曲を消す', () => { confirmRemove([m.id], '「' + titleOf(m) + '」'); return true; }, 'danger']);
+  sheet(titleOf(m), [m.artist, m.album, m.folder].filter(Boolean).join(' · '), items);
 }
 $('libList').addEventListener('click', async (ev) => {
-  const go = ev.target.closest('button.go'), del = ev.target.closest('button.del');
-  if (go) startQueue(shownList, +go.dataset.i, true);
-  else if (del) { const id = +del.dataset.id; try { await DB.del(id); } catch (e) { /* ignore */ } lib = lib.filter((m) => m.id !== id); queue = queue.filter((q, i) => { if (q.id === id && i < cur) cur--; return q.id !== id; }); renderLib(); updateStore(); }
+  const op = ev.target.closest('[data-open]'), go = ev.target.closest('button.go'), mn = ev.target.closest('button[data-menu]'), mv = ev.target.closest('button[data-mv]');
+  if (op) openView(op.dataset.open, op.dataset.open === 'list' ? Number(op.dataset.key) : op.dataset.key);
+  else if (go) startQueue(shownList, +go.dataset.i, true);
+  else if (mn) { const m = metaOf(+mn.dataset.menu); if (m) songMenu(m, +mn.dataset.i); }
+  else if (mv && libOpen && libOpen.type === 'list') {
+    const pl = playlists.find((x) => x.id === libOpen.key), i = +mv.dataset.i, j = i + Number(mv.dataset.mv);
+    if (pl && j >= 0 && j < pl.ids.length) { [pl.ids[i], pl.ids[j]] = [pl.ids[j], pl.ids[i]]; await savePl(pl); renderLib(); const b = $('libList').querySelector(`button[data-mv="${mv.dataset.mv}"][data-i="${j}"]`); if (b) b.focus(); }
+  }
 });
+$('libHead').addEventListener('click', async (ev) => {
+  const bk = ev.target.closest('[data-back]'), ac = ev.target.closest('[data-act]'); if (!bk && !ac) return;
+  if (bk) { libOpen = null; renderLib(); return; }
+  const a = ac.dataset.act, all = tracksOfOpen(), o = libOpen;
+  if (a === 'newlist') askName('新しいプレイリスト', '', async (nm) => { await savePl({ name: nm, ids: [], t: Date.now() }); renderLib(); });
+  else if (a === 'play' || a === 'shuf') { if (!all.length) return; if (a === 'shuf' && !shuffleOn) $('shuf').onclick(); if (a === 'play' && shuffleOn) $('shuf').onclick(); startQueue(all, a === 'shuf' ? Math.floor(Math.random() * all.length) : 0, true); }
+  else if (a === 'addlist') addToList(all.map((m) => m.id));
+  else if (a === 'delall') confirmRemove(all.map((m) => m.id), o.type === 'album' ? 'アルバム「' + albumOf(all[0]) + '」' : 'フォルダー「' + o.key + '」の曲');
+  else if (a === 'rename') { const pl = playlists.find((x) => x.id === o.key); if (pl) askName('名前を変える', pl.name, async (nm) => { pl.name = nm; await savePl(pl); renderLib(); }); }
+  else if (a === 'dellist') { const pl = playlists.find((x) => x.id === o.key); if (pl) sheet(`プレイリスト「${pl.name}」を消しますか?`, '入っている曲はライブラリに残ります。', [['プレイリストを消す', async () => { try { await DB.delPl(pl.id); } catch (e) { /* ignore */ } playlists = playlists.filter((x) => x !== pl); libOpen = null; renderLib(); }, 'danger']]); }
+});
+$('libTabs').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-tab]'); if (!b) return; libTab = b.dataset.tab; libOpen = null; shown = 200; renderLib(); });
 $('libMore').onclick = () => { shown += 200; renderLib(); };
 for (const id of ['libQ', 'libFolder', 'libSort']) $(id).addEventListener(id === 'libQ' ? 'input' : 'change', () => { shown = 200; renderLib(); });
 $('addDir').onclick = () => $('dirIn').click();
@@ -8070,7 +8360,8 @@ $('dirIn').onchange = (ev) => { const f = Array.from(ev.target.files || []); ev.
 $('files').onchange = (ev) => { const f = Array.from(ev.target.files || []); ev.target.value = ''; importFiles(f, false); };
 $('libClear').onclick = () => { $('libClearAsk').hidden = false; };
 $('libClearNo').onclick = () => { $('libClearAsk').hidden = true; };
-$('libClearYes').onclick = async () => { $('libClearAsk').hidden = true; audio.pause(); try { await DB.clear(); } catch (e) { /* ignore */ } lib = []; queue = []; cur = -1; $('trackTitle').textContent = '曲が選ばれていません'; $('trackSub').textContent = ''; renderLib(); updateStore(); };
+$('libClearYes').onclick = async () => { $('libClearAsk').hidden = true; audio.pause(); try { await DB.clear(); } catch (e) { /* ignore */ } lib = []; queue = []; cur = -1; libOpen = null;
+  for (const pl of playlists) { pl.ids = []; try { await DB.putPl(pl); } catch (e) { /* ignore */ } } artUrls.clear(); $('trackTitle').textContent = '曲が選ばれていません'; $('trackSub').textContent = ''; renderLib(); updateStore(); };
 
 // the queue: what is shown in the list at the moment you tap a track
 function startQueue(tracks, i, autoplay) { queue = tracks.map((m) => ({ id: m.id })); setTrack(i, autoplay); }
@@ -8094,7 +8385,11 @@ async function setTrack(i, autoplay) {
   } else { name = q.name; sub = 'デモ'; audio.src = q.url; }
   $('trackTitle').textContent = name; $('trackSub').textContent = sub + (queue.length > 1 ? `  (${i + 1} / ${queue.length})` : '');
   $('seek').disabled = false; showErr('');
-  if ('mediaSession' in navigator) { try { navigator.mediaSession.metadata = new MediaMetadata({ title: name, artist: artist || 'ExoSpace Mobile' }); } catch (e) { /* ignore */ } }
+  if ('mediaSession' in navigator) {
+    try { navigator.mediaSession.metadata = new MediaMetadata({ title: name, artist: artist || 'ExoSpace Mobile' }); } catch (e) { /* ignore */ }
+    const m = q.id !== undefined ? metaOf(q.id) : null;   // the cover on the lock screen / notification
+    if (m && m.art) artUrl(m.art).then((u) => { if (u && my === trackSeq) try { navigator.mediaSession.metadata = new MediaMetadata({ title: name, artist: artist || 'ExoSpace Mobile', album: m.album || '', artwork: [{ src: u, sizes: '320x320', type: 'image/jpeg' }] }); } catch (e) { /* ignore */ } });
+  }
   for (const r of $('libList').querySelectorAll('.tr.now')) r.classList.remove('now');
   if (q.id !== undefined) { const r = $('libList').querySelector(`.tr[data-id="${q.id}"]`); if (r) r.classList.add('now'); }
   if (autoplay) play();
@@ -8990,8 +9285,10 @@ updateStatus();
 requestAnimationFrame(drawScope);
 (async () => {   // the saved library
   try { lib = await DB.getAllMeta(); } catch (e) { libMsg('この端末では曲を保存できません(プライベートブラウズなど)。取り込んだ曲は閉じると消えます。'); }
-  renderLib(); updateStore();
+  try { playlists = await DB.getAllPl(); } catch (e) { playlists = []; }
+  renderLib(); updateStore(); setTimeout(rescanTags, 1500);
 })();
+window.__exoLib = () => lib; window.__exoPutMetas = (ms) => DB.putMetas(ms); window.__exoClearArt = () => DB.tx(['art'], 'readwrite', (t) => { t.objectStore('art').clear(); });   // (for the tests)
 window.__exo = { speedSample, rebuild: () => rebuildAudio(), get spRepairs() { return spRepairs; }, get S() { return S; }, get node() { return node; }, get ctx() { return ctx; }, DSP, audio, get mode() { return mode; }, get lib() { return lib; }, get queue() { return queue; }, roomStat, roomApplied, firStat };
 </script>
 <script>if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));}</script>
