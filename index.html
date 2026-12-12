@@ -183,6 +183,11 @@ body.pm #libSec.is-empty #libImport { display: flex; margin: 10px 0 4px; }
 #libDet:not([open]) .libTog::after { content: "開く ▼"; }
 #libDet[open] > .libSum { margin-bottom: 6px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+.fxNow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 8px; font-size: 13px; }
+.fxNow .lab { color: var(--muted, inherit); opacity: .75; }
+.fxNow .on { border-radius: 999px; padding: 3px 10px; background: var(--ink); color: var(--bg); }
+.fxNow .none { opacity: .7; }
+.fxSub.isOn::after { content: " ● 入"; font-weight: 600; }
 .chips button { border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 10px; padding: 6px 10px; min-height: 40px; font: inherit; font-size: 13px; text-align: left; max-width: 100%; overflow-wrap: anywhere; display: flex; align-items: center; gap: 8px; }
 .chips button img { width: 32px; height: 32px; border-radius: 4px; object-fit: cover; background: var(--line); flex: none; }
 .chips button small { color: var(--muted); font-size: 11px; display: block; }
@@ -676,9 +681,10 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
 
   <section class="group" aria-label="エフェクト" id="fxSec">
     <h2>エフェクト</h2>
+    <div class="fxNow" id="fxNow" role="status" aria-live="polite"></div>
     <div class="hint">空間処理のあとに足す味付けです。PC版 (main_engine.py) と同じ計算で、順番は「昼夜・季節 → EXエキサイター → 真空管 → HRTF」です。全部切れば音は変わりません。「原音」にすると、これらも外れます。</div>
 
-    <div class="sub2">真空管 (2段の真空管アンプ)</div>
+    <div class="sub2 fxSub" data-fx="真空">真空管 (2段の真空管アンプ)</div>
     <div class="sw">
       <div class="t"><b>真空管</b><span id="tuMsg">前段 (電圧増幅) と後段 (出力) の球を選び、2段で軽く歪ませます。低い音の段と高い音の段に分け、電源の沈み込み (大きな音で少し歪みが減る) も入れています。</span></div>
       <button class="tog" id="tuOn" aria-pressed="false" aria-label="真空管"></button>
@@ -689,7 +695,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     <div class="hint">透明寄り: 歪みで変わった音量を元に戻し、直流のずれも取ります (PC版の初期値)。色付き: 補正なしの旧来の音で、球によって音量が上下します。</div>
     <div id="tuBox"></div>
 
-    <div class="sub2">EXエキサイター (高域の倍音)</div>
+    <div class="sub2 fxSub" data-fx="EX">EXエキサイター (高域の倍音)</div>
     <div class="sw">
       <div class="t"><b>EXエキサイター</b><span>3 kHz より上の音から2次・3次の倍音を作り、8 kHz より上に空気感の成分を足します。PC版と同じ計算です。</span></div>
       <button class="tog" id="exOn" aria-pressed="false" aria-label="EXエキサイター"></button>
@@ -698,7 +704,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     <div class="hint">quadrature は、足す倍音の位相を90°回してから足します (127タップのヒルベルトフィルター。全体が 63 サンプル遅れます)。</div>
     <div id="exBox"></div>
 
-    <div class="sub2">昼夜 (屋外で音が曲がる)</div>
+    <div class="sub2 fxSub" data-fx="昼夜">昼夜 (屋外で音が曲がる)</div>
     <div class="sw">
       <div class="t"><b>昼夜</b><span>地面と上空の気温の差で、音の通り道が曲がります。昼 (地面が暖かい) は音が上へ逃げ、遠いと「影」に入って高い音ほど弱くなります。夜 (上空が暖かい) は音が地面へ戻り、少し遅れた2つ目の音が重なります。屋外の音を遠くで聴く感じです。</span></div>
       <button class="tog" id="snOn" aria-pressed="false" aria-label="昼夜"></button>
@@ -707,7 +713,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     <div id="snBox"></div>
     <label class="chk"><input type="checkbox" id="snComp" checked><span>昼の影で中域の音量をそろえる<br><span class="hint">音量はそのままで、音色 (遠くの高い音が細る感じ) だけを変えます。どの帯域も 3 dB より上げません。</span></span></label>
 
-    <div class="sub2">季節 (空気が高い音を吸う)</div>
+    <div class="sub2 fxSub" data-fx="季節">季節 (空気が高い音を吸う)</div>
     <div class="sw">
       <div class="t"><b>空気の吸収</b><span>ISO 9613-1 の式で、空気が高い音を吸う量を気温・湿度・気圧から計算します。乾いた冬ほど高い音がよく吸われ、蒸し暑い夏はむしろ少なめです。昼夜を入れると「音源までの距離」で効き、物理どおりだと遠いほど高い音がかなり削れるので、「強さ」で効きを決めます (初期 25%)。切っていると部屋の距離 (1〜2 m) なので、変化はごくわずかです。</span></div>
       <button class="tog" id="isoOn" aria-pressed="false" aria-label="空気の吸収"></button>
@@ -10038,7 +10044,7 @@ pmApply();
   const jumpEls = []; let jumpHold = 0;
   for (const [label, sel] of JUMPS) {
     const sec = document.querySelector(sel); if (!sec) continue;
-    const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = label; if (sel === '#fxSec') b.id = 'jumpFx';
     b.onclick = () => { jumpHold = Date.now() + 1200; for (const [x] of jumpEls) x.setAttribute('aria-current', String(x === b));   // the clicked one at once (also for the last sections, which cannot reach the top)
       if (sec.tagName === 'DETAILS' || sec.querySelector(':scope > details')) { const d = sec.tagName === 'DETAILS' ? sec : sec.querySelector(':scope > details'); d.open = true; } sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
     nav.append(b); jumpEls.push([b, sec]);
@@ -10822,12 +10828,36 @@ $('pcTaps').onchange = () => { S.pc_taps = $('pcTaps').value; save(); firRequest
 $('eqEngine').onchange = () => { S.eq_engine = $('eqEngine').value; save(); pushPost(true); renderPost(); firShow(); };
 
 // ---- EX exciter controls ------------------------------------------------------------------------------------------------
+// what the effects section is using, at its top, on the computer's jump button and on the phone's tab
+function fxActive() {
+  const M = DSP.TUBE_MODELS, nm = (k) => (M[k] ? M[k].name : '');
+  const out = [];
+  if (tubeOn()) out.push(['真空', '真空管 ' + [S.tu_pre, S.tu_pow].map(nm).filter(Boolean).join(' → ') + (String(S.tube_mode) === 'legacy' ? ' (色付き)' : '')]);
+  if (S.ex_enabled) out.push(['EX', 'EX ' + (String(S.ex_mode).toLowerCase() === 'quadrature' ? '(90°)' : '')]);
+  if (S.snell_enabled) { const d = Number(S.snell_dT) || 0; out.push(['昼夜', (d < 0 ? '☀️ 昼' : d > 0 ? '🌙 夜' : '⚖️ 同じ温度') + ' ' + Math.round(Number(S.snell_dist) || 70) + ' m']); }
+  if (S.iso_air_enabled) out.push(['季節', DSP.atSeason(Number(S.air_temp), Number(S.air_humidity)).split('(')[0].trim() + ' 空気 ' + Math.round(Number(S.iso_air_strength) || 0) + '%']);
+  return out;
+}
+function fxBadge() {
+  const a = fxActive(), box = $('fxNow');
+  if (box) {
+    box.textContent = '';
+    const lab = document.createElement('span'); lab.className = 'lab'; lab.textContent = '使用中:'; box.append(lab);
+    if (!a.length) { const n = document.createElement('span'); n.className = 'none'; n.textContent = 'なし (音は変わりません)'; box.append(n); }
+    for (const [, t] of a) { const c = document.createElement('span'); c.className = 'on'; c.textContent = t.trim(); box.append(c); }
+  }
+  const on = new Set(a.map((x) => x[0]));
+  for (const h of document.querySelectorAll('.fxSub')) h.classList.toggle('isOn', on.has(h.dataset.fx));
+  const jb = document.getElementById('jumpFx'); if (jb) jb.textContent = 'エフェクト' + (a.length ? ' ●' + a.length : '');
+  const pb = $('pmFx'); if (pb) pb.textContent = '✨ エフェクト' + (a.length ? ' ' + a.length : '');
+}
 function renderEx() {
   if (!$('exBox').childElementCount) $('exBox').innerHTML = ['ex_even', 'ex_odd', 'ex_air'].map((k) => ctlRow(k, 'x_')).join('');
   $('exOn').setAttribute('aria-pressed', String(!!S.ex_enabled));
   const q = String(S.ex_mode).toLowerCase() === 'quadrature';
   $('exStd').setAttribute('aria-pressed', String(!q)); $('exQuad').setAttribute('aria-pressed', String(q));
   $('eqFirst').checked = S.eq_first !== false;
+  fxBadge();
   refreshCtls();
 }
 $('exOn').onclick = () => { S.ex_enabled = !S.ex_enabled; save(); renderEx(); pushParams(); };
@@ -10884,6 +10914,7 @@ function renderFx() {
   refreshCtls();
 }
 function fxText() {
+  fxBadge();
   const c = atmosCfg();
   $('seasonTxt').textContent = 'いまの季節: ' + DSP.atSeason(Number(S.air_temp), Number(S.air_humidity));
   let lines = []; try { lines = DSP.atDescribe(c, Number(S.r_distance) || 1.2, atmosSkip(), engFs()); } catch (e) { lines = ['計算できません: ' + e.message]; }
