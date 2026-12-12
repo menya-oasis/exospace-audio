@@ -701,7 +701,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
 
     <div class="sub2">季節 (空気が高い音を吸う)</div>
     <div class="sw">
-      <div class="t"><b>空気の吸収</b><span>ISO 9613-1 の式で、空気が高い音を吸う量を気温・湿度・気圧から計算します。乾いた冬ほど高い音がよく吸われ、蒸し暑い夏はむしろ少なめです。昼夜を入れると「音源までの距離」で効きます。切っていると部屋の距離 (1〜2 m) なので、変化はごくわずかです。</span></div>
+      <div class="t"><b>空気の吸収</b><span>ISO 9613-1 の式で、空気が高い音を吸う量を気温・湿度・気圧から計算します。乾いた冬ほど高い音がよく吸われ、蒸し暑い夏はむしろ少なめです。昼夜を入れると「音源までの距離」で効き、物理どおりだと遠いほど高い音がかなり削れるので、「強さ」で効きを決めます (初期 25%)。切っていると部屋の距離 (1〜2 m) なので、変化はごくわずかです。</span></div>
       <button class="tog" id="isoOn" aria-pressed="false" aria-label="空気の吸収"></button>
     </div>
     <div class="seg3 seg-n" role="group" aria-label="季節"><button data-season="spring">🌸 春</button><button data-season="summer">🌻 夏</button><button data-season="autumn">🍁 秋</button><button data-season="winter">❄️ 冬</button></div>
@@ -7383,7 +7383,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   // (no latency). Designed on the main thread; the audio thread only convolves it. Same equations as the PC.
   // ======================================================================================================================
   const AT_DEF = { snell_enabled: false, snell_dist: 70, snell_t_gnd: 15, snell_t_sky: 20, snell_layer_m: 10, snell_h_src: 3, snell_h_ear: 1.6,
-    snell_level_comp: true, snell_link_air: true, iso_air_enabled: false, air_temp: 20, air_humidity: 50, air_pressure: 101325 };
+    snell_level_comp: true, snell_link_air: true, iso_air_enabled: false, air_temp: 20, air_humidity: 50, air_pressure: 101325, iso_air_strength: 100 };
   const atClip = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
   const atF = (c, k) => { const v = c[k] === undefined || c[k] === null ? NaN : Number(c[k]); return isFinite(v) ? v : AT_DEF[k]; };
   const atB = (c, k) => (c[k] === undefined || c[k] === null ? AT_DEF[k] : !!c[k]);
@@ -7428,6 +7428,9 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     const [icon, base] = t >= 30 ? ['☀️', '盛夏'] : t >= 24 ? ['🌻', '夏'] : t >= 12 ? ['🌸🍁', '春・秋'] : t >= 3 ? ['❄️', '冬'] : ['🥶', '真冬'];
     return `${icon} ${base}(${h < 40 ? '乾燥' : h > 70 ? '多湿' : 'ふつうの湿度'})`;
   }
+  // the app's strength for the air absorption (0..1; 1 = the PC's full physics). 70 m of air takes 25 dB off 16 kHz,
+  // which is real but too much for music, so the app starts at 25 %.
+  const atAmt = (c) => atClip(atF(c, 'iso_air_strength') / 100, 0, 1);
   const atAirDb = (f, c) => rmIso9613(Math.max(f, 1), atF(c, 'air_temp'), atClip(atF(c, 'air_humidity'), 0, 100), atClip(atF(c, 'air_pressure'), 50000, 110000));
   /** null (bypass) or what defines the FIR; key changes only when the sound changes */
   function atPlan(c, fs, roomDist, skipIndoor) {
@@ -7437,7 +7440,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     if (!snell && !useAir) return null;
     const airD = useAir ? (geo ? geo.d : atClip(Number(roomDist) || 1.2, 0.1, 5000)) : 0;
     const r = (x, k) => Math.round(x * k) / k;
-    const key = JSON.stringify([fs, snell, atB(c, 'snell_level_comp'), r(airD, 100),
+    const key = JSON.stringify([fs, snell, atB(c, 'snell_level_comp'), r(airD, 100), useAir ? r(atAmt(c), 1000) : 0,
       snell ? [geo.linked, r(atF(c, 'air_humidity'), 10), r(atF(c, 'air_pressure'), 1), r(geo.d, 1e4), r(geo.tg, 1e4), r(geo.ts, 1e4), r(geo.hs, 1e4), r(geo.hr, 1e4), r(geo.grad, 1e4)] : 0,
       useAir ? [r(atF(c, 'air_temp'), 100), r(atF(c, 'air_humidity'), 100), r(atF(c, 'air_pressure'), 1)] : 0]);
     return { key, snell, geo: snell ? geo : null, airD, useAir };
@@ -7453,7 +7456,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     }
     for (let k = 0; k < K; k++) {
       const f = k * fs / nfft; let a = 0;
-      if (plan.useAir) a += atAirDb(f, c) * plan.airD;
+      if (plan.useAir) a += atAirDb(f, c) * plan.airD * atAmt(c);
       if (sh) a += comp ? Math.max(sh[k] - shMean, -3) : sh[k];
       let mag = Math.pow(10, -atClip(a, -20, 80) / 20);
       if (geo && geo.kind === 'night' && geo.g > 0) {
@@ -7485,8 +7488,8 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       const plan = atPlan(c, fs, roomDist, skipIndoor);
       if (!plan || !plan.useAir) out.push('空気の吸収: いまの空間モード (ROOM・Pro 21・Pro 22) は自前の空気の吸収を持っているので、昼夜が切のときは重ねません');
       else {
-        const a = [1000, 4000, 10000].map((f) => (atAirDb(f, c) * plan.airD).toFixed(2));
-        out.push(`空気の吸収: ${atB(c, 'snell_enabled') ? '音源までの距離' : '部屋の距離'} ${plan.airD.toFixed(1)} m → 1 kHz ${a[0]} dB・4 kHz ${a[1]} dB・10 kHz ${a[2]} dB 減ります`);
+        const k = atAmt(c), a = [1000, 4000, 10000].map((f) => (atAirDb(f, c) * plan.airD * k).toFixed(2));
+        out.push(`空気の吸収: ${atB(c, 'snell_enabled') ? '音源までの距離' : '部屋の距離'} ${plan.airD.toFixed(1)} m・強さ ${Math.round(100 * k)}% → 1 kHz ${a[0]} dB・4 kHz ${a[1]} dB・10 kHz ${a[2]} dB 減ります`);
       }
     } else out.push('空気の吸収: 切');
     return out;
@@ -7735,6 +7738,7 @@ const SPEC = {
   room_order: ['反射の次数', 0, 6, 1, 3, '', 0],
   air_temp: ['気温 (空気の吸収)', -20, 45, 0.5, 20, ' °C', 1],
   air_hpa: ['気圧', 800, 1050, 1, 1013, ' hPa', 0],
+  iso_air_strength: ['空気の吸収の強さ (100% = 物理どおり)', 0, 100, 1, 25, ' %', 0],
   snell_dist: ['音源までの距離', 5, 1000, 1, 70, ' m', 0],
   snell_dT: ['上空は地面より何 °C 暖かいか (− 昼 / ＋ 夜)', -30, 30, 0.5, 5, ' °C', 1],
   snell_layer_m: ['温度差がある層の高さ', 2, 200, 1, 10, ' m', 0],
@@ -10831,7 +10835,7 @@ function renderFx() {
   if (!$('tuBox').childElementCount) {
     $('tuBox').innerHTML = ctlRow('tu_master_drive', 'f_');
     $('snBox').innerHTML = ['snell_dist', 'snell_dT', 'snell_layer_m', 'snell_h_src', 'snell_h_ear'].map((k) => ctlRow(k, 'f_')).join('');
-    $('seasonBox').innerHTML = ['air_temp', 'air_humidity', 'air_hpa'].map((k) => ctlRow(k, 'f_', k === 'air_temp' ? '気温' : k === 'air_humidity' ? '湿度' : null)).join('');
+    $('seasonBox').innerHTML = ['iso_air_strength', 'air_temp', 'air_humidity', 'air_hpa'].map((k) => ctlRow(k, 'f_', k === 'air_temp' ? '気温' : k === 'air_humidity' ? '湿度' : null)).join('');
   }
   const on = !!tubeOn();
   $('tuOn').setAttribute('aria-pressed', String(on));
@@ -10875,8 +10879,8 @@ for (const [id, dT] of [['snDay', -10], ['snNight', 10], ['snIso', 0]]) $(id).on
 $('snComp').onchange = () => { S.snell_level_comp = $('snComp').checked; fxApply(); };
 $('isoOn').onclick = () => { S.iso_air_enabled = !S.iso_air_enabled; fxApply(); };
 for (const b of document.querySelectorAll('[data-season]')) b.onclick = () => { const v = SEASONS[b.dataset.season]; S.air_temp = v[0]; S.air_humidity = v[1]; fxApply(); };
-document.addEventListener('input', (ev) => { const k = ev.target && ev.target.dataset && ev.target.dataset.k; if (k && (/^(snell_|air_|tu_)/.test(k) || k === 'r_distance')) { fxText(); if (/^(air_temp|air_humidity|snell_dT)$/.test(k)) renderFx(); } });
-document.addEventListener('change', (ev) => { const k = ev.target && ev.target.dataset && ev.target.dataset.k; if (k && (/^(snell_|air_|tu_)/.test(k) || k === 'r_distance')) renderFx(); });
+document.addEventListener('input', (ev) => { const k = ev.target && ev.target.dataset && ev.target.dataset.k; if (k && (/^(snell_|air_|tu_|iso_)/.test(k) || k === 'r_distance')) { fxText(); if (/^(air_temp|air_humidity|snell_dT)$/.test(k)) renderFx(); } });
+document.addEventListener('change', (ev) => { const k = ev.target && ev.target.dataset && ev.target.dataset.k; if (k && (/^(snell_|air_|tu_|iso_)/.test(k) || k === 'r_distance')) renderFx(); });
 
 // ---- PC settings (eq_settings_v27.json) -----------------------------------------------------------------------------------
 const PC_MODE = { exospace_room: 'room', exospace_pro22: 'pro22', exospace_pro21: 'pro21', exospace_pro11_v4: 'pro11v4', exospace_air8: 'air8', exospace_pro20: 'pro20',
