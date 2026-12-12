@@ -132,7 +132,15 @@ input[type=range] { width: 100%; min-width: 0; accent-color: var(--wall); height
   .app.two > #colR { grid-column: 3; display: grid; gap: 22px; min-width: 0; }
   .app.two #libSec .lib { max-height: none; overflow: visible; }
   body.colDrag { cursor: col-resize; user-select: none; }
+  /* jump bar: stays at the top of the right column, one button per section */
+  .app.two #jumpNav { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .app.two #jumpNav button { border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 999px; padding: 4px 12px; min-height: 30px; font: inherit; font-size: 13px; cursor: pointer; }
+  .app.two #jumpNav button:hover { border-color: var(--ink); }
+  .app.two #jumpNav button[aria-current="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .app.two #colR > section { scroll-margin-top: 100px; }
 }
+#jumpNav { display: none; }
+.app.two #jumpNav { display: flex; }
 /* player mode (phones): the library is the page, a small player stays at the bottom, the sound settings are one tap away */
 .pmSeg { display: inline-grid; grid-template-columns: repeat(3, auto); border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
 .pmSeg button { border: 0; background: transparent; color: inherit; padding: 5px 9px; min-height: 34px; font: inherit; font-size: 13px; white-space: nowrap; }
@@ -10023,9 +10031,27 @@ pmApply();
   });
   const restore = () => { let w = 0; try { w = Number(localStorage.getItem(KEY)) || 0; } catch (e) { /* ignore */ } if (w) setW(w, false); };
   window.addEventListener('resize', () => { if (app.classList.contains('two') && app.style.getPropertyValue('--colLw')) restore(); });
+  // jump bar for the right column (a long page on a computer): click a section name to go straight there
+  const nav = document.createElement('nav'); nav.id = 'jumpNav'; nav.setAttribute('aria-label', '設定の項目へ移動');
+  const JUMPS = [['再生', 'section.player'], ['モード', 'section[aria-label="モード"]'], ['空間', '#spaceSec'], ['クロスフィード', '#bauerSec'], ['EQ・HRTF', '#postSec'],
+    ['エフェクト', '#fxSec'], ['頭の大きさ', '#headSec'], ['出力', 'section[aria-label="出力"]'], ['詳細', 'section[aria-label="詳細"]']];
+  const jumpEls = [];
+  for (const [label, sel] of JUMPS) {
+    const sec = document.querySelector(sel); if (!sec) continue;
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
+    b.onclick = () => { if (sec.tagName === 'DETAILS' || sec.querySelector(':scope > details')) { const d = sec.tagName === 'DETAILS' ? sec : sec.querySelector(':scope > details'); d.open = true; } sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+    nav.append(b); jumpEls.push([b, sec]);
+  }
+  const markJump = () => {                   // the section at the top of the screen is shown as the current one
+    let cur = null; for (const [b, sec] of jumpEls) { const off = sec.hidden || sec.offsetParent === null; b.hidden = off; if (off) continue; if (sec.getBoundingClientRect().top <= 80) cur = b; }
+    for (const [b] of jumpEls) b.setAttribute('aria-current', String(b === (cur || jumpEls[0][0])));
+  };
+  window.addEventListener('scroll', () => { if (app.classList.contains('two')) markJump(); }, { passive: true });
   const lay = () => {
     if (mq.matches) {
+      colR.append(nav);
       for (const el of order) { if (el.tagName === 'HEADER' || el.id === 'np' || el.id === 'sheet') continue; (el.id === 'libSec' ? colL : colR).append(el); }
+      setTimeout(markJump, 0);
       app.append(colL, split, colR); app.classList.add('two'); restore();
     } else if (app.classList.contains('two')) { app.classList.remove('two'); for (const el of order) app.append(el); colL.remove(); split.remove(); colR.remove(); setW(null, false); }
   };
