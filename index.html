@@ -6659,7 +6659,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   Engine.prototype.rtStats = function () { const a = this.altCache.room; return a && a.remote ? a.stats() : null; };
   /** the response a ROOM / Pro22 build made on the main thread (roomConvPlan) */
   Engine.prototype.setRoom = function (mode, plan) {
-    if (!this.altCache[mode]) this.altCache[mode] = new (mode === 'pro22' ? Pro22Alt : RoomAlt)(this.fs);
+    if (!this.altCache[mode]) this.altCache[mode] = new (mode === 'pro22' ? Pro22Alt : mode === 'field' ? FieldAlt : RoomAlt)(this.fs);
     this.altCache[mode].rm.setPlan(plan);
   };
   Engine.prototype.roomReady = function (mode) { const a = this.altCache[mode]; return !!(a && a.rm && a.rm.conv); };
@@ -6694,7 +6694,556 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       this.p = p; this.g = g; this.tgt = tgt; this.step = step; this.hold = hold; this.reduction = Math.min(this.reduction, minG);
     }
   }
-  const MODE_CLASSES = { room: RoomAlt, pro22: Pro22Alt, cfonly: CfOnly, pro10v3: Pro10V3, pro12v2: Pro12V2, pro13: Pro13, pro14v2: Pro14V2, pro15: Pro15, pro16: Pro16, pro17: Pro17, air8: Air8, pro21: Pro21, pro20: Pro20 };
+  // ======================================================================================================================
+  // FIELD (試験中): a light room built from the ROOM room description (proposed and tuned with Gemini, measured here).
+  //  1. direct sound: rigid-sphere crossfeed on the side signal only (mid untouched, no latency)
+  //  2. early reflections: ROOM's image sources + early scattered part, 3-8 ms Haas onset, up to tMix + 15 ms (short FIR)
+  //  3. late field: 8-line Householder FDN with 3-band RT60 from Eyring, level matched to the room theory, sphere coherence
+  //  plus a wet send with a 120 Hz high-pass, an automatic reverb trim (already wet songs) and attack protection.
+  // ======================================================================================================================
+  const FD_C = 343.0;
+  function fdLP2(fc, q, fs) {
+    const K = Math.tan(PI * clip(fc, 10, 0.45 * fs) / fs), n = 1 / (1 + K / q + K * K);
+    return [K * K * n, 2 * K * K * n, K * K * n, 2 * (K * K - 1) * n, (1 - K / q + K * K) * n];
+  }
+  function fdHP2(fc, q, fs) {
+    const K = Math.tan(PI * clip(fc, 10, 0.45 * fs) / fs), n = 1 / (1 + K / q + K * K);
+    return [n, -2 * n, n, 2 * (K * K - 1) * n, (1 - K / q + K * K) * n];
+  }
+  function fdBP2(f1, f2, fs) {
+    const fs2 = 2 * fs, w1 = fs2 * Math.tan(PI * f1 / fs), w2 = fs2 * Math.tan(PI * f2 / fs);
+    const bw = w2 - w1, wo = Math.sqrt(w1 * w2), poles = [];
+    for (const ang of [3 * PI / 4, 5 * PI / 4]) {
+      const pr = Math.cos(ang) * bw / 2, pi = Math.sin(ang) * bw / 2;
+      const qr = pr * pr - pi * pi - wo * wo, qi = 2 * pr * pi, m = Math.hypot(qr, qi);
+      const sr = Math.sqrt((m + qr) / 2), si = (qi >= 0 ? 1 : -1) * Math.sqrt(Math.max(0, (m - qr) / 2));
+      poles.push([pr + sr, pi + si], [pr - sr, pi - si]);
+    }
+    let kr = 1, ki = 0;
+    const pz = poles.map(([pr, pi]) => {
+      const nr = fs2 + pr, ni = pi, dr = fs2 - pr, di = -pi, dd = dr * dr + di * di;
+      const t = kr * dr - ki * di; ki = kr * di + ki * dr; kr = t;
+      return [(nr * dr + ni * di) / dd, (ni * dr - nr * di) / dd];
+    });
+    const kz = bw * bw * fs2 * fs2 * (kr / (kr * kr + ki * ki));
+    return pz.filter((p) => p[1] > 0).slice(0, 2).map((p, i) => [
+      i === 0 ? kz : 1, 0, i === 0 ? -kz : -1, -2 * p[0], p[0] * p[0] + p[1] * p[1]
+    ]);
+  }
+  class FdBiq {
+    constructor(c) { this.c = c; this.z1 = 0; this.z2 = 0; }
+    tick(x) {
+      const c = this.c, y = c[0] * x + this.z1;
+      this.z1 = c[1] * x - c[3] * y + this.z2;
+      this.z2 = c[2] * x - c[4] * y;
+      return y;
+    }
+  }
+  
+  // --- Layer 1: デュプレックス剛体球直接音（fc=650 Hz でハードパン 800 Hz 盛り上がりを抑制）---
+  class FieldDirect {
+    constructor(fs, opt = {}) {
+      this.fs = fs; this.n = 256; this.mask = 255;
+      this.bl = new Float64Array(256); this.br = new Float64Array(256); this.by = new Float64Array(256);
+      this.p = 0; this.st = [new Float64Array(6), new Float64Array(6), new Float64Array(6)];
+      this.out = new Float64Array(2);
+      const a = clip(Number(opt.head_a || 0.0875), 0.06, 0.13);
+      const deg = clip(Number(opt.spk_az ?? 30), 15, 60), th = deg * PI / 180;
+      const depth = clip(Number(opt.direct_depth ?? 0.45), 0, 1);
+      const fc = clip(Number(opt.direct_fc ?? 650), 300, 1400);
+      this.feed = 0.55 * depth;
+      const itdInf = Math.max(2.0, (a / FD_C) * (th + Math.sin(th)) * fs);
+      const kuhnRatio = Math.max(1.0, (3 * Math.sin(th)) / Math.max(th + Math.sin(th), 1e-6));
+      const extra = (kuhnRatio - 1.0) * itdInf;
+      this.ap = (1 - extra) / (1 + extra);
+      this.di = Math.floor(itdInf);
+      const dd = (itdInf - this.di) + 1.0;
+      this.w0 = -(dd - 1) * (dd - 2) * (dd - 3) / 6;
+      this.w1 = dd * (dd - 2) * (dd - 3) / 2;
+      this.w2 = -dd * (dd - 1) * (dd - 3) / 2;
+      this.w3 = dd * (dd - 1) * (dd - 2) / 6;
+      const bdA = (tDeg) => 1.05 + 0.95 * Math.cos((tDeg / 150) * PI);
+      const w0 = FD_C / a, ai = bdA(90 - deg), ac = bdA(90 + deg), k = fs / w0, a0 = 1 + ai * k;
+      this.hs = [(1 + ac * k) / a0, (1 - ac * k) / a0, (1 - ai * k) / a0];
+      this.lp = fdLP2(fc, 0.5, fs);
+    }
+    _cross(buf, p, row) {
+      const m = this.mask, di = this.di, st = this.st[row];
+      const x = this.w0 * buf[(p - di + 1) & m] + this.w1 * buf[(p - di) & m]
+              + this.w2 * buf[(p - di - 1) & m] + this.w3 * buf[(p - di - 2) & m];
+      const y1 = this.ap * x + st[0] - this.ap * st[1]; st[0] = x; st[1] = y1;
+      const hs = this.hs, y2 = hs[0] * y1 + st[2]; st[2] = hs[1] * y1 - hs[2] * y2;
+      const lp = this.lp, y3 = lp[0] * y2 + st[3];
+      st[3] = lp[1] * y2 - lp[3] * y3 + st[4]; st[4] = lp[2] * y2 - lp[4] * y3;
+      return this.feed * y3;
+    }
+    step(xl, xr) {
+      const p = this.p, m = this.mask;
+      this.bl[p] = xl; this.br[p] = xr;
+      const cl = this._cross(this.bl, p, 0), cr = this._cross(this.br, p, 1);
+      const mid = 0.5 * (xl + xr), u = 0.5 * (xl - xr) - 0.5 * (cl - cr);
+      const side = u - this._cross(this.by, p, 2);
+      this.by[p] = side;
+      this.out[0] = mid + side; this.out[1] = mid - side;
+      this.p = (p + 1) & m;
+      return this.out;
+    }
+  }
+  
+  // --- 動的ウェットセンド制御（120 Hz HPF ＋ 4x 間引き Auto-DRR ＋ 完全加算 1次3帯域アタック保護）---
+  class FieldSend {
+    constructor(fs) {
+      this.fs = fs;
+      const hpC = fdHP2(120, Math.SQRT1_2, fs);
+      this.hpL = new FdBiq(hpC); this.hpR = new FdBiq(hpC);
+      const bp = fdBP2(300, Math.min(4000, 0.45 * fs), fs);
+      this.bpL = bp.map((c) => new FdBiq(c)); this.bpR = bp.map((c) => new FdBiq(c));
+      // 4サンプル間引き (12 kHz) で ±0.5 ms を 3 ラグに集約
+      this.lags = [-0.5, -0.25, 0, 0.25, 0.5].map((ms) => Math.round(ms * 1e-3 * (fs / 4)));
+      this.maxLag = Math.max(1, ...this.lags.map(Math.abs));
+      this.rL = new Float64Array(32); this.rR = new Float64Array(32); this.rp = 0;
+      this.aStat = 1 - Math.exp(-4 / (3.0 * fs));
+      this.aGain = 1 - Math.exp(-4 / (1.5 * fs));
+      this.pL = 0; this.pR = 0; this.cLag = new Float64Array(this.lags.length);
+      this.uDiff = 0; this.gDrr = 1.0;
+      // 完全加算 1次3帯域 (lo + (ml - lo) + (x - ml) === x)
+      this.aB1 = 1 - Math.exp(-2 * PI * 300 / fs);
+      this.aB2 = 1 - Math.exp(-2 * PI * 3000 / fs);
+      this.loL = 0; this.mlL = 0; this.loR = 0; this.mlR = 0;
+      this.aFast = 1 - Math.exp(-1 / (0.002 * fs));
+      this.aSlow = 1 - Math.exp(-1 / (0.060 * fs));
+      this.aAtt = 1 - Math.exp(-1 / (0.002 * fs));
+      this.aRel = 1 - Math.exp(-1 / (0.080 * fs));
+      this.envF = new Float64Array(3); this.envS = new Float64Array(3);
+      this.gBand = new Float64Array([1, 1, 1]);
+    }
+    process(inL, inR, outL, outR, n, adapt, clarity) {
+      const lags = this.lags, nLag = lags.length, ml = this.maxLag;
+      const aB1 = this.aB1, aB2 = this.aB2;
+      for (let i = 0; i < n; i++) {
+        const xl0 = inL[i], xr0 = inR[i];
+        const xl = this.hpL.tick(xl0), xr = this.hpR.tick(xr0);
+        // 1) Auto-DRR (4サンプルに1回更新)
+        let gD = 1.0;
+        if (adapt > 1e-6) {
+          const fl = this.bpL[1].tick(this.bpL[0].tick(xl0));
+          const fr = this.bpR[1].tick(this.bpR[0].tick(xr0));
+          if ((i & 3) === 0) {
+            const wp = this.rp; this.rL[wp] = fl; this.rR[wp] = fr;
+            const cp = wp - ml, flc = this.rL[cp & 31], frc = this.rR[cp & 31];
+            if (flc * flc + frc * frc > 1e-6) {
+              this.pL += this.aStat * (flc * flc - this.pL);
+              this.pR += this.aStat * (frc * frc - this.pR);
+              let maxC = 0;
+              for (let k = 0; k < nLag; k++) {
+                const v = flc * this.rR[(cp - lags[k]) & 31];
+                this.cLag[k] += this.aStat * (v - this.cLag[k]);
+                const av = Math.abs(this.cLag[k]); if (av > maxC) maxC = av;
+              }
+              this.uDiff = clip(1 - Math.hypot(this.pL - this.pR, 2 * maxC) / (this.pL + this.pR + 1e-18), 0, 1);
+            }
+            this.rp = (wp + 1) & 31;
+            const ex = clip((this.uDiff - 0.25) / 0.55, 0, 1);
+            this.gDrr += this.aGain * (Math.pow(10, (-6.0 * adapt * ex) / 20) - this.gDrr);
+          }
+          gD = this.gDrr;
+        }
+        // 2) 完全加算 1次3帯域アタック保護
+        if (clarity <= 1e-6) {
+          outL[i] = xl * gD; outR[i] = xr * gD;
+        } else {
+          this.loL += aB1 * (xl - this.loL); this.mlL += aB2 * (xl - this.mlL);
+          this.loR += aB1 * (xr - this.loR); this.mlR += aB2 * (xr - this.mlR);
+          const bL0 = this.loL, bL1 = this.mlL - this.loL, bL2 = xl - this.mlL;
+          const bR0 = this.loR, bR1 = this.mlR - this.loR, bR2 = xr - this.mlR;
+          const pws = [0.5 * (bL0 * bL0 + bR0 * bR0), 0.5 * (bL1 * bL1 + bR1 * bR1), 0.5 * (bL2 * bL2 + bR2 * bR2)];
+          for (let b = 0; b < 3; b++) {
+            this.envF[b] += this.aFast * (pws[b] - this.envF[b]);
+            this.envS[b] += this.aSlow * (pws[b] - this.envS[b]);
+            const tr = clip((this.envF[b] / (this.envS[b] + 1e-12) - 2.0) / 3.0, 0, 1);
+            const tgt = Math.pow(10, (-3.0 * clarity * tr) / 20);
+            this.gBand[b] += (tgt < this.gBand[b] ? this.aAtt : this.aRel) * (tgt - this.gBand[b]);
+          }
+          outL[i] = (bL0 * this.gBand[0] + bL1 * this.gBand[1] + bL2 * this.gBand[2]) * gD;
+          outR[i] = (bR0 * this.gBand[0] + bR1 * this.gBand[1] + bR2 * this.gBand[2]) * gD;
+        }
+      }
+    }
+  }
+  
+  // --- パック済み 1 FFT 拡散場相関畳み込み（Mid + i*Side を 1 回の rmFft で処理）---
+  class PackedCohConv {
+    constructor(hm, hs) {
+      const B = 128, N = 256, P = Math.max(1, Math.ceil(hm.length / B));
+      this.P = P; this.fp = 0;
+      this.H = [];
+      for (let p = 0; p < P; p++) {
+        const hmr = new Float64Array(N), hmi = new Float64Array(N);
+        const hsr = new Float64Array(N), hsi = new Float64Array(N);
+        for (let k = 0; k < B && p * B + k < hm.length; k++) { hmr[k] = hm[p * B + k]; hsr[k] = hs[p * B + k]; }
+        rmFft(hmr, hmi, false); rmFft(hsr, hsi, false);
+        this.H.push([hmr, hmi, hsr, hsi]);
+      }
+      this.fdl = Array.from({ length: P }, () => [new Float64Array(N), new Float64Array(N), new Float64Array(N), new Float64Array(N)]);
+      this.prevM = new Float64Array(B); this.prevS = new Float64Array(B);
+      this.re = new Float64Array(N); this.im = new Float64Array(N);
+    }
+    run(mIn, sIn, outL, outR) {
+      const B = 128, N = 256, P = this.P, re = this.re, im = this.im;
+      for (let j = 0; j < B; j++) {
+        re[j] = this.prevM[j]; im[j] = this.prevS[j];
+        re[B + j] = mIn[j]; im[B + j] = sIn[j];
+        this.prevM[j] = mIn[j]; this.prevS[j] = sIn[j];
+      }
+      rmFft(re, im, false);
+      const slot = this.fdl[this.fp];
+      for (let k = 0; k < N; k++) {
+        const k2 = (N - k) & 255;
+        slot[0][k] = 0.5 * (re[k] + re[k2]); slot[1][k] = 0.5 * (im[k] - im[k2]);
+        slot[2][k] = 0.5 * (im[k] + im[k2]); slot[3][k] = -0.5 * (re[k] - re[k2]);
+      }
+      re.fill(0); im.fill(0);
+      for (let p = 0; p < P; p++) {
+        const x = this.fdl[(this.fp - p + P) % P], h = this.H[p];
+        const mr = x[0], mi = x[1], sr = x[2], si = x[3];
+        const hmr = h[0], hmi = h[1], hsr = h[2], hsi = h[3];
+        for (let k = 0; k < N; k++) {
+          const ar = hmr[k] * mr[k] - hmi[k] * mi[k], ai = hmr[k] * mi[k] + hmi[k] * mr[k];
+          const br = hsr[k] * sr[k] - hsi[k] * si[k], bi = hsr[k] * si[k] + hsi[k] * sr[k];
+          re[k] += ar - bi; im[k] += ai + br;
+        }
+      }
+      this.fp = (this.fp + 1) % P;
+      rmFft(re, im, true);
+      const sc = 1 / N;
+      for (let j = 0; j < B; j++) {
+        const ym = re[B + j] * sc, ys = im[B + j] * sc;
+        outL[j] = ym + ys; outR[j] = ym - ys;
+      }
+    }
+  }
+  
+  // --- Layer 3: 軽量 8系統 Householder FDN（6 kHz シェルフ逆算補正付き）---
+  function fdIsPrime(n) { if (n < 2) return false; if (n % 2 === 0) return n === 2; for (let k = 3; k * k <= n; k += 2) if (n % k === 0) return false; return true; }
+  function fdPrime(n) { n = Math.trunc(n); for (let d = 0; d < 2048; d++) { if (fdIsPrime(n + d)) return n + d; if (n - d > 2 && fdIsPrime(n - d)) return n - d; } return n; }
+  function fdShelf(rho, hr, hi) {
+    rho = clip(rho, 1e-4, 1); if (rho >= 0.99999) return 1;
+    const kr = 1 - hr, ki = -hi, qa = kr * kr + ki * ki, qb = kr * hr + ki * hi, qc = hr * hr + hi * hi - rho * rho;
+    const disc = qb * qb - qa * qc;
+    if (disc < 0 || qa <= 0) return 0;
+    const rt = Math.sqrt(disc), c1 = (-qb + rt) / qa, c2 = (-qb - rt) / qa;
+    let best = null;
+    for (const c of [c1, c2]) if (c >= 0 && c <= rho + 1e-12) best = best === null ? c : Math.max(best, c);
+    return best === null ? 0 : best;
+  }
+  
+  class FieldFdn8 {
+    constructor(fs, spec) {
+      this.fs = fs;
+      const baseMs = [21.1, 25.7, 30.7, 36.1, 41.9, 47.9, 54.7, 61.9];
+      this.dly = baseMs.map((m) => fdPrime(Math.round(m * 1e-3 * fs)));
+      let L = 1; while (L < Math.max(...this.dly) + Math.ceil(0.001 * fs) + 8) L <<= 1;
+      this.len = L; this.mask = L - 1;
+      this.buf = new Float64Array(8 * L);
+      this.lp1 = new Float64Array(8); this.lp2 = new Float64Array(8); this.y = new Float64Array(8);
+      this.a1 = 1 - Math.exp(-2 * PI * 250 / fs);
+      this.a2 = 1 - Math.exp(-2 * PI * 3000 / fs);
+      const nf = 1 / Math.sqrt(8);
+      this.inL = Float64Array.from([1, 1, -1, -1, 1, -1, 1, -1], (v) => v * nf);
+      this.inR = Float64Array.from([1, -1, 1, -1, -1, 1, 1, -1], (v) => v * nf);
+      this.outL = Float64Array.from([1, 1, 1, 1, -1, -1, -1, -1], (v) => v * nf);
+      this.outR = Float64Array.from([1, -1, 1, -1, 1, -1, 1, -1], (v) => v * nf);
+      this.preLen = Math.max(1, Math.round(spec.preS * fs));
+      let pL = 1; while (pL < this.preLen + 16) pL <<= 1;
+      this.preMask = pL - 1; this.preBufL = new Float64Array(pL); this.preBufR = new Float64Array(pL);
+      const apMs = [[1.7, 2.9, 4.3, 6.1], [1.9, 3.1, 4.7, 6.7]];
+      this.apD = apMs.map((r) => r.map((m) => fdPrime(Math.max(5, Math.round(m * 1e-3 * fs)))));
+      this.apB = this.apD.map((r) => r.map((d) => new Float64Array(d)));
+      this.apP = [[0, 0, 0, 0], [0, 0, 0, 0]];
+      this.lfoPh = Float64Array.from({ length: 8 }, (_, j) => (j * 0.6180339887) % 1);
+      this.lfoInc = Float64Array.from({ length: 8 }, (_, j) => (0.23 + 0.053 * j) / fs);
+      this.modAmp = spec.modMs * 1e-3 * fs;
+      this.lfoCur = new Float64Array(8); this.lfoStep = new Float64Array(8);
+      for (let j = 0; j < 8; j++) this.lfoCur[j] = this.modAmp * Math.sin(2 * PI * this.lfoPh[j]);
+      this.lc = 0; this.n = 0;
+  
+      // 125 Hz / 1 kHz / 6 kHz の 3 点でループ振幅が目標 RT60 に一致するよう反復補正
+      const lpResp = (a, f) => {
+        const w = 2 * PI * f / fs, dr = 1 - (1 - a) * Math.cos(w), di = (1 - a) * Math.sin(w), dd = dr * dr + di * di;
+        return [a * dr / dd, -a * di / dd];
+      };
+      const h1 = [125, 1000, 6000].map((f) => lpResp(this.a1, f));
+      const h2 = [125, 1000, 6000].map((f) => lpResp(this.a2, f));
+      const loopMag = (gl, gm, gh, i) => {
+        const r = gl * h1[i][0] + gm * (h2[i][0] - h1[i][0]) + gh * (1 - h2[i][0]);
+        const m = gl * h1[i][1] + gm * (h2[i][1] - h1[i][1]) + gh * (-h2[i][1]);
+        return Math.hypot(r, m);
+      };
+      this.gLo = new Float64Array(8); this.gMid = new Float64Array(8); this.gHi = new Float64Array(8);
+      for (let j = 0; j < 8; j++) {
+        const d = this.dly[j] / fs;
+        const tL = Math.min(Math.pow(10, -3 * d / Math.max(spec.rtLo, 0.08)), 0.992);
+        const tM = Math.min(Math.pow(10, -3 * d / Math.max(spec.rtMid, 0.08)), 0.992);
+        const tH = Math.min(Math.pow(10, -3 * d / Math.max(spec.rtHi, 0.08)), 0.992);
+        let gl = tL, gm = tM, gh = tH;
+        for (let it = 0; it < 6; it++) {
+          gl = clip(gl * (tL / Math.max(loopMag(gl, gm, gh, 0), 1e-6)), 0.01, 0.992);
+          gm = clip(gm * (tM / Math.max(loopMag(gl, gm, gh, 1), 1e-6)), 0.01, 0.992);
+          gh = clip(gh * (tH / Math.max(loopMag(gl, gm, gh, 2), 1e-6)), 0.01, 0.992);
+        }
+        this.gLo[j] = gl; this.gMid[j] = gm; this.gHi[j] = gh;
+      }
+      this.bg = spec.bandG; this.ob1L = 0; this.ob2L = 0; this.ob1R = 0; this.ob2R = 0;
+      this.coh = spec.cohM ? new PackedCohConv(spec.cohM, spec.cohS) : null;
+      this.mIn = new Float64Array(128); this.sIn = new Float64Array(128);
+    }
+    _ap(ch, x) {
+      let v = x;
+      for (let k = 0; k < 4; k++) {
+        const D = this.apD[ch][k], b = this.apB[ch][k]; let p = this.apP[ch][k];
+        const wd = b[p], w = v + 0.55 * wd; b[p] = w; v = -0.55 * w + wd;
+        this.apP[ch][k] = (++p >= D) ? 0 : p;
+      }
+      return v;
+    }
+    block(inL, inR, outL, outR, n, useCoh = true) {
+      const L = this.len, mask = this.mask, pm = this.preMask, pre = this.preLen;
+      const buf = this.buf, y = this.y, lp1 = this.lp1, lp2 = this.lp2;
+      const a1 = this.a1, a2 = this.a2, gLo = this.gLo, gMid = this.gMid, gHi = this.gHi, bg = this.bg;
+      for (let i = 0; i < n; i++) {
+        const idx = this.n;
+        this.preBufL[idx & pm] = inL[i]; this.preBufR[idx & pm] = inR[i];
+        const xl = this._ap(0, this.preBufL[(idx - pre) & pm]);
+        const xr = this._ap(1, this.preBufR[(idx - pre) & pm]);
+        if ((this.lc & 15) === 0) {
+          for (let j = 0; j < 8; j++) {
+            this.lfoPh[j] += this.lfoInc[j] * 16; this.lfoPh[j] -= Math.floor(this.lfoPh[j]);
+            this.lfoStep[j] = (this.modAmp * Math.sin(2 * PI * this.lfoPh[j]) - this.lfoCur[j]) / 16;
+          }
+        }
+        let sum = 0;
+        for (let j = 0; j < 8; j++) {
+          this.lfoCur[j] += this.lfoStep[j];
+          const rd = idx - (this.dly[j] + this.lfoCur[j]), i0 = Math.floor(rd), fr = rd - i0, row = j * L;
+          const v = buf[row + (i0 & mask)] * (1 - fr) + buf[row + ((i0 + 1) & mask)] * fr;
+          lp1[j] += a1 * (v - lp1[j]); lp2[j] += a2 * (v - lp2[j]);
+          const yj = gLo[j] * lp1[j] + gMid[j] * (lp2[j] - lp1[j]) + gHi[j] * (v - lp2[j]);
+          y[j] = yj; sum += yj;
+        }
+        const h = 0.25 * sum;
+        let oL = 0, oR = 0;
+        for (let j = 0; j < 8; j++) {
+          buf[j * L + (idx & mask)] = (y[j] - h) + this.inL[j] * xl + this.inR[j] * xr;
+          oL += this.outL[j] * y[j]; oR += this.outR[j] * y[j];
+        }
+        this.ob1L += a1 * (oL - this.ob1L); this.ob2L += a2 * (oL - this.ob2L);
+        this.ob1R += a1 * (oR - this.ob1R); this.ob2R += a2 * (oR - this.ob2R);
+        const yL = bg[0] * this.ob1L + bg[1] * (this.ob2L - this.ob1L) + bg[2] * (oL - this.ob2L);
+        const yR = bg[0] * this.ob1R + bg[1] * (this.ob2R - this.ob1R) + bg[2] * (oR - this.ob2R);
+        if (useCoh && this.coh) { this.mIn[i] = 0.5 * (yL + yR); this.sIn[i] = 0.5 * (yL - yR); }
+        else { outL[i] = yL; outR[i] = yR; }
+        this.n++; this.lc++;
+      }
+      if (useCoh && this.coh) this.coh.run(this.mIn, this.sIn, outL, outR);
+    }
+  }
+  
+  // --- ビルド関数 (v2: 直接音1.0基準 1/sqrt(2) 整合 ＋ 3〜8 ms ハース立ち上げ窓) ---
+  function fieldBuild(cfg, fs) {
+    const t0 = Date.now(), p = rmParams(cfg), headA = headRadiusOf(cfg);
+    const W = p.room_width, H = p.room_height, D = p.room_front + p.room_back;
+    const L = [clip(W / 2 + p.room_offset_m, 0.3, W - 0.3), clip(p.room_back, 0.3, D - 0.3), clip(p.room_listener_z, 0.3, H - 0.2)];
+    const spk = [-1, 1].map((sgn) => {
+      const az = sgn * Math.abs(p.room_spk_az) * PI / 180;
+      const pos = [clip(L[0] + p.room_spk_dist * Math.sin(az), 0.15, W - 0.15), clip(L[1] + p.room_spk_dist * Math.cos(az), 0.15, D - 0.15), clip(p.room_spk_z, 0.2, H - 0.2)];
+      const d = [L[0] - pos[0], L[1] - pos[1], L[2] - pos[2]], nd = Math.hypot(...d), toL = d.map((v) => v / nd);
+      const t = clip(p.room_toe_in, 0, 1), ax = [t * toL[0], -(1 - t) + t * toL[1], t * toL[2]], na = Math.hypot(...ax);
+      return [pos, ax.map((v) => v / na)];
+    });
+    const dims = [W, D, H], V = W * D * H, Sarea = 2 * (W * D + D * H + W * H);
+    const tOct = rmEyring(p, dims, RM_OCT);
+    const rDir = Math.hypot(spk[0][0][0] - L[0], spk[0][0][1] - L[1], spk[0][0][2] - L[2]), tDir = rDir / FD_C;
+    const tMix = clip(20 * V / Sarea * 1e-3 + 0.012, 0.045, 0.075);
+  
+    // Layer 2: 直接音1.0基準 (1/sqrt(2)) ＋ 3〜8 ms ハース立ち上げ窓 (2.47ms床コム除去)
+    const erEnd = tMix + 0.015, N = 1 << Math.ceil(Math.log2((erEnd + tDir + 0.03) * fs));
+    const ip = rmImagePart(p, fs, N, dims, L, spk);
+    // Layer 2 補完: buildBrir と同じ初期散乱 (t1 〜 tMix+15ms) を短尺 N(8192) で生成して erH に焼き込む
+    const nb = N / 2 + 1, ff = Float64Array.from({ length: nb }, (_, k) => k * fs / N);
+    const lfv = Float64Array.from(ff, (f) => Math.log2(Math.max(f, 1))), lc = RM_OCT.map(Math.log2);
+    const wb = RM_OCT.map(() => new Float64Array(nb));
+    for (let b = 0; b < 9; b++) {
+      if (b === 0) for (let k = 0; k < nb; k++) wb[0][k] = lfv[k] <= lc[0] ? 1 : 0;
+      else for (let k = 0; k < nb; k++) if (lfv[k] > lc[b - 1] && lfv[k] <= lc[b]) {
+        const x = clip((lfv[k] - lc[b - 1]) / (lc[b] - lc[b - 1]), 0, 1);
+        wb[b - 1][k] += Math.cos(0.5 * PI * x) ** 2; wb[b][k] += Math.sin(0.5 * PI * x) ** 2;
+      }
+      if (b === 8) for (let k = 0; k < nb; k++) if (lfv[k] > lc[8]) wb[8][k] += 1;
+    }
+    for (const w of wb) for (let k = 0; k < nb; k++) w[k] = Math.sqrt(w[k]);
+    const faces = ['left', 'right', 'back', 'front', 'floor', 'ceiling'];
+    const sMid = faces.reduce((a, fc) => a + rmFaceMaterial(p, fc)[1], 0) / 6;
+    const scAt = (s, f) => clip(s * clip(1 + 0.25 * Math.log2(Math.max(f, 1) / 1000), 0.25, 1.5), 0, 0.95);
+    const qDiff = [0.2, 0.6, 1.0, 2.5, 4.0, 5.5, 7.0, 9.0, 11.0].map((d) => Math.pow(10, -d * p.room_dir / 10));
+    const sph = sphereTable(fs), dfp = new Float64Array(sph.nb); let ws = 0;
+    for (let j = 0; j < 181; j++) { const w = Math.sin(sph.th[j]); ws += w; for (let i = 0; i < sph.nb; i++) dfp[i] += (sph.tr[j * sph.nb + i] ** 2 + sph.ti[j * sph.nb + i] ** 2) * w; }
+    for (let i = 0; i < sph.nb; i++) dfp[i] = Math.sqrt(dfp[i] / ws);
+    const dfFull = Float64Array.from(ff, (f) => dfp[Math.min(sph.nb - 1, Math.round(f / (fs / 2) * (sph.nb - 1)))]);
+    const dEar = 2.0 * headA * 1.14;
+    const gam = Float64Array.from(ff, (f) => { const x = 2 * PI * f * dEar / FD_C; return clip(x < 1e-6 ? 1 : Math.sin(x) / x, -0.95, 0.995); });
+    const t1 = ip.tFirst.length ? Math.min(...ip.tFirst) : 0.003, n0 = Math.round(tDir * fs);
+    const nH = ip.nHist, dtH = ip.histDt, tAx = Float64Array.from({ length: nH }, (_, k) => k * dtH);
+    let sd = (p.room_seed * 2654435761) >>> 0 || 1;
+    const gauss = () => {
+      const u = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return (sd + 0.5) / 4294967296; };
+      return Math.sqrt(-2 * Math.log(u())) * Math.cos(2 * PI * u());
+    };
+    const diffH = [0, 1].map(() => [new Float64Array(N), new Float64Array(N)]);
+    for (let s = 0; s < 2; s++) {
+      const envSig = [new Float64Array(N), new Float64Array(N)];
+      for (let ns = 0; ns < 2; ns++) {
+        const z = new Float64Array(N); for (let i = 0; i < N; i++) z[i] = gauss();
+        const X = rmRfft(z, N);
+        for (let b = 0; b < 9; b++) {
+          const eImg = ip.hist[s][b], cs = new Float64Array(nH + 1);
+          for (let k = 0; k < nH; k++) cs[k + 1] = cs[k] + eImg[k] / dtH;
+          const sc = scAt(sMid, RM_OCT[b]), fill = new Float64Array(nH);
+          for (let k = 0; k < nH; k++) {
+            const pexp = 4 * PI * FD_C / V * rDir * rDir * qDiff[b] * Math.exp(-13.8155 * (tAx[k] + tDir) / tOct[b]);
+            const hw = Math.max(1, Math.trunc(Math.max(0.003, 0.2 * tAx[k]) / dtH / 2));
+            const sm = (cs[Math.min(nH, k + hw + 1)] - cs[Math.max(0, k - hw)]) / (Math.min(nH, k + hw + 1) - Math.max(0, k - hw));
+            const sh = tAx[k] < t1 ? 0 : clip(sc + (1 - sc) * (tAx[k] - t1) / Math.max(tMix - t1, 1e-3), 0, 1);
+            fill[k] = Math.max(pexp - sm, 0) * sh;
+          }
+          const br = new Float64Array(nb), bi = new Float64Array(nb);
+          for (let k = 0; k < nb; k++) { br[k] = X.re[k] * wb[b][k]; bi[k] = X.im[k] * wb[b][k]; }
+          const tb = rmIrfft(br, bi, N);
+          for (let i = n0; i < N; i++) {
+            const kH = Math.min(nH - 1, Math.floor((i - n0) / fs / dtH));
+            envSig[ns][i] += tb[i] * Math.sqrt(fill[kH] / fs);
+          }
+        }
+      }
+      const M = rmRfft(envSig[0], N), Sd = rmRfft(envSig[1], N);
+      for (let e = 0; e < 2; e++) {
+        const sg = e === 0 ? 1 : -1, yr = new Float64Array(nb), yi = new Float64Array(nb);
+        for (let k = 0; k < nb; k++) {
+          const a = Math.sqrt(1 + gam[k]), b = sg * Math.sqrt(1 - gam[k]), m = dfFull[k] / Math.SQRT2;
+          yr[k] = (a * M.re[k] + b * Sd.re[k]) * m; yi[k] = (a * M.im[k] + b * Sd.im[k]) * m;
+        }
+        diffH[s][e] = rmIrfft(yr, yi, N);
+      }
+    }
+    // 鏡面反射＋初期散乱を合成し、3〜8 ms ハース窓と tMix フェードアウトを掛ける
+    const lenEr = Math.min(N - n0, Math.ceil(erEnd * fs));
+    const onA = Math.round(0.003 * fs), onB = Math.round(0.008 * fs);
+    const gap = !!cfg.field_gapfix;                   // switch: start the fade at tMix and the late part earlier (fills 35-50 ms)
+    const fStart = Math.max(onB, Math.floor((gap ? tMix : tMix - 0.010) * fs));
+    const mixGain = Math.pow(10, (Number(cfg.room_mix_db ?? -3.0)) / 20) * Math.SQRT1_2;
+    const erH = [0, 1].map((s) => [0, 1].map((e) => {
+      const out = new Float64Array(lenEr);
+      for (let i = 0; i < lenEr; i++) {
+        let w = 1.0;
+        if (i < onA) w = 0.0;
+        else if (i < onB) w = Math.sin(0.5 * PI * (i - onA) / (onB - onA)) ** 2;
+        if (i >= fStart) w *= Math.cos(0.5 * PI * clip((i - fStart) / Math.max(1, lenEr - 1 - fStart), 0, 1)) ** 2;
+        out[i] = (ip.h[s][e][n0 + i] - ip.hDir[s][e][n0 + i] + diffH[s][e][n0 + i]) * w * mixGain;
+      }
+      return out;
+    }));
+    const erPlan = roomConvPlan(erH, 128);
+  
+    // Layer 3: Eyring 3帯域 RT60 とエネルギー整合 (mixGain^2 に 1/2 を含めて直接音 1.0 と整合)
+    const rtLo = 0.5 * (tOct[1] + tOct[2]), rtMid = (tOct[3] + tOct[4] + tOct[5]) / 3, rtHi = 0.5 * (tOct[6] + tOct[7]);
+    // ---- (completed here: Gemini's v2 text stopped at this point; same steps as v1 Part 1 with the 8-line FDN) ----
+    const qBand = [0.80, 0.36, 0.15], rtBand = [rtLo, rtMid, rtHi];
+    const eTarget = rtBand.map((T, b) => (4 * PI * FD_C * rDir * rDir * qBand[b] / V) * (T / 13.8155) * Math.exp(-13.8155 * (tMix + tDir) / T) * mixGain * mixGain);
+    const calSpec = { preS: (gap ? Math.max(0.002, tMix - 0.036) : Math.max(0.005, tMix - 0.015)), modMs: 0, rtLo, rtMid, rtHi, bandG: [1, 1, 1], cohM: null, cohS: null };
+    const calFdn = new FieldFdn8(fs, calSpec);
+    const calN = Math.min(Math.ceil(Math.max(rtLo, rtMid, 0.5) * 1.4 * fs), fs * 3), calBlks = Math.ceil(calN / 128);
+    const z128 = new Float64Array(128), imp128 = new Float64Array(128); imp128[0] = 1;
+    const oL = new Float64Array(128), oR = new Float64Array(128);
+    const a1 = 1 - Math.exp(-2 * PI * 250 / fs), a2 = 1 - Math.exp(-2 * PI * 3000 / fs);
+    let l1 = 0, l2 = 0, r1 = 0, r2 = 0; const eUnit = [0, 0, 0];
+    for (let b = 0; b < calBlks; b++) {
+      calFdn.block(b === 0 ? imp128 : z128, z128, oL, oR, 128, false);
+      for (let i = 0; i < 128; i++) {
+        l1 += a1 * (oL[i] - l1); l2 += a2 * (oL[i] - l2); r1 += a1 * (oR[i] - r1); r2 += a2 * (oR[i] - r2);
+        eUnit[0] += 0.5 * (l1 * l1 + r1 * r1); eUnit[1] += 0.5 * ((l2 - l1) ** 2 + (r2 - r1) ** 2); eUnit[2] += 0.5 * ((oL[i] - l2) ** 2 + (oR[i] - r2) ** 2);
+      }
+    }
+    // 理想矩形 bwFrac ではなく、同じ a1/a2 分割を通した単位インパルスの実測エネルギーで割る
+    let i1 = 0, i2 = 0; const eIn = [0, 0, 0];
+    for (let i = 0; i < 512; i++) {
+      const x = i === 0 ? 1 : 0; i1 += a1 * (x - i1); i2 += a2 * (x - i2);
+      eIn[0] += i1 * i1; eIn[1] += (i2 - i1) ** 2; eIn[2] += (x - i2) ** 2;
+    }
+    const bandG = [0, 1, 2].map((b) => Math.sqrt(eTarget[b] / Math.max(eUnit[b] / eIn[b], 1e-18)));
+    const nTaps = Math.max(64, Math.floor(0.010 * fs)) | 1; let nfft = 1; while (nfft < 8 * nTaps) nfft <<= 1;
+    const cohOf = (f) => { const x = 2 * PI * f * dEar / FD_C; return clip(x < 1e-6 ? 1 : Math.sin(x) / x, -0.95, 0.995); };
+    const cohM = minPhaseFirDb((f) => 10 * Math.log10(Math.max(1 + cohOf(f), 1e-6)), fs, nTaps, nfft);
+    const cohS = minPhaseFirDb((f) => 10 * Math.log10(Math.max(1 - cohOf(f), 1e-6)), fs, nTaps, nfft);
+    const erPow = 0.5 * [0, 1].reduce((t, s) => t + [0, 1].reduce((u, e) => u + erH[s][e].reduce((a, v) => a + v * v, 0), 0), 0);
+    const outGain = 1 / Math.sqrt(1 + erPow + eTarget[1]);
+    return { erPlan, fdnSpec: { preS: (gap ? Math.max(0.002, tMix - 0.036) : Math.max(0.005, tMix - 0.015)), modMs: 0.25, rtLo, rtMid, rtHi, bandG, cohM, cohS }, outGain, tMix, rtBand, eTarget, buildMs: Date.now() - t0, headA, dims, nImg: ip.nImg, t1 };
+  }
+  class FieldEngine {
+    constructor(fs, cfg, built) {
+      this.fs = fs; this.built = built || fieldBuild(cfg, fs);
+      this.dkey = ''; this.setLive(cfg);
+      this.send = new FieldSend(fs); this.er = new RoomConv(this.built.erPlan); this.fdn = new FieldFdn8(fs, this.built.fdnSpec);
+      this.sL = new Float64Array(128); this.sR = new Float64Array(128); this.eL = new Float64Array(128); this.eR = new Float64Array(128); this.fL = new Float64Array(128); this.fR = new Float64Array(128);
+    }
+    setLive(cfg) {                                   // settings that need no rebuild
+      const num = (v, d) => (v === undefined || v === null || !isFinite(Number(v)) ? d : Number(v));
+      const o = { head_a: this.built.headA, spk_az: num(cfg.room_spk_az, 30), direct_depth: num(cfg.field_depth, 0.45), direct_fc: num(cfg.field_fc, 650) };
+      const k = JSON.stringify(o); if (k !== this.dkey) { this.dkey = k; this.direct = new FieldDirect(this.fs, o); }
+      this.adapt = clip(num(cfg.field_adapt, 0.6), 0, 1); this.clarity = clip(num(cfg.field_clarity, 0.5), 0, 1);
+    }
+    process(inL, inR, outL, outR, n) {
+      this.send.process(inL, inR, this.sL, this.sR, n, this.adapt, this.clarity);
+      this.er.process(this.sL, this.sR, this.eL, this.eR, n);
+      this.fdn.block(this.sL, this.sR, this.fL, this.fR, n, true);
+      const g = this.built.outGain;
+      for (let i = 0; i < n; i++) { const d = this.direct.step(inL[i], inR[i]); outL[i] = (d[0] + this.eL[i] + this.fL[i]) * g; outR[i] = (d[1] + this.eR[i] + this.fR[i]) * g; }
+    }
+  }
+
+  /** worker / main thread: the plan for the engine (the early FIR's partitions + what the late part needs) and a status */
+  function fieldPlan(S, fs) {
+    const b = fieldBuild(S, fs), plan = b.erPlan;
+    plan.field = { fdnSpec: b.fdnSpec, outGain: b.outGain, headA: b.headA };
+    return { plan, info: { field: true, taps: plan.nTaps, fs, t500: b.rtBand[1], rt: b.rtBand, t_mix_ms: 1000 * b.tMix, dims: b.dims, first_ms: 1000 * b.t1,
+      build_ms: b.buildMs, gain_db: 20 * Math.log10(b.outGain), n_images: b.nImg, truncated: false, absorb_extra: 0, center: null, gap: !!S.field_gapfix } };
+  }
+  /** audio thread: FIELD as a mode that renders the whole output (like ROOM); a new plan cross-fades over 4096 samples */
+  class FieldAlt {
+    constructor(fs) {
+      this.fs = fs; this.replaces = true; this.nativeDir = true; this.eng = null; this.old = null; this.fade = 0; this.fadeN = 4096; this.prm = {};
+      this.rm = { conv: null, setPlan: (p) => this.setPlan(p) };
+      this.ta = new Float64Array(128); this.tb = new Float64Array(128);
+    }
+    setPlan(p) {
+      if (!p || !p.field) return;
+      const e = new FieldEngine(this.fs, this.prm, { erPlan: p, fdnSpec: p.field.fdnSpec, outGain: p.field.outGain, headA: p.field.headA });
+      if (this.eng) { this.old = this.eng; this.fade = 0; }
+      this.eng = e; this.rm.conv = true;
+    }
+    set(prm) { this.prm = prm || {}; if (this.eng) this.eng.setLive(this.prm); if (this.old) this.old.setLive(this.prm); }
+    block(a, b, c, d, n) {
+      if (!this.eng) { for (let i = 0; i < n; i++) { c[i] = a[i]; d[i] = b[i]; } return; }
+      for (let o = 0; o < n; o += 128) {
+        const m = Math.min(128, n - o), xa = a.subarray(o, o + m), xb = b.subarray(o, o + m), yc = c.subarray(o, o + m), yd = d.subarray(o, o + m);
+        this.eng.process(xa, xb, yc, yd, m);
+        if (this.old) {
+          this.old.process(xa, xb, this.ta, this.tb, m);
+          for (let i = 0; i < m; i++) { const w = Math.min(1, (this.fade + i + 1) / this.fadeN); yc[i] = w * yc[i] + (1 - w) * this.ta[i]; yd[i] = w * yd[i] + (1 - w) * this.tb[i]; }
+          this.fade += m; if (this.fade >= this.fadeN) this.old = null;
+        }
+      }
+    }
+  }
+  const MODE_CLASSES = { field: FieldAlt, room: RoomAlt, pro22: Pro22Alt, cfonly: CfOnly, pro10v3: Pro10V3, pro12v2: Pro12V2, pro13: Pro13, pro14v2: Pro14V2, pro15: Pro15, pro16: Pro16, pro17: Pro17, air8: Air8, pro21: Pro21, pro20: Pro20 };
   function stepTo(cur, tgt, step) { return cur < tgt ? Math.min(tgt, cur + step) : Math.max(tgt, cur - step); }
 
   // ---- the current ROOM / Pro22 chain as an impulse response file, for a phone-wide convolver (JamesDSP) --------------
@@ -6963,6 +7512,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   }
   Engine.prototype.setAtmos = function (plan, now) { if (!this.atmos) this.atmos = new AtmosStage(this.fs); this.atmos.set(plan, now); };
   return {
+    fieldBuild, fieldPlan, FieldAlt, FieldEngine, FieldDirect, FieldSend, FieldFdn8,
     TUBE_MODELS, TubeStage, TubeCore, tubeMakeup, AtmosStage, atPlan, atDesign, atDescribe, atSeason, atGeometry, atShadowDb,
     Engine, Limiter, MODE_CLASSES, buildSpeakerIr, EqFirStage, designFirPair, parseEqPc, fpDpss, fpRfft, fpIrfft, fpPchip, fpWindow, ExStage, exHilbert, exButterHp2,
     RemoteRoomAlt, RoomRtServer, buildBrir, rmAssemble, CenterUpmix, CenterConv, rmCenterOf, rmCenterDelta, rmDefaultsFor, rmLayoutOf, rmRearShareOf, rmApplyRear, rmImagePart, rmTorsoReflection, RM_LAYOUTS, roomResponse, pro22Response, roomBuild, roomCoreConfig, roomConvPlan, RoomConv, RoomMode, rmRfft, rmIrfft, rmFft, sphereTable, sphBessel, rmParams, rmFaceMaterial, rmEyring, rmLayout, rmButterResp, rmMinPhase, ROOM_DEFAULTS, P22_DEFAULTS, Pro10V3, Pro12V2, Pro13, Pro14V2, Pro15, Pro16, Pro17, Air8, Pro21, Pro20, WetShaper, wetShapeFir, directivityNodesDb, chValue, GainRamp,
@@ -6995,7 +7545,7 @@ const DEFAULTS = {
   p21_air_db_per_m: [0.0, 0.01, 0.04, 0.10],
   eq_first: true, eq_engine: 'min', pc_hpf: '', pc_phase: '', pc_window: '', pc_taps: '', pcfir: { taps: 43200, window_idx: '1', kaiser_beta: 8.6, hpf: 20.0, lpf: 20000.0, filter_ver: 2, interp_mode: 'hermite', phase_mode: 'pure', norm_mode: 'off', h4_ha_weight: 1.0, h4_pa_depth: 1.0, h5_min_hz: 80.0, mix_mode: 'avg' },
   ex_enabled: false, ex_mode: 'standard', room_material: 'standard', room_version: 4, room_layout: '3-2', room_rt: 0,
-  p14v2_plus: false, pro20_plus: false, air8_plus: false,
+  p14v2_plus: false, pro20_plus: false, air8_plus: false, field_gapfix: false,
   tu_pre: 'off', tu_pow: 'off', tu_mem_pre: '12ax7', tu_mem_pow: '300b', tu_master_drive: 1.0, tube_mode: 'transparent',
   snell_enabled: false, snell_dist: 70, snell_dT: 5, snell_layer_m: 10, snell_h_src: 3, snell_h_ear: 1.6, snell_level_comp: true, snell_link_air: true,
   iso_air_enabled: false, air_hpa: 1013,
@@ -7192,6 +7742,9 @@ const SPEC = {
   snell_layer_m: ['温度差がある層の高さ', 2, 200, 1, 10, ' m', 0],
   snell_h_src: ['音源の高さ', 0.5, 20, 0.1, 3, ' m', 1],
   snell_h_ear: ['耳の高さ', 0.5, 3, 0.1, 1.6, ' m', 1],
+  field_depth: ['頭の回り込み (直接音)', 0, 1, 0.01, 0.45, '', 2],
+  field_adapt: ['響きの自動調整 (響きの多い曲で控える)', 0, 1, 0.01, 0.6, '', 2],
+  field_clarity: ['アタックを守る (打楽器の頭で響きを引く)', 0, 1, 0.01, 0.5, '', 2],
   tu_master_drive: ['ドライブ (歪みの量)', 0.5, 2, 0.05, 1, ' 倍', 2],
   air_humidity: ['湿度 (空気の吸収)', 5, 100, 1, 50, ' %', 0],
   p22_level_db: ['初期反射の量 (直接音との比)', -40, 0, 0.5, -21, ' dB', 1],
@@ -7212,10 +7765,10 @@ for (const [k, v] of Object.entries(SPEC)) if (!(k in DEFAULTS)) DEFAULTS[k] = v
 const LOADS = {
   cfonly: [0, 0.2], pro10v3: [1, 0.6],
   pro12v2: [2, 0.9], pro13: [2, 0.9], pro11v4: [2, 1], pro14v2: [2, 1.1], pro21: [2, 1.2],
-  pro22: [3, 3], room: [4, 4], air8: [4, 4], pro20: [4, 7],
+  pro22: [3, 3], field: [3, 2.2], room: [4, 4], air8: [4, 4], pro20: [4, 7],
 };
 const LOAD_NAMES = ['とても軽い', '軽い', 'ふつう', '重い', 'とても重い'];
-const LOAD_EXTRA = { pro22: '部屋を作り直すたびに計算が約 1 秒かかります。', room: '部屋を作り直すたびに計算が約 3 秒かかり、中央スピーカーの分離も動きます。',
+const LOAD_EXTRA = { field: 'ROOM の約 6 割の重さです。部屋を作り直すたびに計算が約 0.3 秒かかります (ROOM は約 3 秒)。', pro22: '部屋を作り直すたびに計算が約 1 秒かかります。', room: '部屋を作り直すたびに計算が約 3 秒かかり、中央スピーカーの分離も動きます。',
   pro14v2: 'ときどき処理が一瞬集中します。正面の初期反射 (CER) を入れると約 2 倍になります。',
   pro20: '「部屋 (AIR5) の量」を 0 にすると約半分 (Pro 11 v4 の約 4 倍) になります。' };
 function loadText(k) {
@@ -7272,6 +7825,9 @@ const MODES = {
       'p21_speaker_distance', 'p21_speaker_azimuth_deg', 'p21_speaker_height',
       'p21_head_radius', 'p21_head_shadow', 'p21_elevation_strength',
       'late_db', 'rt_low', 'rt_high', 'coh_lf', 'coh_hf'] },
+  field: { name: 'FIELD (試験中)', replace: true, extra: 'room', simple: ['r_distance', 'room_mix_db'],
+    note: 'ROOM と同じ部屋の設定から、軽い部屋を作る試験中のモードです。直接音は左右の差の部分だけに頭の回り込みを掛け (中央の音は手つかず)、初期反射は ROOM の鏡像と散乱を短く切り出して畳み込み、残響は部屋の計算どおりの長さ・量の 8 本の FDN で作ります。響きの多い曲では響きを自動で控え、打楽器の頭では響きを少し引きます。作成は約 0.3 秒、遅れはありません。',
+    ctl: ['room_mix_db', 'field_depth', 'field_adapt', 'field_clarity', 'p21_room_width', 'p21_room_front', 'p21_room_back', 'p21_room_height', 'r_distance', 'room_spk_az', 'room_spk_z', 'room_offset_m', 'room_ceiling_scatter', 'room_bass_trap', 'room_dir', 'room_order', 'air_temp', 'air_humidity'] },
   room: { name: 'ROOM', replace: true, extra: 'room',
     note: '部屋の大きさ・壁の材質・スピーカーと聴き手の位置から、2本のスピーカーが部屋で鳴った音を両耳で受けた応答 (反射3回までの鏡像、拡散した残響、低音の部屋の共振) を計算し、その応答を曲に畳み込みます。PC版の ROOM と同じ計算です (Ver 1〜4 を選べます)。クロスフィードは使いません (左右の回り込みは部屋と頭のモデルが作ります)。',
     simple: ['r_distance', 'room_mix_db'],
@@ -9517,7 +10073,7 @@ function syncUi() {
 }
 // modes: the select, the per-mode controls, what is shown for the chosen one
 // the list in two groups (the full-screen player copies the same markup); a mode not named here goes into a last group
-const MODE_GROUPS = [['よく使う', ['pro14v2', 'pro13', 'pro11v4', 'air8', 'room', 'pro20', 'pro22', 'cfonly']], ['その他', ['pro10v3', 'pro12v2', 'pro21']]];
+const MODE_GROUPS = [['よく使う', ['pro14v2', 'pro13', 'pro11v4', 'air8', 'room', 'pro20', 'pro22', 'cfonly']], ['試験中', ['field']], ['その他', ['pro10v3', 'pro12v2', 'pro21']]];
 function fillModes() {
   const m = $('mode'); m.innerHTML = '';
   const seen = new Set(), add = (box, k) => { const v = MODES[k]; if (!v || seen.has(k)) return; seen.add(k);
@@ -9569,6 +10125,7 @@ document.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.targ
 const MODE_PLUS = {
   pro14v2: ['p14v2_plus', '片側に振った楽器の反射も両耳に届くようにします (反射の元を自分の側 7 割・反対側 3 割に。ボーカルなど左右で同じ音の反射は変わりません)。反射の左右の時間差に自分の頭の大きさを使い、後ろからの反射は 2.5 kHz より上を少し暗くします (前後の聞き分け)。'],
   pro20: ['pro20_plus', '個人の HRTF を使っているときは、正面の 4 kHz の持ち上げを外します (HRTF と二重にならないように)。分離のゲインを周波数の方向に 0.75 ERB なめらかにして音色の凸凹を減らし、響きの低域 (120 Hz 以下) を響きの遅れに合わせます。'],
+  field: ['field_gapfix', '初期反射の終わりと残響の始まりの間 (35〜50 ms) のすき間を埋めます。最初の 50 ms の広がりが少し増え、そのあとの残響は少し狭くなります (測定: 左右の似かた 0.22 → 0.19 / 0.12 → 0.21)。部屋を作り直します。', 'すき間を埋める (試験中)'],
   air8: ['air8_plus', '横に振れた成分の初期反射にも、壁で高域が減る処理を掛けます (シャリつきを抑える)。残響の揺れを、16 サンプルごとの段差からなめらかな変化にします。'],
 };
 function renderMode() {
@@ -9592,7 +10149,7 @@ function renderMode() {
     const addMore = (html) => $('modeMore').insertAdjacentHTML('beforeend', html);
     const main = new Set(M.ctl);
     const PL = MODE_PLUS[S.mode];
-    if (PL) $('modeEasy').insertAdjacentHTML('beforeend', `<div class="sw"><div class="t"><b>改良版 (試験中)</b><span>${PL[1]} 切ると PC版と同じ音です。</span></div><button class="tog" id="plusOn" aria-pressed="false" aria-label="改良版"></button></div>`);
+    if (PL) $('modeEasy').insertAdjacentHTML('beforeend', `<div class="sw"><div class="t"><b>${PL[2] || '改良版 (試験中)'}</b><span>${PL[1]}${PL[2] ? '' : ' 切ると PC版と同じ音です。'}</span></div><button class="tog" id="plusOn" aria-pressed="false" aria-label="改良版"></button></div>`);
     if (PL) $('plusOn').onclick = () => { S[PL[0]] = !S[PL[0]]; save(); renderMode(); pushParams(); };
     if (M.fdn) add('<div class="sw"><div class="t"><b>残響 (FDN)</b><span>切ると初期反射だけになります。</span></div><button class="tog" id="fdnOn" aria-pressed="true" aria-label="残響"></button></div>');
     if (M.dither) addMore('<div class="sw"><div class="t"><b>聴き手のゆらぎ</b><span>ごくわずかに頭を動かしたように、位置を揺らします。</span></div><button class="tog" id="ditherOn" aria-pressed="false" aria-label="ゆらぎ"></button></div>');
@@ -9981,7 +10538,7 @@ function p21Msgs(prm) {
 
 
 // ---- ROOM / Pro22: the room response is built off the audio thread (in a worker when the page may start one) ----------
-const ROOM_MODES = new Set(['room', 'pro22']);
+const ROOM_MODES = new Set(['room', 'pro22', 'field']);
 const ROOM_WORKER_TAIL = `
 const cache = {};
 self.onmessage = (ev) => {
@@ -10001,6 +10558,11 @@ self.onmessage = (ev) => {
     return;
   }
   const { id, S, fs, mode, notch } = ev.data;
+  if (mode === 'field') {
+    try { const r = ExoDSP.fieldPlan(S, fs); self.postMessage({ id, mode, plan: r.plan, info: r.info }, r.plan.tiers.map((t) => t.H.buffer)); }
+    catch (e) { self.postMessage({ id, mode, error: String(e && e.message || e) }); }
+    return;
+  }
   try {
     const r = ExoDSP.roomBuild(S, fs, mode, notch, cache[mode]);
     cache[mode] = { sig: r.sig, built: r.built, csig: r.center ? r.sig : null, cbuilt: r.center ? r.center.cbuilt : null };
@@ -10024,7 +10586,7 @@ function roomWorkerGet() {
   } catch (e) { roomWorkerFailed = true; roomWorker = null; }
   return roomWorker;
 }
-function roomKey(req) { return JSON.stringify(DSP.roomCoreConfig(req.S, req.notch)) + '|' + req.fs + '|' + req.mode; }
+function roomKey(req) { return JSON.stringify(DSP.roomCoreConfig(req.S, req.notch)) + '|' + req.fs + '|' + req.mode + (req.mode === 'field' ? '|' + JSON.stringify([req.S.room_mix_db, !!req.S.field_gapfix, req.S.head_a || 0]) : ''); }
 function roomRequest(prm) {
   if (!ROOM_MODES.has(S.mode) || !ctx) { roomShow(); return; }
   const req = { S: JSON.parse(JSON.stringify(S)), fs: engFs(), mode: S.mode, notch: prm ? prm.notch_hz || 0 : 0 };
@@ -10040,6 +10602,12 @@ function roomKick() {
   const w = roomWorkerGet();
   if (w) { roomStat.pending = req; w.postMessage({ id: req.id, S: req.S, fs: req.fs, mode: req.mode, notch: req.notch }); return; }
   setTimeout(() => {                             // no worker: on this thread (the screen pauses for a moment)
+    if (req.mode === 'field') {
+      roomStat.pending = req;
+      try { const r = DSP.fieldPlan(req.S, req.fs); roomDone({ id: req.id, mode: req.mode, plan: r.plan, info: r.info }); }
+      catch (e) { roomDone({ id: req.id, mode: req.mode, error: String(e && e.message || e) }); }
+      return;
+    }
     try {
       const r = DSP.roomBuild(req.S, req.fs, req.mode, req.notch, roomLocalCache[req.mode]);
       roomLocalCache[req.mode] = { sig: r.sig, built: r.built, csig: r.center ? r.sig : null, cbuilt: r.center ? r.center.cbuilt : null };
@@ -10116,6 +10684,9 @@ function roomShow() {
   if (!ctx) t = '再生を始めると、部屋の応答を作ります。';
   else if (roomStat.err && roomStat.errMode === md) t = '部屋の応答を作れませんでした (前の応答のままです)：' + roomStat.err;
   else if (roomStat.building || roomQueued) t = (inf ? '新しい設定で作り直しています (それまで前の応答で鳴ります) …' : '部屋の応答を作成中 (できるまで素通しです) …') + (roomWorkerFailed ? ' 画面が少し止まります。' : '');
+  else if (inf && inf.field) {
+    t = `動作中 | 直接音はそのまま (頭の回り込みだけ) | 初期反射 ${(inf.taps / inf.fs * 1000).toFixed(0)} ms (鏡像 ${inf.n_images} 本 + 散乱) + 残響 8 本 | 響き 低 ${inf.rt[0].toFixed(2)} / 中 ${inf.rt[1].toFixed(2)} / 高 ${inf.rt[2].toFixed(2)} 秒 | 部屋 ${inf.dims[0].toFixed(1)}×${inf.dims[1].toFixed(1)}×${inf.dims[2].toFixed(1)} m | 響きの量 ${Number(S.room_mix_db).toFixed(1)} dB | 作成 ${(inf.build_ms / 1000).toFixed(2)} 秒${inf.gap ? ' | すき間埋め 入' : ''}`;
+  }
   else if (inf) {
     t = `動作中 | 応答 ${(inf.taps / inf.fs).toFixed(2)} 秒 | 響き (500 Hz) ${inf.t500.toFixed(2)} 秒 | 部屋 ${inf.dims[0].toFixed(1)}×${inf.dims[1].toFixed(1)}×${inf.dims[2].toFixed(1)} m | 反射 ${inf.n_images} 本 | 作成 ${(inf.build_ms / 1000).toFixed(1)} 秒`;
     if (md === 'room') { const lay = DSP.rmLayoutOf(S), rs = DSP.rmRearShareOf(S); t += ` | Ver ${DSP.rmParams(S).room_version} | 並び ${lay}${rs > 0 ? ` (後ろの響き ${(100 * rs).toFixed(0)}%)` : ''}`;
@@ -10392,7 +10963,7 @@ let irUrl = '', irBusy = false;
 function irMsg(t, err) { const m = $('irMsg'); m.hidden = false; m.className = 'msg' + (err ? ' err' : ''); m.textContent = t; }
 function irExport() {
   if (irBusy) return;
-  if (!ROOM_MODES.has(S.mode)) { irMsg('空間モードを ROOM か Pro22 にしてから書き出してください (ほかのモードは時間で変わる処理を含むため、ファイルにできません)。', true); return; }
+  if (S.mode !== 'room' && S.mode !== 'pro22') { irMsg('空間モードを ROOM か Pro22 にしてから書き出してください (ほかのモードは時間で変わる処理を含むため、ファイルにできません)。', true); return; }
   const fs = Number($('irFs').value) || 48000, bp = buildParams(), { geo, cal } = bp;
   const prm = Object.assign({}, bp.prm, { tu_pre: 'off', tu_pow: 'off', ex_enabled: false });   // nonlinear stages cannot go into an impulse response
   let atmos = null; try { const c = atmosCfg(), pl = DSP.atPlan(c, fs, Number(S.r_distance) || 1.2, atmosSkip()); if (pl) atmos = DSP.atDesign(pl, c, fs); } catch (e) { /* none */ }
