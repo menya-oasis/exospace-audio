@@ -9565,7 +9565,7 @@ document.addEventListener('change', (ev) => {
   setKey(t.dataset.k, v, null); t.value = fmtNum(t.dataset.k, S[t.dataset.k]);
 });
 document.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target && ev.target.type === 'number') ev.target.blur(); });
-// the improved versions (Gemini's proposals), one switch per mode; off = the PC's sound
+// the improved versions (experimental), one switch per mode; off = the PC's sound
 const MODE_PLUS = {
   pro14v2: ['p14v2_plus', '片側に振った楽器の反射も両耳に届くようにします (反射の元を自分の側 7 割・反対側 3 割に。ボーカルなど左右で同じ音の反射は変わりません)。反射の左右の時間差に自分の頭の大きさを使い、後ろからの反射は 2.5 kHz より上を少し暗くします (前後の聞き分け)。'],
   pro20: ['pro20_plus', '個人の HRTF を使っているときは、正面の 4 kHz の持ち上げを外します (HRTF と二重にならないように)。分離のゲインを周波数の方向に 0.75 ERB なめらかにして音色の凸凹を減らし、響きの低域 (120 Hz 以下) を響きの遅れに合わせます。'],
@@ -9592,7 +9592,7 @@ function renderMode() {
     const addMore = (html) => $('modeMore').insertAdjacentHTML('beforeend', html);
     const main = new Set(M.ctl);
     const PL = MODE_PLUS[S.mode];
-    if (PL) $('modeEasy').insertAdjacentHTML('beforeend', `<div class="sw"><div class="t"><b>改良版 (Gemini の提案)</b><span>${PL[1]} 切ると PC版と同じ音です。</span></div><button class="tog" id="plusOn" aria-pressed="false" aria-label="改良版"></button></div>`);
+    if (PL) $('modeEasy').insertAdjacentHTML('beforeend', `<div class="sw"><div class="t"><b>改良版 (試験中)</b><span>${PL[1]} 切ると PC版と同じ音です。</span></div><button class="tog" id="plusOn" aria-pressed="false" aria-label="改良版"></button></div>`);
     if (PL) $('plusOn').onclick = () => { S[PL[0]] = !S[PL[0]]; save(); renderMode(); pushParams(); };
     if (M.fdn) add('<div class="sw"><div class="t"><b>残響 (FDN)</b><span>切ると初期反射だけになります。</span></div><button class="tog" id="fdnOn" aria-pressed="true" aria-label="残響"></button></div>');
     if (M.dither) addMore('<div class="sw"><div class="t"><b>聴き手のゆらぎ</b><span>ごくわずかに頭を動かしたように、位置を揺らします。</span></div><button class="tog" id="ditherOn" aria-pressed="false" aria-label="ゆらぎ"></button></div>');
