@@ -8281,7 +8281,12 @@ if (EXT) {
 const CAN_PC = CAN_SHARE && !!(window.AudioContext && AudioContext.prototype.setSinkId) && !!navigator.mediaDevices.enumerateDevices;
 const isCable = (label) => /CABLE|VB-Audio/i.test(label || '');
 // opened by ExoSpacePC.exe (#pc&out=<the Windows output before it switched to CABLE>): it switches back when this window closes
-const PC_HASH = new URLSearchParams(location.hash.slice(1)), PC_LAUNCH = CAN_PC && PC_HASH.has('pc'), PC_OUT = PC_HASH.get('out') || '';
+const PC_HASH = (() => {   // the launcher's #pc / #dac details, also kept for this window: a reload that lost the address still has them
+  const h = new URLSearchParams(location.hash.slice(1)), K = 'exo.launch';
+  if (h.has('pc') || h.has('dac')) { try { sessionStorage.setItem(K, h.toString()); } catch (e) { /* ignore */ } return h; }
+  let kept = null; try { kept = sessionStorage.getItem(K); } catch (e) { /* ignore */ }
+  return kept ? new URLSearchParams(kept) : h;
+})(), PC_LAUNCH = CAN_PC && PC_HASH.has('pc'), PC_OUT = PC_HASH.get('out') || '';
 // the DAC's rates as ExoSpacePC found them (what it takes), and its rate now; picking one asks ExoSpacePC to switch it
 const PC_RATES = (PC_HASH.get('rates') || '').split(',').map(Number).filter((r) => r >= 8000), PC_RATE = Number(PC_HASH.get('rate')) || 0;
 function pcRateUi() {
@@ -8295,8 +8300,9 @@ function pcRateUi() {
     const r = Number($('pcRate').value);
     if (r >= 88200 && !S.upsample) { S.upsample = true; save(); }
     try { sessionStorage.setItem('exo.wantRate', String(r)); } catch (e) { /* ignore */ }
-    const h = new URLSearchParams(location.hash.slice(1)); if (r) h.set('rate', String(r)); else h.delete('rate');
+    const h = new URLSearchParams(PC_HASH.toString()); if (r) h.set('rate', String(r)); else h.delete('rate');
     const next = '#' + h.toString().replace(/=(&|$)/g, '$1');
+    try { sessionStorage.setItem('exo.launch', h.toString()); } catch (e) { /* ignore */ }
     const url = 'exospace://rate/' + r;              // ExoSpacePC (a second copy) switches the DAC and ends
     if (window.__exoProto) window.__exoProto(url); else location.href = url;
     $('pcRateTxt').textContent = (r ? `DAC を ${r / 1000} kHz に切り替えています…` : 'DAC を元の設定に戻しています…') + (S.protoOk ? '' : ' 「ExoSpacePC を開きますか?」と出たら、「常に許可」にチェックを入れて「開く」を押してください。');

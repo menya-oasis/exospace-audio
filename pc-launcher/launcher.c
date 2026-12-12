@@ -214,6 +214,9 @@ static void probeRates(const WCHAR *id, WCHAR *out, int cap) {    // "44100,4800
     REL(ac);
   }
   REL(dev);
+  // nothing came back (another app holds the DAC, or Windows does not allow exclusive control): the usual rates, so the
+  // page still offers a choice; a rate the DAC does not take is refused when it is picked (setRate checks, a message says so)
+  if (!out[0]) wcat(out, L"44100,48000,88200,96000,176400,192000,352800,384000", cap);
 }
 // the original formats, kept in a file before anything changes (a crash or a restart is undone from it)
 static WCHAR gFmtFile[340], gPref[340];

@@ -2054,7 +2054,12 @@ if (CAN_SHARE) { $('capSec').hidden = false; $('capStart').addEventListener('cli
 const CAN_PC = CAN_SHARE && !!(window.AudioContext && AudioContext.prototype.setSinkId) && !!navigator.mediaDevices.enumerateDevices;
 const isCable = (label) => /CABLE|VB-Audio/i.test(label || '');
 // opened by ExoSpaceASMR.exe (#pc&out=<the Windows output before it switched to CABLE>&rate=..&rates=..)
-const PC_HASH = new URLSearchParams(location.hash.slice(1)), PC_LAUNCH = CAN_PC && PC_HASH.has('pc'), PC_OUT = PC_HASH.get('out') || '';
+const PC_HASH = (() => {   // the launcher's #pc / #dac details, also kept for this window: a reload that lost the address still has them
+  const h = new URLSearchParams(location.hash.slice(1)), K = 'exoasmr.launch';
+  if (h.has('pc') || h.has('dac')) { try { sessionStorage.setItem(K, h.toString()); } catch (e) { /* ignore */ } return h; }
+  let kept = null; try { kept = sessionStorage.getItem(K); } catch (e) { /* ignore */ }
+  return kept ? new URLSearchParams(kept) : h;
+})(), PC_LAUNCH = CAN_PC && PC_HASH.has('pc'), PC_OUT = PC_HASH.get('out') || '';
 const PC_RATES = (PC_HASH.get('rates') || '').split(',').map(Number).filter((r) => r >= 8000), PC_RATE = Number(PC_HASH.get('rate')) || 0;
 function pcLeave(ev) { ev.preventDefault(); ev.returnValue = ''; }   // closing the tab while running: the browser asks first
 // the DAC's rate from the launcher: #pc (the whole PC through CABLE) or #dac (only the DAC's rate; the songs here play on it)
@@ -2072,8 +2077,9 @@ function rateUi(kind) {
     const r = Number($(selId).value);
     if (r >= 88200 && !S.upsample) { S.upsample = true; store.set('upsample', true); upUi(); }
     try { sessionStorage.setItem('exoasmr.wantRate', String(r)); } catch (e) { /* ignore */ }
-    const h = new URLSearchParams(location.hash.slice(1)); if (r) h.set('rate', String(r)); else h.delete('rate');
+    const h = new URLSearchParams(PC_HASH.toString()); if (r) h.set('rate', String(r)); else h.delete('rate');
     const next = '#' + h.toString().replace(/=(&|$)/g, '$1');
+    try { sessionStorage.setItem('exoasmr.launch', h.toString()); } catch (e) { /* ignore */ }
     location.href = 'exospace://rate/' + r;          // the launcher (a second copy) switches the DAC and ends
     $(txtId).textContent = (r ? `DAC を ${r / 1000} kHz に切り替えています…` : 'DAC を元の設定に戻しています…') + (S.protoOk ? '' : ' 「ExoSpaceASMR を開きますか?」のように聞かれたら、「常に許可」にチェックを入れて「開く」を押してください。');
     $(btnId).onclick = () => { keepPlace(); history.replaceState(null, '', next); location.reload(); };
