@@ -10035,15 +10035,18 @@ pmApply();
   const nav = document.createElement('nav'); nav.id = 'jumpNav'; nav.setAttribute('aria-label', '設定の項目へ移動');
   const JUMPS = [['再生', 'section.player'], ['モード', 'section[aria-label="モード"]'], ['空間', '#spaceSec'], ['クロスフィード', '#bauerSec'], ['EQ・HRTF', '#postSec'],
     ['エフェクト', '#fxSec'], ['頭の大きさ', '#headSec'], ['出力', 'section[aria-label="出力"]'], ['詳細', 'section[aria-label="詳細"]']];
-  const jumpEls = [];
+  const jumpEls = []; let jumpHold = 0;
   for (const [label, sel] of JUMPS) {
     const sec = document.querySelector(sel); if (!sec) continue;
     const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
-    b.onclick = () => { if (sec.tagName === 'DETAILS' || sec.querySelector(':scope > details')) { const d = sec.tagName === 'DETAILS' ? sec : sec.querySelector(':scope > details'); d.open = true; } sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+    b.onclick = () => { jumpHold = Date.now() + 1200; for (const [x] of jumpEls) x.setAttribute('aria-current', String(x === b));   // the clicked one at once (also for the last sections, which cannot reach the top)
+      if (sec.tagName === 'DETAILS' || sec.querySelector(':scope > details')) { const d = sec.tagName === 'DETAILS' ? sec : sec.querySelector(':scope > details'); d.open = true; } sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
     nav.append(b); jumpEls.push([b, sec]);
   }
-  const markJump = () => {                   // the section at the top of the screen is shown as the current one
-    let cur = null; for (const [b, sec] of jumpEls) { const off = sec.hidden || sec.offsetParent === null; b.hidden = off; if (off) continue; if (sec.getBoundingClientRect().top <= 80) cur = b; }
+  const markJump = () => {                   // the section at the top of the screen (just under this bar) is the current one
+    if (Date.now() < jumpHold) return;       // a click's smooth scroll is still running
+    const line = nav.getBoundingClientRect().bottom + 48;
+    let cur = null; for (const [b, sec] of jumpEls) { const off = sec.hidden || sec.offsetParent === null; b.hidden = off; if (off) continue; if (sec.getBoundingClientRect().top <= line) cur = b; }
     for (const [b] of jumpEls) b.setAttribute('aria-current', String(b === (cur || jumpEls[0][0])));
   };
   window.addEventListener('scroll', () => { if (app.classList.contains('two')) markJump(); }, { passive: true });
