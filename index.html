@@ -694,6 +694,14 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       音の遅れが約 0.01 秒増え、処理の負荷が上がります (8 倍で、パソコンの CPU 1 コアの 2〜4 割ほど)。PC版の SoX (VHQ) とは別の実装ですが、目標の性能は同じくらいにしています。</div>
     </details>
     <div class="row" id="upReloadRow" hidden><button class="btn small" id="upReload" type="button">今すぐ反映する (ページを読み込み直す)</button></div>
+    <div class="ctl"><label for="outBuf">音の途切れにくさ (出力のゆとり)</label><span></span>
+      <select id="outBuf">
+        <option value="0">自動 (曲は約 0.1 秒・パソコン全体の音は約 0.02 秒)</option>
+        <option value="0.02">約 0.02 秒 (遅れが少ない・途切れやすい)</option>
+        <option value="0.1">約 0.1 秒 (途切れにくい)</option>
+        <option value="0.2">約 0.2 秒 (いちばん途切れにくい)</option>
+      </select></div>
+    <div class="hint" id="outBufTxt">ブラウザが先に作っておく音の量です。多いほど、パソコンが一瞬ほかの作業で詰まっても音が途切れません (Pro 20・AIR 8・ROOM などの重いモードで効きます)。そのぶん、再生・停止や設定の変化が少し遅れて聞こえます。</div>
   </section>
 
   <section class="group" aria-label="詳細">
@@ -7700,6 +7708,17 @@ function upUi() {
   $('upReloadRow').hidden = !ctx || now === (on && upFactor(devRate || ctx.sampleRate) > 1);
 }
 $('upOn').addEventListener('click', () => { S.upsample = !S.upsample; save(); upUi(); });
+function outBufUi() {
+  $('outBuf').value = String(Number(S.outBuf) || 0);
+  const lat = ctx && ctx.baseLatency ? ` いまは約 ${ctx.baseLatency.toFixed(2)} 秒です。` : '';
+  $('outBufTxt').textContent = 'ブラウザが先に作っておく音の量です。多いほど、パソコンが一瞬ほかの作業で詰まっても音が途切れません (Pro 20・AIR 8・ROOM などの重いモードで効きます)。そのぶん、再生・停止や設定の変化が少し遅れて聞こえます。' + lat;
+}
+$('outBuf').addEventListener('change', async () => {
+  S.outBuf = Number($('outBuf').value) || 0; save();
+  if (ctx && !capStream) await rebuildAudio();     // the output is made again with the new amount (the song goes on where it was)
+  outBufUi();
+});
+outBufUi();
 $('upReload').onclick = () => location.reload();
 upUi();
 ExoHead.mount($('headBox'));
@@ -8000,14 +8019,23 @@ function newCtx(opt, sink) {
 async function sinkRate(sink) {   // the rate a context on that device would get, without keeping it
   try { const t = newCtx({ latencyHint: 'playback' }, sink); const r = t.sampleRate; t.close().catch(() => {}); return r; } catch (e) { return 0; }
 }
-async function initAudio(sink) {
+// How much sound the browser renders ahead (its output buffer). 'playback' is only about 20 ms in Chrome, so a heavy mode
+// (Pro 20: 6-7 x Pro 11 v4) breaks up whenever the computer stalls a little longer than that. Songs get about 0.1 s (a
+// later start / control response nobody notices); the whole-PC sound (a sink is given) keeps 'playback' for lip sync.
+function bufHint(live) {
+  const b = Number(S.outBuf) || 0;
+  if (b >= 0.05) return b;
+  if (b > 0) return 'playback';
+  return live ? 'playback' : 0.1;
+}
+async function initAudio(sink, live) {
   if (ctx) { if (ctx.state === 'suspended') await resumeCtx(); return; }
   // The context follows the output device's rate. A DAC set to 352.8 / 384 kHz (or 192 kHz) would make every stage
   // run 4-8 times the work (overload, no sound) and the PC-style FIR, designed with a fixed number of taps, far too
   // short. Above 96 kHz the page asks for 48 kHz instead; the browser converts to the device rate on the way out.
-  ctx = newCtx({ latencyHint: 'playback' }, sink);
+  ctx = newCtx({ latencyHint: bufHint(sink || live) }, sink);
   UPN = S.upsample ? upFactor(ctx.sampleRate) : 1;
-  if (UPN === 1 && ctx.sampleRate > 96000) { const hi = ctx.sampleRate; ctx.close().catch(() => {}); ctx = newCtx({ latencyHint: 'playback', sampleRate: 48000 }, sink); devRate = hi; }
+  if (UPN === 1 && ctx.sampleRate > 96000) { const hi = ctx.sampleRate; ctx.close().catch(() => {}); ctx = newCtx({ latencyHint: bufHint(sink || live), sampleRate: 48000 }, sink); devRate = hi; }
   const src = ctx.createMediaElementSource(audioEl); inGain = ctx.createGain(); src.connect(inGain);
   directOk = false; capsWait = UPN > 1 ? new Promise((r) => { capsDone = r; setTimeout(r, 800); }) : null;   // until the worklet says what it can do
   try {
@@ -8099,7 +8127,7 @@ async function rebuildAudio(sinkWant) {
     else for (const m in roomPlanKeep) roomPlanSend(m);   // the rooms already made, to the new engine
     firApplied = ''; firRequest();                     // the long EQ filter, made again for the new engine
     if (was) await audio.play();
-    spSamples = []; spBad = 0; updateStatus();
+    spSamples = []; spBad = 0; updateStatus(); outBufUi();
     return true;
   } catch (e) { console.warn('rebuild failed', e); return false; } finally { rebuilding = false; }
 }
@@ -8129,7 +8157,9 @@ if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator
 $('speedFix').onclick = async () => { if (!(await rebuildAudio())) await repairOutput(); $('speedWarn').hidden = true; spLast = Date.now(); };
 $('speedReload').onclick = () => location.reload();
 
+let outBufFor = null;
 function updateStatus() {
+  if (ctx !== outBufFor) { outBufFor = ctx; outBufUi(); }   // (the amount the browser really gave, once per output)
   const live = !audio.paused || !!capStream, fs = ctx ? ctx.sampleRate : null, ld = liveLoad != null && live ? liveLoad : loadPct;
   $('status').textContent = ctx ? `${(fs / 1000).toFixed(1)} kHz${UPN > 1 ? ` (${(fs / UPN / 1000).toFixed(1)} kHz で処理 → ${UPN}倍アップサンプリング)` : ''}${devRate ? ` (機器 ${(devRate / 1000).toFixed(1)} kHz)` : ''} · ${mode}${audio.direct ? ' · 曲を直接処理' : ''}` + (ld != null ? ` · 負荷 約${ld.toFixed(0)}%` : '') + (limDb < -0.05 && live ? ` · 音割れ防止 ${limDb.toFixed(1)} dB` : '') : '未起動';
   // sustained overload: the audio breaks up into noise on this device; say so and what to do
@@ -8168,7 +8198,7 @@ async function startShare() {   // web page: the browser's own "share a tab" pic
   try { await useStream(stream, 'タブの音'); } catch (e) { capUi('取り込めませんでした: ' + (e && e.message ? e.message : e), capKind === 'tab' && !!capStream, 'tab'); }
 }
 async function useStream(stream, title, kind) {
-  await initAudio(); stopCapture(true); audio.pause();
+  await initAudio(undefined, true); stopCapture(true); audio.pause();
   capKind = kind || 'tab'; capStream = stream; capSrc = ctx.createMediaStreamSource(new MediaStream(stream.getAudioTracks())); capSrc.connect(inGain);
   const tr = stream.getAudioTracks()[0]; if (tr) tr.onended = () => stopCapture(false);
   for (const v of stream.getVideoTracks()) v.onended = () => stopCapture(false);     // "stop sharing" in the browser bar
@@ -9986,7 +10016,7 @@ $('pcFile').onchange = async (ev) => {
 // Kept under LS + '-presets', so the settings file takes them along. The HRTF file and the head size are the listener's
 // own and stay shared; what belongs to this screen or this device (layout, PC devices, upsampling) is never switched.
 const LS_PRESETS = LS + '-presets';
-const PRESET_SKIP = new Set(['playerMode', 'libClosed', 'easyClosed', 'lockFx', 'bypass', 'upsample', 'pc_in', 'pc_out', 'protoOk', 'room_rt',
+const PRESET_SKIP = new Set(['playerMode', 'libClosed', 'easyClosed', 'lockFx', 'bypass', 'upsample', 'outBuf', 'pc_in', 'pc_out', 'protoOk', 'room_rt',
   'cer15', 'roomPc4', 'hrName', 'head_a', 'headOn', '_hrEars']);
 let presets = { active: '', items: [] };
 try { const p = JSON.parse(localStorage.getItem(LS_PRESETS) || 'null'); if (p && Array.isArray(p.items)) presets = { active: p.active || '', items: p.items.filter((x) => x && x.id && x.s) }; } catch (e) { /* none */ }
