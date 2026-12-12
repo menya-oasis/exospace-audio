@@ -1817,6 +1817,8 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       this.eh = h; this.ebL = new Float64Array(h); this.ebR = new Float64Array(h); this.ep = 0;
       this.airS = new Float64Array(16); this.shS = new Float64Array(8);
       this.tSamp = new Float64Array(8); this.gains = new Float64Array(8); this.wgrp = new Float64Array(8);
+      this.tT = new Float64Array(8); this.gT = new Float64Array(8); this.ramp = false; this.aR = 1.0 - Math.exp(-1.0 / (0.03 * fs));   // slider moves glide (30 ms)
+      this.plus = false; this.rearS = new Float64Array(16); this.aRear = Math.exp(-2.0 * PI * 2500.0 / fs);
       // late field
       this.fdnDel0 = Int32Array.from(P14_F_MS, (m) => rintDelay(m, fs));
       this.fh = Math.max(16384, Math.ceil(67.31 * 1.60 * fs / 1000.0) + 1024);
@@ -1851,9 +1853,14 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       this.p13.set(gm, ft, fv, this.sens);
       // new reflections: times and gains
       let ts = (0.5 + ft) * (1.0 + 0.45 * fv) / 1.225; ts = Math.min(Math.max(ts, 0.6), 1.6);
-      for (let k = 0; k < 8; k++) this.tSamp[k] = P14_ER_T_MS[k] * ts * this.fs / 1000.0;
       const g0 = Math.pow(10.0, this.erDb / 20.0);
-      for (let k = 0; k < 8; k++) this.gains[k] = g0 * P14_ER_REL[k];
+      for (let k = 0; k < 8; k++) { this.tT[k] = P14_ER_T_MS[k] * ts * this.fs / 1000.0; this.gT[k] = g0 * P14_ER_REL[k]; }
+      if (this.first) { this.tSamp.set(this.tT); this.gains.set(this.gT); this.ramp = false; } else this.ramp = true;
+      // improved version (switch): reflections reach both ears from a mix of both channels, the listener's head size,
+      // rear reflections a little darker above 2.5 kHz (front / back cue). Off = the PC's Pro 14 v2.
+      this.plus = !!prm.p14v2_plus;
+      const ha = this.plus ? headRadiusOf(prm) : 0.0875;
+      for (let k = 0; k < 8; k++) { const th = P14_ER_AZ[k] * PI / 180.0; let lat = Math.abs(th); if (lat > PI / 2) lat = PI - lat; this.itd[k] = ha / 343.0 * (lat + Math.sin(lat)) * this.fs; }
       const w = pro13Weights(gm); let ms = 0;
       for (let k = 0; k < 8; k++) { this.wgrp[k] = 1.0 + 0.5 * (k < 3 ? w[0] : (k < 6 ? w[1] : w[2])); ms += this.wgrp[k] * this.wgrp[k]; }
       ms /= 8; for (let k = 0; k < 8; k++) this.wgrp[k] /= Math.sqrt(ms);
@@ -1878,6 +1885,15 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     _er(xl, xr, out) {
       const hist = this.eh, ptr = this.ep, tl = this.p13.env.twL, tr = this.p13.env.twR;
       this.ebL[ptr] = xl; this.ebR[ptr] = xr;
+      if (this.ramp) {
+        const a = this.aR; let done = true;
+        for (let k = 0; k < 8; k++) {
+          this.tSamp[k] += a * (this.tT[k] - this.tSamp[k]); this.gains[k] += a * (this.gT[k] - this.gains[k]);
+          if (Math.abs(this.tT[k] - this.tSamp[k]) > 1e-3 || Math.abs(this.gT[k] - this.gains[k]) > 1e-7 * (1 + Math.abs(this.gT[k]))) done = false;
+        }
+        if (done) { this.tSamp.set(this.tT); this.gains.set(this.gT); this.ramp = false; }
+      }
+      const plus = this.plus;
       const wl = 1.0 - tl * this.sens * 0.45, wr = 1.0 - tr * this.sens * 0.45;
       let sl = 0.0, sr = 0.0;
       for (let k = 0; k < 8; k++) {
@@ -1885,15 +1901,27 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
         let dl, dr;
         if (sd === 0.0) { dl = d0; dr = d0; } else if (sd > 0.0) { dl = d0; dr = d0 + this.itd[k]; } else { dl = d0 + this.itd[k]; dr = d0; }
         let di = Math.trunc(dl), fr = dl - di;
-        const xL = this.ebL[(ptr - di + hist) % hist] * (1.0 - fr) + this.ebL[(ptr - di - 1 + hist) % hist] * fr;
+        let xL = this.ebL[(ptr - di + hist) % hist] * (1.0 - fr) + this.ebL[(ptr - di - 1 + hist) % hist] * fr;
+        if (plus) {                                  // the reflection's source: 70 % its own side, 30 % the other (mono: unchanged)
+          const oL = this.ebR[(ptr - di + hist) % hist] * (1.0 - fr) + this.ebR[(ptr - di - 1 + hist) % hist] * fr;
+          xL = sd < 0.0 ? 0.3 * xL + 0.7 * oL : (sd > 0.0 ? 0.7 * xL + 0.3 * oL : 0.5 * (xL + oL));
+        }
         di = Math.trunc(dr); fr = dr - di;
-        const xR = this.ebR[(ptr - di + hist) % hist] * (1.0 - fr) + this.ebR[(ptr - di - 1 + hist) % hist] * fr;
+        let xR = this.ebR[(ptr - di + hist) % hist] * (1.0 - fr) + this.ebR[(ptr - di - 1 + hist) % hist] * fr;
+        if (plus) {
+          const oR = this.ebL[(ptr - di + hist) % hist] * (1.0 - fr) + this.ebL[(ptr - di - 1 + hist) % hist] * fr;
+          xR = sd < 0.0 ? 0.3 * oR + 0.7 * xR : (sd > 0.0 ? 0.7 * oR + 0.3 * xR : 0.5 * (xR + oR));
+        }
         const a = this.airA[k];
         let yl = a * this.airS[2 * k] + (1.0 - a) * xL; this.airS[2 * k] = yl;
         let yr = a * this.airS[2 * k + 1] + (1.0 - a) * xR; this.airS[2 * k + 1] = yr;
         if (sd > 0.0) { const s = this.shA[k] * this.shS[k] + (1.0 - this.shA[k]) * yr; this.shS[k] = s; yr = this.lf[k] * s + this.hf[k] * (yr - s); }
         else if (sd < 0.0) { const s = this.shA[k] * this.shS[k] + (1.0 - this.shA[k]) * yl; this.shS[k] = s; yl = this.lf[k] * s + this.hf[k] * (yl - s); }
-        if (this.rear[k] > 0.0) { yl *= 0.85; yr *= 0.85; }
+        if (this.rear[k] > 0.0) {
+          if (plus) { const ar = this.aRear, rs = this.rearS; rs[2 * k] = ar * rs[2 * k] + (1.0 - ar) * yl; rs[2 * k + 1] = ar * rs[2 * k + 1] + (1.0 - ar) * yr;
+            yl = rs[2 * k] + 0.6 * (yl - rs[2 * k]); yr = rs[2 * k + 1] + 0.6 * (yr - rs[2 * k + 1]); }   // -4.4 dB above 2.5 kHz
+          yl *= 0.85; yr *= 0.85;
+        }
         sl += yl * gk * wl * this.wgrp[k]; sr += yr * gk * wr * this.wgrp[k];
       }
       this.ep = (ptr + 1) % hist;
@@ -3075,8 +3103,8 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       this.e = new Float64Array(256); this.lx = new Float64Array(256); this.rx = new Float64Array(256); this.o2 = new Float64Array(2);
     }
     get busy() { return !!(this.cer || this.old || this.k !== 1.0); }
-    process(n, inL, inR, outL, outR, sn, mix) {
-      const fs = this.fs, nf = Math.max(1, Math.trunc(A8_CER_FADE_S * fs));
+    process(n, inL, inR, outL, outR, sn, mix, mix0) {          // mix0: the value at the start of the block (ramped to mix)
+      const fs = this.fs, nf = Math.max(1, Math.trunc(A8_CER_FADE_S * fs)), m0 = mix0 === undefined ? mix : mix0;
       if (this.e.length < n) { this.e = new Float64Array(n); this.lx = new Float64Array(n); this.rx = new Float64Array(n); }
       let c = this.cer;
       if (sn.cer > 0.0) {
@@ -3112,7 +3140,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
         if (fade) this.cerIn += n;
       }
       let pd = 0.0, pt = 0.0;
-      for (let i = 0; i < n; i++) { lx[i] *= mix; rx[i] *= mix; const dl = outL[i], dr = outR[i], tl = dl + lx[i], tr = dr + rx[i]; pd += dl * dl + dr * dr; pt += tl * tl + tr * tr; }
+      for (let i = 0; i < n; i++) { const mi = m0 + (mix - m0) * (i + 1) / n; lx[i] *= mi; rx[i] *= mi; const dl = outL[i], dr = outR[i], tl = dl + lx[i], tr = dr + rx[i]; pd += dl * dl + dr * dr; pt += tl * tl + tr * tr; }
       pd /= n; pt /= n;
       let gTgt = 1.0;
       if (c && mix > 1e-4) {                       // (原音: nothing added, so no compensation either, at once)
@@ -3202,7 +3230,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       const maxD = Math.max(...this.fdnDly) + A8_FDN_MOD_MAX * 1e-3 * fs + 4.0;
       this.fdnLen = a8Pow2(Math.ceil(maxD) + 2); this.fdnMask = this.fdnLen - 1; this.fdnBuf = new Float64Array(A8_N_FDN * this.fdnLen);
       this.fdnY = new Float64Array(16); this.fdnW = new Float64Array(16); this.fdnLp = new Float64Array(16);
-      this.lfoPh = Float64Array.from({ length: 16 }, (_, j) => (j * 0.6180339887) % 1.0); this.lfoOff = new Float64Array(16);
+      this.lfoPh = Float64Array.from({ length: 16 }, (_, j) => (j * 0.6180339887) % 1.0); this.lfoOff = new Float64Array(16); this.lfoD = new Float64Array(16); this.erSs = new Float64Array(A8_N_ER);
       const sc4 = (r) => { const v = a8Hadamard(r, 16); for (let i = 0; i < 16; i++) v[i] *= 0.25; return v; };
       this.fdnInM = sc4(3); this.fdnInS = sc4(10); this.fdnOutL = sc4(5); this.fdnOutR = sc4(6);
       this.umLp = new Float64Array(15); this.umEnv = new Float64Array(12); this.umG = new Float64Array(6).fill(1.0);
@@ -3234,7 +3262,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       for (const k of A8_CH_KEYS) c[k] = chValue(prm, k, k in D ? D[k] : num(k, A8_CORE_DEFAULTS[k]));
       return c;
     }
-    set(prm) { this.setCore(this.config(prm)); }
+    set(prm) { this.plus = !!(prm && prm.air8_plus); this.setCore(this.config(prm)); }
     /** the core's own configuration (A8_CORE_DEFAULTS keys); Pro 20 drives its AIR5 room through this */
     setCore(c) {
       const sig = JSON.stringify(c);
@@ -3404,7 +3432,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       let lpM = this.lpState[0], lpS = this.lpState[1], hfM = this.lpState[2], hfS = this.lpState[3];
       let envF = this.envState[0], envS = this.envState[1], duck = this.envState[2];
       let n = this.n, lc = this.lc;
-      const nEr = A8_N_ER, nAir = A8_N_AIR, twoPi = 2.0 * PI;
+      const nEr = A8_N_ER, nAir = A8_N_AIR, twoPi = 2.0 * PI, plus = !!this.plus, erSs = this.erSs, lfoD = this.lfoD;
       const frac = (buf, mask, pos) => { const i0 = Math.floor(pos), fr = pos - i0; return buf[i0 & mask] * (1.0 - fr) + buf[(i0 + 1) & mask] * fr; };
       for (let i = 0; i < nsamp; i++) {
         const xl = inL[i], xr = inR[i];
@@ -3446,7 +3474,8 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
           erSt[e6 + 4] = wf; erSt[e6 + 5] = yf;
           yn *= erTab[t + E_GN]; yf *= erTab[t + E_GF];
           if (erTab[t + E_SIDE] > 0.0) { oR += yn; oL += yf; } else { oL += yn; oR += yf; }
-          const xs = ssBuf[(n - Math.trunc(dn)) & smMask] * erTab[t + E_GS];
+          let xs = ssBuf[(n - Math.trunc(dn)) & smMask] * erTab[t + E_GS];
+          if (plus) { erSs[k] += aw * (xs - erSs[k]); xs = erSs[k]; }   // improved: the side part through the same wall filter
           oL += xs; oR -= xs;
         }
         let erL = oL * erG, erR = oR * erG;
@@ -3462,8 +3491,12 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
         for (let j = 0; j < 4; j++) { const d = apLen[j], slot = n % d, idx = j * apStride + slot, wd = apBuf[idx], w = fm + apG * wd, y = -apG * w + wd; apBuf[idx] = w; fm = y; }
         for (let j = 4; j < 8; j++) { const d = apLen[j], slot = n % d, idx = j * apStride + slot, wd = apBuf[idx], w = fsd + apG * wd, y = -apG * w + wd; apBuf[idx] = w; fsd = y; }
         if ((lc % A8_LFO_STEP) === 0) {
-          for (let j = 0; j < 16; j++) { lfoPh[j] += lfoInc[j] * A8_LFO_STEP; lfoPh[j] -= Math.floor(lfoPh[j]); lfoOff[j] = modDepth * Math.sin(twoPi * lfoPh[j]); }
+          for (let j = 0; j < 16; j++) {
+            lfoPh[j] += lfoInc[j] * A8_LFO_STEP; lfoPh[j] -= Math.floor(lfoPh[j]); const v = modDepth * Math.sin(twoPi * lfoPh[j]);
+            if (plus) lfoD[j] = (v - lfoOff[j]) / A8_LFO_STEP; else { lfoOff[j] = v; lfoD[j] = 0.0; }   // improved: glide over the 16 samples
+          }
         }
+        if (plus) for (let j = 0; j < 16; j++) lfoOff[j] += lfoD[j];
         for (let j = 0; j < 16; j++) {
           const rd = n - (fdnDly[j] + lfoOff[j]), i0 = Math.floor(rd), fr = rd - i0, row = j * fdnLen;
           const c0 = -fr * (fr - 1.0) * (fr - 2.0) * (1.0 / 6.0), c1 = (fr + 1.0) * (fr - 1.0) * (fr - 2.0) * 0.5, c2 = -(fr + 1.0) * fr * (fr - 2.0) * 0.5, c3 = (fr + 1.0) * fr * (fr - 1.0) * (1.0 / 6.0);
@@ -4158,7 +4191,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     const sec = [[(alpha * K + beta) / den, (beta - alpha * K) / den, 0.0, 1.0, (beta - K) / den, 0.0]];
     sec.push(isNear ? A8_ID.slice() : a8Hshelf(fs, A8_SHELF_HZ, -hm.hfDb * Math.abs(Math.sin(lat * PI / 180.0)), 1.0));
     const c = Math.cos(az * PI / 180.0), rw = Math.max(0.0, -c), fw = Math.max(0.0, c), E = hm.eq;
-    sec.push(a8Peq(fs, 1200.0, E * rw, 1.0)); sec.push(a8Peq(fs, 4000.0, -E * rw + 0.5 * E * fw, 1.0));
+    sec.push(a8Peq(fs, 1200.0, E * rw, 1.0)); sec.push(a8Peq(fs, 4000.0, -E * rw + (hm.plus && hm.hrtf ? 0.0 : 0.5 * E * fw), 1.0));   // improved: no front 4 kHz lift on top of a personal HRTF
     sec.push(a8Peq(fs, 11000.0, E * rw, 1.0)); sec.push(a8Peq(fs, 420.0, 0.5 * E * fw, 1.0));
     const wear = isNear ? 1.0 : 1.0 - 0.5 * Math.min(1.0, Math.abs(lat) / 30.0);
     const sc = hm.hrtf ? clip(Math.abs(el) / 30.0 + rw, 0.0, 1.0) : 1.0;
@@ -4293,7 +4326,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       const raw19 = (k) => (k === 'cer' || k === 'cer_ms' || k === 'cer_comp' || k === 'amb_delay_ms') ? p20(k) : num(prm['pro19_' + k], P19_DEFAULTS[k]);
       const f = (k) => (pr && k in pr ? pr[k] : raw19(k));
       const bloomCore = this._bloomCore(prm, f('er_profile'));
-      const key = { v19: Object.keys(P19_DEFAULTS).map(f), v20: Object.keys(P20_DEFAULTS).map(p20), head: headRadiusOf(prm), bloomCore };
+      const key = { v19: Object.keys(P19_DEFAULTS).map(f), v20: Object.keys(P20_DEFAULTS).map(p20), head: headRadiusOf(prm), bloomCore, plus: !!prm.pro20_plus };
       const sig = JSON.stringify(key);
       if (sig === this.sig && this.sn) return;
       this.sig = sig;
@@ -4301,7 +4334,8 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       const extract = clip(f('extract'), 0.0, 1.0), low = clip(f('low_hz'), 20.0, 1000.0);
       const lowgate = new Float64Array(nb);
       for (let k = 0; k < nb; k++) { const v = clip((fr[k] - 0.6 * low) / (0.4 * low), 0.0, 1.0); lowgate[k] = v * v * (3.0 - 2.0 * v); }
-      const tauS = clip(f('smooth_ms'), 5.0, 300.0) * 1e-3, trim = Math.pow(10.0, f('wet_trim_db') / 20.0), fsm = clip(f('fsmooth'), 0.0, 2.0), df = fs / N;
+      const tauS = clip(f('smooth_ms'), 5.0, 300.0) * 1e-3, trim = Math.pow(10.0, f('wet_trim_db') / 20.0), df = fs / N;
+      let fsm = clip(f('fsmooth'), 0.0, 2.0); if (prm.pro20_plus && fsm === 0.0) fsm = 0.75;   // improved version: 0.75 ERB smoothing of the split gains
       let fsLo = null, fsHi = null, fsW = null;
       if (fsm > 0.0) {
         fsLo = new Int32Array(nb); fsHi = new Int32Array(nb); fsW = new Float64Array(nb);
@@ -4325,10 +4359,10 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
         cer: clip(f('cer'), 0.0, 1.5), cerMs: clip(f('cer_ms'), 5.0, 20.0), cerComp: clip(f('cer_comp'), 0.0, 1.0),
         ambDly: clip(p20('amb_delay_ms'), 0.0, 40.0) * 1e-3 * fs, spkDeg: clip(p20('spk_deg'), 20.0, 60.0), centerDb: clip(p20('center_db'), -9.0, 6.0),
         autoAmb: clip(p20('auto_amb'), 0.0, 1.0), ambTarget: clip(p20('amb_target'), 0.02, 0.8), autoGmax: Math.pow(10.0, clip(p20('auto_max_db'), 0.0, 12.0) / 20.0),
-        lfsan: clip(p20('lfsan'), 0.0, 2.0), lfsanR0: clip(p20('lfsan_r0'), 3.0, 12.0), headA: headRadiusOf(prm),
+        lfsan: clip(p20('lfsan'), 0.0, 2.0), lfsanR0: clip(p20('lfsan_r0'), 3.0, 12.0), headA: headRadiusOf(prm), plus: !!prm.pro20_plus,
       };
       const q = this.sn;
-      q.rigKey = [q.layout, q.rear, q.head, q.hfDb, q.notch, q.n2, q.p1, q.rearEq, q.notchHz, q.spkDeg, q.centerDb, q.headA].join('|');
+      q.rigKey = [q.layout, q.rear, q.head, q.hfDb, q.notch, q.n2, q.p1, q.rearEq, q.notchHz, q.spkDeg, q.centerDb, q.headA, q.plus].join('|');
       this.bloom.setCore(bloomCore);
     }
     /** main_engine's AIR bridge for the room (space_density = fdn_mix x 3, pro15_*, ch couplings) + Pro19's room profile */
@@ -4356,7 +4390,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       const key = sn.rigKey;
       if (key === this.rigKey && this.rigs) return this.rigs;
       const fs = this.fs, hrtf = sn.notchHz > 0.0;
-      const hm = { fs, head: sn.head, hfDb: sn.hfDb, pinna: 0.6 * sn.notch, n2: sn.n2, p1: sn.p1, eq: sn.rearEq, notch0: hrtf ? sn.notchHz : 7500.0, hrtf, headA: sn.headA };
+      const hm = { fs, head: sn.head, hfDb: sn.hfDb, pinna: 0.6 * sn.notch, n2: sn.n2, p1: sn.p1, eq: sn.rearEq, notch0: hrtf ? sn.notchHz : 7500.0, hrtf, headA: sn.headA, plus: sn.plus };
       const fg = geomspace(100.0, 12000.0, 96), wg = Array.from(fg, (v) => 2.0 * PI * v / fs);
       const pw = (az, el, ear, pre) => { const ch = p19Chain(hm, az, el, ear); return wg.map((w) => p19Tf(ch, pre || 0.0, w)); };
       const spk = sn.spkDeg, mean = (a) => a.reduce((s, v) => s + v, 0.0) / a.length;
@@ -4693,6 +4727,8 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
           const sos = this._lp(sn.lowBp), lol = B.lol, lor = B.lor; p19Sos(sos, 1, this.bpZ[0], al, lol, n); p19Sos(sos, 1, this.bpZ[1], ar, lor, n);
           ahl = B.ahl; ahr = B.ahr; low = B.low;
           for (let i = 0; i < n; i++) { ahl[i] = al[i] - lol[i]; ahr[i] = ar[i] - lor[i]; lol[i] = 0.5 * (lol[i] + lor[i]); }
+          if (sn.plus) { const d = 2 + Math.round(sn.ambDly); if (this.dly.lo.d !== d) this.dly.lo = new P19Delay(d); }   // improved: the low band arrives with the rest
+          else if (this.dly.lo.d !== 2) this.dly.lo = new P19Delay(2);
           this.dly.lo.run(lol, low, n);
         }
         const inp = this._condition(ahl, ahr, n, sn);
@@ -5561,7 +5597,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   function roomConvPlan(h, B) {
     const nTaps = h[0][0].length, layout = rmLayout(nTaps, B), tiers = [];
     for (const t of layout) {
-      const P = t.P, K = P + 1, H = new Float64Array(t.n * 4 * K * 2);          // [j][s*2+e][k] (re, im)
+      const P = t.P, K = P + 1, H = new Float32Array(t.n * 4 * K * 2);          // [j][s*2+e][k] (re, im); 32-bit: half the memory, ~-140 dB
       for (let j = 0; j < t.n; j++) for (let s = 0; s < 2; s++) for (let e = 0; e < 2; e++) {
         const seg = new Float64Array(2 * P), a = t.off + j * P, b = Math.min(a + P, nTaps);
         for (let i = a; i < b; i++) seg[i - a] = h[s][e][i];
@@ -5579,7 +5615,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       this.hl = new Float64Array(2 * pmax); this.hr = new Float64Array(2 * pmax); this.nblk = 0;
       this.tiers = plan.tiers.map((t) => {
         const P = t.P, K = P + 1, M = 2 * P;
-        return { P, K, M, off: t.off, n: t.n, H: t.H, fdl: new Float64Array(t.n * 2 * K * 2), head: 0, per: P / this.B,
+        return { P, K, M, off: t.off, n: t.n, H: t.H, fdl: new Float32Array(t.n * 2 * K * 2), head: 0, per: P / this.B,
           zr: new Float64Array(M), zi: new Float64Array(M), yl: new Float64Array(K * 2), yr: new Float64Array(K * 2),
           pend: [new Float64Array(2 * P), new Float64Array(2 * P)], job: null };
       });
@@ -5717,8 +5753,14 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     _hop() {
       const N = this.N, H = this.H, nb = N / 2 + 1, a = this.a, b = 1 - a;
       this.inL.copyWithin(0, H); this.inR.copyWithin(0, H); this.inL.set(this.pendL, N - H); this.inR.set(this.pendR, N - H);
-      for (let i = 0; i < N; i++) { this.lr[i] = this.inL[i] * this.win[i]; this.li[i] = 0; this.rr[i] = this.inR[i] * this.win[i]; this.ri[i] = 0; }
-      rmFft(this.lr, this.li, false); rmFft(this.rr, this.ri, false);
+      // one complex FFT of z = L + jR, then split: L = (Z[k] + conj Z[N-k]) / 2, R = (Z[k] - conj Z[N-k]) / 2j (half the work)
+      const zr = this.lr, zi = this.li, rr = this.rr, ri = this.ri;
+      for (let i = 0; i < N; i++) { zr[i] = this.inL[i] * this.win[i]; zi[i] = this.inR[i] * this.win[i]; }
+      rmFft(zr, zi, false);
+      for (let k = 0; k < nb; k++) {
+        const k2 = (N - k) % N, ar = zr[k], ai = zi[k], br = zr[k2], bi = zi[k2];
+        rr[k] = 0.5 * (ai + bi); ri[k] = -0.5 * (ar - br); zr[k] = 0.5 * (ar + br); zi[k] = 0.5 * (ai - bi);
+      }
       for (let k = 0; k < nb; k++) {
         const Lr = this.lr[k], Li = this.li[k], Rr = this.rr[k], Ri = this.ri[k];
         this.pll[k] = a * this.pll[k] + b * (Lr * Lr + Li * Li); this.prr[k] = a * this.prr[k] + b * (Rr * Rr + Ri * Ri);
@@ -6467,7 +6509,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   };
   Engine.prototype._processAlt = function (inL, inR, outL, outR, n) {
     const alt = this.alt, w = this.w2, s = this.s2, shaper = this.shaper, replaces = !!alt.replaces;
-    const mixStep = this.mixStep;
+    const mixStep = this.mixStep, cerMix0 = this.mixBypass * this.mixSpace * this.gainNow;
     let bl = null, br = null;
     if (alt.block) {                                       // AIR8: block-based (coherence filter, centre reflections, LFSan)
       if (!this.tmpL || this.tmpL.length < n) { this.tmpL = new Float64Array(n); this.tmpR = new Float64Array(n); }
@@ -6496,7 +6538,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     const cs = this.cerSn;                                 // centre early reflections on the whole output (Pro 14 v2)
     if ((cs && cs.cer > 0) || (this.cerStage && this.cerStage.busy)) {
       if (!this.cerStage) this.cerStage = new CerStage(this.fs);
-      this.cerStage.process(n, inL, inR, outL, outR, cs || { cer: 0 }, this.mixBypass * this.mixSpace * this.gainNow);
+      this.cerStage.process(n, inL, inR, outL, outR, cs || { cer: 0 }, this.mixBypass * this.mixSpace * this.gainNow, cerMix0);
     }
   };
   WetShaper.exact = false;
@@ -6953,6 +6995,7 @@ const DEFAULTS = {
   p21_air_db_per_m: [0.0, 0.01, 0.04, 0.10],
   eq_first: true, eq_engine: 'min', pc_hpf: '', pc_phase: '', pc_window: '', pc_taps: '', pcfir: { taps: 43200, window_idx: '1', kaiser_beta: 8.6, hpf: 20.0, lpf: 20000.0, filter_ver: 2, interp_mode: 'hermite', phase_mode: 'pure', norm_mode: 'off', h4_ha_weight: 1.0, h4_pa_depth: 1.0, h5_min_hz: 80.0, mix_mode: 'avg' },
   ex_enabled: false, ex_mode: 'standard', room_material: 'standard', room_version: 4, room_layout: '3-2', room_rt: 0,
+  p14v2_plus: false, pro20_plus: false, air8_plus: false,
   tu_pre: 'off', tu_pow: 'off', tu_mem_pre: '12ax7', tu_mem_pow: '300b', tu_master_drive: 1.0, tube_mode: 'transparent',
   snell_enabled: false, snell_dist: 70, snell_dT: 5, snell_layer_m: 10, snell_h_src: 3, snell_h_ear: 1.6, snell_level_comp: true, snell_link_air: true,
   iso_air_enabled: false, air_hpa: 1013,
@@ -9522,6 +9565,12 @@ document.addEventListener('change', (ev) => {
   setKey(t.dataset.k, v, null); t.value = fmtNum(t.dataset.k, S[t.dataset.k]);
 });
 document.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target && ev.target.type === 'number') ev.target.blur(); });
+// the improved versions (Gemini's proposals), one switch per mode; off = the PC's sound
+const MODE_PLUS = {
+  pro14v2: ['p14v2_plus', '片側に振った楽器の反射も両耳に届くようにします (反射の元を自分の側 7 割・反対側 3 割に。ボーカルなど左右で同じ音の反射は変わりません)。反射の左右の時間差に自分の頭の大きさを使い、後ろからの反射は 2.5 kHz より上を少し暗くします (前後の聞き分け)。'],
+  pro20: ['pro20_plus', '個人の HRTF を使っているときは、正面の 4 kHz の持ち上げを外します (HRTF と二重にならないように)。分離のゲインを周波数の方向に 0.75 ERB なめらかにして音色の凸凹を減らし、響きの低域 (120 Hz 以下) を響きの遅れに合わせます。'],
+  air8: ['air8_plus', '横に振れた成分の初期反射にも、壁で高域が減る処理を掛けます (シャリつきを抑える)。残響の揺れを、16 サンプルごとの段差からなめらかな変化にします。'],
+};
 function renderMode() {
   if (!MODES[S.mode]) S.mode = 'pro11v4';
   const M = curMode(), box = $('modeCtl');
@@ -9542,6 +9591,9 @@ function renderMode() {
     let add = (html) => box.insertAdjacentHTML('beforeend', html);
     const addMore = (html) => $('modeMore').insertAdjacentHTML('beforeend', html);
     const main = new Set(M.ctl);
+    const PL = MODE_PLUS[S.mode];
+    if (PL) $('modeEasy').insertAdjacentHTML('beforeend', `<div class="sw"><div class="t"><b>改良版 (Gemini の提案)</b><span>${PL[1]} 切ると PC版と同じ音です。</span></div><button class="tog" id="plusOn" aria-pressed="false" aria-label="改良版"></button></div>`);
+    if (PL) $('plusOn').onclick = () => { S[PL[0]] = !S[PL[0]]; save(); renderMode(); pushParams(); };
     if (M.fdn) add('<div class="sw"><div class="t"><b>残響 (FDN)</b><span>切ると初期反射だけになります。</span></div><button class="tog" id="fdnOn" aria-pressed="true" aria-label="残響"></button></div>');
     if (M.dither) addMore('<div class="sw"><div class="t"><b>聴き手のゆらぎ</b><span>ごくわずかに頭を動かしたように、位置を揺らします。</span></div><button class="tog" id="ditherOn" aria-pressed="false" aria-label="ゆらぎ"></button></div>');
     if (M.extra === 'p21') add('<div class="msg" id="p21info"></div><div class="msg err" id="p21err" hidden></div>');
@@ -9599,6 +9651,7 @@ function renderMode() {
     if (M.dither) $('ditherOn').onclick = () => { S.pro17_dither_on = !S.pro17_dither_on; syncUi(); save(); pushParams(); };
   }
   if (M.dither) $('ditherOn').setAttribute('aria-pressed', String(!!S.pro17_dither_on));
+  if (MODE_PLUS[S.mode] && $('plusOn')) $('plusOn').setAttribute('aria-pressed', String(!!S[MODE_PLUS[S.mode][0]]));
   if (M.fdn) $('fdnOn').setAttribute('aria-pressed', String(!!S.fdn_enabled));
   if (M.extra === 'p21') renderWalls();
   if (M.extra === 'room') {
