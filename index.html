@@ -134,8 +134,8 @@ input[type=range] { width: 100%; min-width: 0; accent-color: var(--wall); height
   body.colDrag { cursor: col-resize; user-select: none; }
 }
 /* player mode (phones): the library is the page, a small player stays at the bottom, the sound settings are one tap away */
-.pmSeg { display: inline-grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
-.pmSeg button { border: 0; background: transparent; color: inherit; padding: 5px 12px; min-height: 34px; font: inherit; font-size: 13px; white-space: nowrap; }
+.pmSeg { display: inline-grid; grid-template-columns: repeat(3, auto); border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+.pmSeg button { border: 0; background: transparent; color: inherit; padding: 5px 9px; min-height: 34px; font: inherit; font-size: 13px; white-space: nowrap; }
 .pmSeg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
 .tabs .pmOnly { display: none; }
 .mini { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; background: var(--surface); border-top: 1px solid var(--line);
@@ -166,7 +166,7 @@ body.pm .lib .fh { top: calc(96px + env(safe-area-inset-top, 0px)); background: 
 body.pm #libSec.is-empty #libImport { display: flex; margin: 10px 0 4px; }
 #libSec.is-empty #libQ, #libSec.is-empty #libSongOpts { display: none; }
 /* phones on 「音の設定」: the library is the player tab's page, so it is not repeated above the settings */
-@media (max-width: 999px) { body.pm-set #libSec { display: none; } }
+@media (max-width: 999px) { body.pm-set #libSec { display: none; } body.pm-set:not(.pm-fx) #fxSec { display: none; } body.pm-fx .app > section:not(.player):not(#fxSec) { display: none; } }
 #pmDemoRow { margin-top: -4px; }
 .libSum { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; }
 .libSum::-webkit-details-marker { display: none; }
@@ -267,7 +267,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
 <div class="app">
   <header>
     <h1>ExoSpace Mobile</h1>
-    <div class="pmSeg" id="pmSeg" role="group" aria-label="画面"><button type="button" id="pmPlayer" aria-pressed="false">♪ プレイヤー</button><button type="button" id="pmSettings" aria-pressed="true">⚙ 音の設定</button></div>
+    <div class="pmSeg" id="pmSeg" role="group" aria-label="画面"><button type="button" id="pmPlayer" aria-pressed="false">♪ プレイヤー</button><button type="button" id="pmSettings" aria-pressed="true">⚙ 音の設定</button><button type="button" id="pmFx" aria-pressed="false">✨ エフェクト</button></div>
     <div class="hdr-r"><div class="status num" id="status">未起動</div><a class="applink" id="asmrLink" href="./asmr.html">ExoSpace ASMR へ →</a></div>
   </header>
 
@@ -708,7 +708,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     <div class="msg" id="seasonTxt" role="status"></div>
     <div id="seasonBox"></div>
     <div class="hint">気温・湿度は ROOM・Pro 21・Pro 22 の空気の吸収、昼夜の地面の温度と共通です (PC版と同じ)。</div>
-    <div class="msg" id="atmosTxt" role="status"></div>
+    <div class="msg" id="atmosTxt" role="status" style="white-space:pre-line"></div>
   </section>
 
   <section class="group" aria-label="頭の大きさ" id="headSec">
@@ -771,7 +771,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
         <div class="hint">スマホのブラウザは、ほかのアプリやタブの音を取り込めません (Android の Chrome も iPhone も、取り込みの機能がありません)。
           代わりに、いまの ROOM / Pro22 の設定 (PC方式のEQ・部屋・HRTF・クロスフィードまで) を「インパルス応答」のファイルに書き出せます。
           Android の <b>RootlessJamesDSP</b> (root 化不要) の「コンボルバー」に読み込むと、YouTube アプリなど、スマホで鳴る音の多くに同じ処理が掛かります。
-          EX (倍音) と、ROOM Ver 3/4 の中央スピーカー (音に合わせて中央を取り出す処理) は入りません。iPhone・iPad は、OS の仕様でほかのアプリの音に処理を掛けられないため使えません。</div>
+          エフェクトの昼夜・季節 (空気の吸収) は入ります。EX (倍音)・真空管 (音の大きさで変わる処理) と、ROOM Ver 3/4 の中央スピーカー (音に合わせて中央を取り出す処理) は入りません。iPhone・iPad は、OS の仕様でほかのアプリの音に処理を掛けられないため使えません。</div>
         <div class="ctl"><label for="irDelay">遅れ</label><span></span><select id="irDelay">
           <option value="min">遅れなし (おすすめ・動画とずれない)</option>
           <option value="lin">PC版と同じ位相 (約 0.45 秒遅れる)</option></select></div>
@@ -6679,11 +6679,13 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
         fir = { l, r: rr }; firLen = l.length; }
     }
     const firPlan = () => { const p = roomConvPlan([[fir.l, new Float64Array(fir.l.length)], [new Float64Array(fir.r.length), fir.r]], 128); p.diag = true; return p; };
-    const A = 1e-3, B = 128, N = Math.ceil((r.resp.h[0][0].length + firLen + Math.round(0.1 * fs)) / B) * B;
+    const atLen = o.atmos ? o.atmos.length : 0;
+    const A = 1e-3, B = 128, N = Math.ceil((r.resp.h[0][0].length + firLen + atLen + Math.round(0.1 * fs)) / B) * B;
     const out = [];
     for (const side of [0, 1]) {
       const e = new Engine(fs); e.setParams(o.prm, o.geo, o.cal); if (o.spec) e.setPost(o.spec);
       e.setRoom(mode, roomPlan()); if (fir) e.setEqFir(firPlan(), firDelay);
+      if (o.atmos) { const h = Float64Array.from(o.atmos), z = new Float64Array(h.length), p = roomConvPlan([[h, z], [z, h]], 128); p.diag = true; e.setAtmos(p, true); }
       const yl = new Float64Array(N), yr = new Float64Array(N), xl = new Float64Array(B), xr = new Float64Array(B);
       for (let i = 0; i < N; i += B) {
         xl.fill(0); xr.fill(0); if (i === 0) (side ? xr : xl)[0] = A;
@@ -6722,7 +6724,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   const TU_RISE = Math.pow(0.6, 128 / 2048), TU_FALL = Math.pow(0.98, 128 / 2048);
   class TubeCore {                                     // one stage (one valve), both channels
     constructor(fs, model) { this.fs = fs; this.m = model; this.reset(); }
-    reset() { this.psu = 0; this.lo = [0, 0]; this.prev = [0, 0]; this.dcx = [0, 0]; this.dcy = [0, 0]; this.ring = new Float64Array(16); this.rp = 0; this.sum = 0; }
+    reset() { this.gate = 0; this.psu = 0; this.lo = [0, 0]; this.prev = [0, 0]; this.dcx = [0, 0]; this.dcy = [0, 0]; this.ring = new Float64Array(16); this.rp = 0; this.sum = 0; }
     /** in place on l / r; n a multiple of 128 (any n works). g: makeup gain (0 = legacy: no gain, no DC block) */
     process(l, r, n, master, g, dcR) {
       const m = this.m, off = m.offset, toff = Math.tanh(off), alpha = 0.85, lo = this.lo, prev = this.prev;
@@ -6732,13 +6734,18 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
         this.sum += ss - this.ring[this.rp]; this.ring[this.rp] = ss; this.rp = (this.rp + 1) & 15;
         const cr = Math.sqrt(Math.max(this.sum, 0) / (2 * 2048));
         const a = cr > this.psu ? TU_RISE : TU_FALL; this.psu = a * this.psu + (1 - a) * cr; if (!isFinite(this.psu)) this.psu = 0;
-        const drive = m.drive * master * (1 - this.psu * 0.4);
+        const drive = m.drive * master * (1 - Math.min(1, this.psu) * 0.4);
+        // the PC's hysteresis step (0.02 * sign of the low band's direction) has a fixed size: on quiet music, fades and the
+        // anti-denormal floor it flips every sample and becomes a hiss of about -30 dBFS. It is faded out below -30 dBFS RMS
+        // (square law, like an expander); at normal music levels it is the PC's exactly.
+        const g0 = this.gate, g1 = Math.min(1, (cr / 0.0316) * (cr / 0.0316)), gs = (g1 - g0) / (e - o); this.gate = g1;
         for (let c = 0; c < 2; c++) {
           const b = c === 0 ? l : r; let lp = lo[c], pv = prev[c], dx = this.dcx[c], dy = this.dcy[c];
+          let gt = g0;
           for (let i = o; i < e; i++) {
-            const x = b[i]; lp = (1 - alpha) * x + alpha * lp;
+            const x = b[i]; lp = (1 - alpha) * x + alpha * lp; gt += gs;
             const hi = x - lp, d = lp - pv; pv = lp;
-            const sg = d > 0 ? 1 : d < 0 ? -1 : 0;
+            const sg = (d > 0 ? 1 : d < 0 ? -1 : 0) * gt;
             let y = (Math.tanh((lp - 0.02 * sg * (1 - Math.abs(lp))) * drive + off) - toff) + (Math.tanh(hi * drive + off) - toff);
             if (g > 0) { y *= g; const z = y - dx + dcR * dy; dx = y; dy = z; y = z; }
             b[i] = y;
@@ -6887,7 +6894,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     out.push(`季節: ${atSeason(atF(c, 'air_temp'), atF(c, 'air_humidity'))}・100 m 先の音なら 4 kHz が ${a100[0]} dB、10 kHz が ${a100[1]} dB 減る空気`);
     if (atB(c, 'iso_air_enabled')) {
       const plan = atPlan(c, fs, roomDist, skipIndoor);
-      if (!plan || !plan.useAir) out.push('空気の吸収: このモードは自前の空気のモデルを使うので、重ねません');
+      if (!plan || !plan.useAir) out.push('空気の吸収: いまの空間モード (ROOM・Pro 21・Pro 22) は自前の空気の吸収を持っているので、昼夜が切のときは重ねません');
       else {
         const a = [1000, 4000, 10000].map((f) => (atAirDb(f, c) * plan.airD).toFixed(2));
         out.push(`空気の吸収: ${atB(c, 'snell_enabled') ? '音源までの距離' : '部屋の距離'} ${plan.airD.toFixed(1)} m → 1 kHz ${a[0]} dB・4 kHz ${a[1]} dB・10 kHz ${a[2]} dB 減ります`);
@@ -6899,12 +6906,11 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   class AtmosStage {
     constructor(fs) { this.fs = fs; this.st = new EqFirStage(fs); this.st.fadeN = 2048; this.dying = false; this.ol = null; this.or = null; }
     get active() { return this.st.active; }
-    set(plan) {
-      if (plan) { this.dying = false; this.st.set(plan, 0); return; }
+    static ident() { const d = new Float64Array(1), z = new Float64Array(1); d[0] = 1; const p = roomConvPlan([[d, z], [z, d]], 128); p.diag = true; return p; }
+    set(plan, now) {
+      if (plan) { if (!this.st.active && !now) this.st.set(AtmosStage.ident(), 0); this.dying = false; this.st.set(plan, 0); if (now) this.st.old = null; return; }
       if (!this.st.active || this.dying) return;
-      const d = new Float64Array(1), z = new Float64Array(1); d[0] = 1;
-      const p = roomConvPlan([[d, z], [z, d]], 128); p.diag = true;
-      this.st.set(p, 0); this.dying = true;
+      this.st.set(AtmosStage.ident(), 0); this.dying = true;
     }
     process(l, r, n) {
       if (!this.ol || this.ol.length < n) { this.ol = new Float64Array(n); this.or = new Float64Array(n); this.xl = new Float64Array(n); this.xr = new Float64Array(n); }
@@ -6913,7 +6919,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       if (this.dying && !this.st.old) { this.st.conv = null; this.dying = false; }
     }
   }
-  Engine.prototype.setAtmos = function (plan) { if (!this.atmos) this.atmos = new AtmosStage(this.fs); this.atmos.set(plan); };
+  Engine.prototype.setAtmos = function (plan, now) { if (!this.atmos) this.atmos = new AtmosStage(this.fs); this.atmos.set(plan, now); };
   return {
     TUBE_MODELS, TubeStage, TubeCore, tubeMakeup, AtmosStage, atPlan, atDesign, atDescribe, atSeason, atGeometry, atShadowDb,
     Engine, Limiter, MODE_CLASSES, buildSpeakerIr, EqFirStage, designFirPair, parseEqPc, fpDpss, fpRfft, fpIrfft, fpPchip, fpWindow, ExStage, exHilbert, exButterHp2,
@@ -7995,7 +8001,7 @@ function buildParams() {
   prm.notch_hz = nh; prm.pinna_notch_base_hz = nh; prm.air4_notch_hz = nh; if (nh) prm.pro19_notch_hz = nh;
   const ha = headA(); if (ha) { prm.head_a = ha; prm.bauer_radius = ha; prm.p21_head_radius = ha; }   // the listener's own head
   prm.air_pressure = (Number(S.air_hpa) || 1013.25) * 100;
-  prm.tu_mk = [S.tu_pre, S.tu_pow].map((k) => tubeMk(k, Number(S.tu_master_drive) || 1));
+  prm.tu_mk = String(S.tube_mode) === 'legacy' ? [1, 1] : [S.tu_pre, S.tu_pow].map((k) => tubeMk(k, Number(S.tu_master_drive) || 1));
   const geo = resolveGeo();
   const p = DSP.normaliseParams(prm), rs = DSP.rtScale(p);
   const cal = DSP.calibrationScale(p.rt_low * rs, p.rt_high * rs);
@@ -9356,8 +9362,9 @@ const PM_MQ = window.matchMedia('(max-width: 999px)');
 if (S.playerMode === undefined) { S.playerMode = !CAN_SHARE; save(); }   // a phone starts as a player
 function pmOn() { return !!S.playerMode && PM_MQ.matches; }
 function pmApply() {
-  const on = pmOn(); document.body.classList.toggle('pm', on); document.body.classList.toggle('pm-set', !on && PM_MQ.matches);
-  $('pmPlayer').setAttribute('aria-pressed', String(on)); $('pmSettings').setAttribute('aria-pressed', String(!on));
+  const on = pmOn(), fx = !on && PM_MQ.matches && !!S.pmFx; document.body.classList.toggle('pm', on); document.body.classList.toggle('pm-set', !on && PM_MQ.matches);
+  document.body.classList.toggle('pm-fx', fx);
+  $('pmPlayer').setAttribute('aria-pressed', String(on)); $('pmSettings').setAttribute('aria-pressed', String(!on && !fx)); $('pmFx').setAttribute('aria-pressed', String(fx));
   if (on) $('libDet').open = true; else $('libDet').open = !S.libClosed;
   $('mini').hidden = !on; miniSync(); miniTrack(); pmDemoUi();
 }
@@ -9373,8 +9380,9 @@ function miniSync() {
   const sub = $('miniSub'); sub.classList.toggle('warn', !!w);
   sub.textContent = w ? '⚠ ' + (w.id === 'err' ? w.textContent : w.id === 'overload' ? '処理が重すぎます (音の設定で確認)' : '再生速度がずれています (音の設定で確認)') : $('trackSub').textContent;
 }
-$('pmPlayer').onclick = () => { S.playerMode = true; save(); pmApply(); window.scrollTo(0, 0); };
-$('pmSettings').onclick = () => { S.playerMode = false; save(); pmApply(); window.scrollTo(0, 0); };
+$('pmPlayer').onclick = () => { S.playerMode = true; S.pmFx = false; save(); pmApply(); window.scrollTo(0, 0); };
+$('pmSettings').onclick = () => { S.playerMode = false; S.pmFx = false; save(); pmApply(); window.scrollTo(0, 0); };
+$('pmFx').onclick = () => { S.playerMode = false; S.pmFx = true; save(); pmApply(); window.scrollTo(0, 0); };
 $('miniOpen').onclick = npOpen; $('miniPlay').onclick = () => toggle(); $('miniNext').onclick = () => $('next').onclick();
 $('pmAdd').onclick = () => sheet('曲を追加', '', [['フォルダーを取り込む', () => $('addDir').click()], ['ファイルを追加', () => $('files').click()], ['デモ音', () => $('demo').onclick()]]);
 (PM_MQ.addEventListener ? PM_MQ.addEventListener('change', pmApply) : PM_MQ.addListener(pmApply));
@@ -9500,7 +9508,8 @@ const POST_KEYS = new Set(['hrAmt']);
 function setKey(k, v, from) {
   const sp = SPEC[k]; if (!sp || !isFinite(v)) return;
   v = Math.min(sp[2], Math.max(sp[1], v));
-  S[k] = v; if (k === 'r_distance' && S.room_spk_dist !== undefined) delete S.room_spk_dist;   // the room follows the distance slider
+  S[k] = v; if (k === 'r_distance' && S.room_spk_dist !== undefined) delete S.room_spk_dist;
+  if (k === 'snell_dT') S.snell_link_air = true;   // the slider is the linked setting's value   // the room follows the distance slider
   save();
   for (const el of document.querySelectorAll('[data-k="' + k + '"]')) if (el !== from) el.value = el.type === 'range' ? v : fmtNum(k, v);
   if (POST_KEYS.has(k)) { pushPost(false); hrDraw(); renderPostMsgs(); } else pushParams();
@@ -9673,7 +9682,7 @@ $('segDry').onclick = () => { if (S.lockFx) return; S.bypass = true; syncUi(); p
 $('segFx').onclick = () => { S.bypass = false; syncUi(); pushParams(); };
 $('geom').onchange = () => { S.geom = $('geom').value; fillGeom(); S.dist = parseFloat($('dist').value); syncUi(); save(); pushParams(); };
 $('dist').onchange = () => { S.dist = parseFloat($('dist').value); syncUi(); save(); pushParams(); };
-$('reset').onclick = () => { const geom = S.geom, md = S.mode; S = Object.assign({}, DEFAULTS); S.mode = md; if (TABLE.geoms[geom]) S.geom = geom; syncUi(); save(); pushParams(); };
+$('reset').onclick = () => { const geom = S.geom, md = S.mode; S = JSON.parse(JSON.stringify(DEFAULTS)); S.mode = md; if (TABLE.geoms[geom]) S.geom = geom; syncUi(); renderEx(); renderFx(); save(); pushParams(); };
 
 // ---- taps.json from the PC -----------------------------------------------------------------------------------------
 function tapsNote() {
@@ -10181,7 +10190,7 @@ function tubeMk(key, master) {                       // the transparent mode's l
 }
 const tubeOn = () => (S.tu_pre && S.tu_pre !== 'off') || (S.tu_pow && S.tu_pow !== 'off');
 function atmosCfg() { const c = Object.assign({}, S); c.air_pressure = (Number(S.air_hpa) || 1013.25) * 100; return c; }
-const atmosSkip = () => !!S.spatialOn && /pro17/.test(String(S.mode));
+const atmosSkip = () => !!S.spatialOn && /pro17|^room$|^pro21|^pro22/.test(String(S.mode));   // these modes have their own air absorption
 let atmosTo = null, atmosKey = null;
 function atmosPush() {
   const to = node || engineMain; if (!ctx || !to) return;
@@ -10285,7 +10294,7 @@ function pcImport(cfg) {
     for (const k of ['snell_enabled', 'snell_level_comp', 'snell_link_air', 'iso_air_enabled']) if (cfg[k] !== undefined && cfg[k] !== null) S[k] = !!cfg[k];
     for (const k of ['snell_dist', 'snell_t_gnd', 'snell_t_sky', 'snell_layer_m', 'snell_h_src', 'snell_h_ear', 'snell_dT']) if (cfg[k] !== undefined && cfg[k] !== null && isFinite(Number(cfg[k]))) S[k] = Number(cfg[k]);
     if (cfg.snell_dT === undefined && (cfg.snell_t_gnd !== undefined || cfg.snell_t_sky !== undefined)) S.snell_dT = Number(S.snell_t_sky ?? 20) - Number(S.snell_t_gnd ?? 15);
-    if (isFinite(Number(cfg.air_pressure)) && cfg.air_pressure !== null) S.air_hpa = Math.round(Number(cfg.air_pressure) / 100);
+    if (Number(cfg.air_pressure) > 0) S.air_hpa = Math.round(Number(cfg.air_pressure) / 100);
     if (cfg.snell_enabled !== undefined || cfg.iso_air_enabled !== undefined) done.push('昼夜 ' + (S.snell_enabled ? '入' : '切') + '・空気の吸収 ' + (S.iso_air_enabled ? '入' : '切')); }
   if (cfg.room_track) skipped.push('頭の追従 (スマホ版にはありません)');
   { const fk = ['taps', 'window_idx', 'kaiser_beta', 'hpf', 'lpf', 'filter_ver', 'interp_mode', 'phase_mode', 'norm_mode', 'h4_ha_weight', 'h4_pa_depth', 'h5_min_hz', 'mix_mode', 'single_pass', 'jnd_mode', 'sigma_enabled'];
@@ -10331,10 +10340,12 @@ function irMsg(t, err) { const m = $('irMsg'); m.hidden = false; m.className = '
 function irExport() {
   if (irBusy) return;
   if (!ROOM_MODES.has(S.mode)) { irMsg('空間モードを ROOM か Pro22 にしてから書き出してください (ほかのモードは時間で変わる処理を含むため、ファイルにできません)。', true); return; }
-  const fs = Number($('irFs').value) || 48000, { prm, geo, cal } = buildParams();
+  const fs = Number($('irFs').value) || 48000, bp = buildParams(), { geo, cal } = bp;
+  const prm = Object.assign({}, bp.prm, { tu_pre: 'off', tu_pow: 'off', ex_enabled: false });   // nonlinear stages cannot go into an impulse response
+  let atmos = null; try { const c = atmosCfg(), pl = DSP.atPlan(c, fs, Number(S.r_distance) || 1.2, atmosSkip()); if (pl) atmos = DSP.atDesign(pl, c, fs); } catch (e) { /* none */ }
   let spec = null; try { spec = postSpec(fs); } catch (e) { /* no EQ / HRTF */ }
   const o = { fs, S: Object.assign(JSON.parse(JSON.stringify(S)), curEars() ? { _hrEars: curEars() } : {}, headA() ? { head_a: headA() } : {}), mode: S.mode, notch: prm.notch_hz || 0, prm, geo, cal, spec,
-    fir: S.eqOn && S.eq_engine === 'pc' ? { cfg: firCfg(), text: EQ_TEXT || '' } : null, minPhase: $('irDelay').value !== 'lin' };
+    fir: S.eqOn && S.eq_engine === 'pc' ? { cfg: firCfg(), text: EQ_TEXT || '' } : null, minPhase: $('irDelay').value !== 'lin', atmos };
   irBusy = true; $('irSave').hidden = true; irMsg('作成中 … (部屋の応答と EQ を作り、左右それぞれのインパルスを通します。10〜30 秒)');
   const w = roomWorkerGet();
   if (w) { w.postMessage({ kind: 'ir', o }); return; }
@@ -10374,7 +10385,7 @@ $('pcFile').onchange = async (ev) => {
 // Kept under LS + '-presets', so the settings file takes them along. The HRTF file and the head size are the listener's
 // own and stay shared; what belongs to this screen or this device (layout, PC devices, upsampling) is never switched.
 const LS_PRESETS = LS + '-presets';
-const PRESET_SKIP = new Set(['playerMode', 'libClosed', 'easyClosed', 'lockFx', 'bypass', 'upsample', 'outBuf', 'pc_in', 'pc_out', 'protoOk', 'room_rt',
+const PRESET_SKIP = new Set(['playerMode', 'pmFx', 'libClosed', 'easyClosed', 'lockFx', 'bypass', 'upsample', 'outBuf', 'pc_in', 'pc_out', 'protoOk', 'room_rt',
   'cer15', 'roomPc4', 'hrName', 'head_a', 'headOn', '_hrEars']);
 let presets = { active: '', items: [] };
 try { const p = JSON.parse(localStorage.getItem(LS_PRESETS) || 'null'); if (p && Array.isArray(p.items)) presets = { active: p.active || '', items: p.items.filter((x) => x && x.id && x.s) }; } catch (e) { /* none */ }
@@ -10393,7 +10404,7 @@ function applyPreset(p) {
   Object.assign(S, JSON.parse(JSON.stringify(DEFAULTS)), JSON.parse(JSON.stringify(p.s)), keep);
   if (!HR) S.hrOn = false;                          // no HRTF file on this device: not switched on
   if (p.eqText && eqLoad(p.eqText, S.eqName || p.name, true)) lsSet(LS_EQ, p.eqText);
-  else { EQ = null; EQ_TEXT = ''; lsSet(LS_EQ, ''); S.eqOn = false; S.eqName = ''; postErr.eq = ''; }
+  else { EQ = null; EQ_TEXT = ''; lsSet(LS_EQ, ''); if (S.eq_engine !== 'pc') S.eqOn = false; S.eqName = ''; postErr.eq = ''; }   // the PC FIR (HPF / MASK) works without a file
   presets.active = p.id;
   save(); savePresets();
   fillModes(); builtFor = ''; syncUi(); refreshCtls(); renderEx(); renderFx(); pushParams(); pushPost(true);
