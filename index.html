@@ -7326,18 +7326,16 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
         const cr = Math.sqrt(Math.max(this.sum, 0) / (2 * 2048));
         const a = cr > this.psu ? TU_RISE : TU_FALL; this.psu = a * this.psu + (1 - a) * cr; if (!isFinite(this.psu)) this.psu = 0;
         const drive = m.drive * master * (1 - Math.min(1, this.psu) * 0.4);
-        // the PC's hysteresis step (0.02 * sign of the low band's direction) has a fixed size, so it distorts quiet music the
-        // most (12 % THD at -20 dBFS, a hiss on near-silence), the opposite of a real valve. It now grows with the level
-        // (square law of the RMS, full at -7 dBFS RMS): about 1 % THD at -20 dBFS, the PC's character near full scale.
-        const g0 = this.gate, g1 = Math.min(1, (cr / 0.45) * (cr / 0.45)), gs = (g1 - g0) / (e - o); this.gate = g1;
+        // The PC also adds a hysteresis step, 0.02 * sign(direction of the low band). On music the low band still carries
+        // high frequencies, so the direction flips ~10 000 times a second and the step is broadband noise (a hiss 12 dB under
+        // the music, 44 % THD on quiet tones). It is left out: the valve curve alone (about 0.8 % THD at -20 dBFS, rising
+        // with the level like a real valve) and no noise.
         for (let c = 0; c < 2; c++) {
           const b = c === 0 ? l : r; let lp = lo[c], pv = prev[c], dx = this.dcx[c], dy = this.dcy[c];
-          let gt = g0;
           for (let i = o; i < e; i++) {
-            const x = b[i]; lp = (1 - alpha) * x + alpha * lp; gt += gs;
-            const hi = x - lp, d = lp - pv; pv = lp;
-            const sg = (d > 0 ? 1 : d < 0 ? -1 : 0) * gt;
-            let y = (Math.tanh((lp - 0.02 * sg * (1 - Math.abs(lp))) * drive + off) - toff) + (Math.tanh(hi * drive + off) - toff);
+            const x = b[i]; lp = (1 - alpha) * x + alpha * lp;
+            const hi = x - lp; pv = lp;
+            let y = (Math.tanh(lp * drive + off) - toff) + (Math.tanh(hi * drive + off) - toff);
             if (g > 0) { y *= g; const z = y - dx + dcR * dy; dx = y; dy = z; y = z; }
             b[i] = y;
           }
