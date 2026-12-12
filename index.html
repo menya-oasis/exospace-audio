@@ -260,6 +260,8 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
 .seg3 { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin: 6px 0; }
 .seg3 button { border: 0; background: transparent; min-height: 42px; font-weight: 700; }
 .seg3 button[aria-pressed=true] { background: var(--on); color: var(--on-ink); }
+.seg3.seg-n { grid-auto-flow: column; grid-auto-columns: 1fr; grid-template-columns: none; }
+.seg3.seg-n button { padding: 0 2px; }
 </style>
 
 <div class="app">
@@ -564,8 +566,8 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
 
 
   <section class="group" aria-label="EQとHRTF" id="postSec">
-    <h2>EQ・EX・HRTF</h2>
-    <label class="chk"><input type="checkbox" id="eqFirst" checked><span>EQを空間処理の前に掛ける (PC版と同じ順番)<br><span class="hint">PC版は「EQ → クロスフィード・空間 → EX → HRTF」の順です。切ると、EQは空間処理のあと (以前の順番) になります。</span></span></label>
+    <h2>EQ・HRTF</h2>
+    <label class="chk"><input type="checkbox" id="eqFirst" checked><span>EQを空間処理の前に掛ける (PC版と同じ順番)<br><span class="hint">PC版は「EQ → クロスフィード・空間 → エフェクト → HRTF」の順です。切ると、EQは空間処理のあと (以前の順番) になります。</span></span></label>
     <div class="sw">
       <div class="t"><b>EQファイル</b><span id="eqMsg" class="msg">まだ読み込んでいません。</span></div>
       <button class="tog" id="eqOn" aria-pressed="false" aria-label="EQ"></button>
@@ -631,14 +633,6 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     </details>
     <div class="hint">読み込める形式：Equalizer APO / AutoEq の「Preamp」「Filter」行と、「GraphicEQ:」行。左右は同じEQで処理します。ファイルは端末の外へ送られません。</div>
 
-    <div class="sub2">EXエキサイター (高域の倍音)</div>
-    <div class="sw">
-      <div class="t"><b>EXエキサイター</b><span>3 kHz より上の音から2次・3次の倍音を作り、8 kHz より上に空気感の成分を足します。PC版と同じ計算です。</span></div>
-      <button class="tog" id="exOn" aria-pressed="false" aria-label="EXエキサイター"></button>
-    </div>
-    <div class="seg3" role="group" aria-label="EXの方式"><button id="exStd" aria-pressed="true">標準</button><button id="exQuad" aria-pressed="false">quadrature (90°)</button></div>
-    <div class="hint">quadrature は、足す倍音の位相を90°回してから足します (127タップのヒルベルトフィルター。全体が 63 サンプル遅れます)。</div>
-    <div id="exBox"></div>
 
     <div class="sub2">HRTF (個人の耳の補正)</div>
     <div class="sw">
@@ -670,6 +664,51 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       <button class="btn small" id="hrPaste">貼り付けた内容を読み込む</button>
     </details>
     <div class="hint">「耳の写真から作る」(N1・N2 聴き合わせ) や耳形HRTFラボなどで作った、「Channel: L / R」と「GraphicEQ:」の行のテキストを読み込みます。左右の耳ごとに、遅れを最小限に抑えた (最小位相の) フィルターにして、EQのあとに掛けます。方向ごとの測定データ(SOFAファイルなど)には対応していません。</div>
+  </section>
+
+  <section class="group" aria-label="エフェクト" id="fxSec">
+    <h2>エフェクト</h2>
+    <div class="hint">空間処理のあとに足す味付けです。PC版 (main_engine.py) と同じ計算で、順番は「昼夜・季節 → EXエキサイター → 真空管 → HRTF」です。全部切れば音は変わりません。「原音」にすると、これらも外れます。</div>
+
+    <div class="sub2">真空管 (2段の真空管アンプ)</div>
+    <div class="sw">
+      <div class="t"><b>真空管</b><span id="tuMsg">前段 (電圧増幅) と後段 (出力) の球を選び、2段で軽く歪ませます。低い音の段と高い音の段に分け、電源の沈み込み (大きな音で少し歪みが減る) も入れています。</span></div>
+      <button class="tog" id="tuOn" aria-pressed="false" aria-label="真空管"></button>
+    </div>
+    <div class="ctl"><label for="tuPre">前段</label><select id="tuPre"><option value="off">なし</option><option value="12ax7">12AX7WA (歪み多め・高域控えめ)</option><option value="12au7">12AU7A (素直・ほぼ透明)</option><option value="6550">6550A (太め)</option><option value="kt88">KT88 (力強く素直)</option><option value="300b">300B (柔らかい艶)</option><option value="el34">EL34 (中域の張り)</option><option value="6bq5">6BQ5/EL84 (明るく元気)</option></select></div>
+    <div class="ctl"><label for="tuPow">後段</label><select id="tuPow"><option value="off">なし</option><option value="12ax7">12AX7WA (歪み多め・高域控えめ)</option><option value="12au7">12AU7A (素直・ほぼ透明)</option><option value="6550">6550A (太め)</option><option value="kt88">KT88 (力強く素直)</option><option value="300b">300B (柔らかい艶)</option><option value="el34">EL34 (中域の張り)</option><option value="6bq5">6BQ5/EL84 (明るく元気)</option></select></div>
+    <div class="seg3" role="group" aria-label="真空管の方式"><button id="tuTr" aria-pressed="true">透明寄り</button><button id="tuLg" aria-pressed="false">色付き (旧来)</button></div>
+    <div class="hint">透明寄り: 歪みで変わった音量を元に戻し、直流のずれも取ります (PC版の初期値)。色付き: 補正なしの旧来の音で、球によって音量が上下します。</div>
+    <div id="tuBox"></div>
+
+    <div class="sub2">EXエキサイター (高域の倍音)</div>
+    <div class="sw">
+      <div class="t"><b>EXエキサイター</b><span>3 kHz より上の音から2次・3次の倍音を作り、8 kHz より上に空気感の成分を足します。PC版と同じ計算です。</span></div>
+      <button class="tog" id="exOn" aria-pressed="false" aria-label="EXエキサイター"></button>
+    </div>
+    <div class="seg3" role="group" aria-label="EXの方式"><button id="exStd" aria-pressed="true">標準</button><button id="exQuad" aria-pressed="false">quadrature (90°)</button></div>
+    <div class="hint">quadrature は、足す倍音の位相を90°回してから足します (127タップのヒルベルトフィルター。全体が 63 サンプル遅れます)。</div>
+    <div id="exBox"></div>
+
+    <div class="sub2">昼夜 (屋外で音が曲がる)</div>
+    <div class="sw">
+      <div class="t"><b>昼夜</b><span>地面と上空の気温の差で、音の通り道が曲がります。昼 (地面が暖かい) は音が上へ逃げ、遠いと「影」に入って高い音ほど弱くなります。夜 (上空が暖かい) は音が地面へ戻り、少し遅れた2つ目の音が重なります。屋外の音を遠くで聴く感じです。</span></div>
+      <button class="tog" id="snOn" aria-pressed="false" aria-label="昼夜"></button>
+    </div>
+    <div class="seg3 seg-n" role="group" aria-label="昼夜の選択"><button id="snDay" aria-pressed="false">☀️ 昼</button><button id="snNight" aria-pressed="false">🌙 夜</button><button id="snIso" aria-pressed="false">⚖️ 同じ温度</button></div>
+    <div id="snBox"></div>
+    <label class="chk"><input type="checkbox" id="snComp" checked><span>昼の影で中域の音量をそろえる<br><span class="hint">音量はそのままで、音色 (遠くの高い音が細る感じ) だけを変えます。どの帯域も 3 dB より上げません。</span></span></label>
+
+    <div class="sub2">季節 (空気が高い音を吸う)</div>
+    <div class="sw">
+      <div class="t"><b>空気の吸収</b><span>ISO 9613-1 の式で、空気が高い音を吸う量を気温・湿度・気圧から計算します。乾いた冬ほど高い音がよく吸われ、蒸し暑い夏はむしろ少なめです。昼夜を入れると「音源までの距離」で効きます。切っていると部屋の距離 (1〜2 m) なので、変化はごくわずかです。</span></div>
+      <button class="tog" id="isoOn" aria-pressed="false" aria-label="空気の吸収"></button>
+    </div>
+    <div class="seg3 seg-n" role="group" aria-label="季節"><button data-season="spring">🌸 春</button><button data-season="summer">🌻 夏</button><button data-season="autumn">🍁 秋</button><button data-season="winter">❄️ 冬</button></div>
+    <div class="msg" id="seasonTxt" role="status"></div>
+    <div id="seasonBox"></div>
+    <div class="hint">気温・湿度は ROOM・Pro 21・Pro 22 の空気の吸収、昼夜の地面の温度と共通です (PC版と同じ)。</div>
+    <div class="msg" id="atmosTxt" role="status"></div>
   </section>
 
   <section class="group" aria-label="頭の大きさ" id="headSec">
@@ -5768,7 +5807,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   // EX exciter (postfx.py PostFX._ex_stage, standard | quadrature): harmonics of the band above 3 kHz (2nd = even,
   // 3rd = odd) and an "air" part from above 8 kHz, added to the signal; quadrature turns the added part by 90 degrees
   // with a 127-tap Hilbert FIR and delays the signal by its 63 samples (as on the PC). Sample by sample, so the result
-  // does not depend on the block size. (The tube stages of postfx.py are not ported.)
+  // does not depend on the block size. (The tube stages of postfx.py: TubeStage below.)
   // ======================================================================================================================
   function exButterHp2(fc, fs) {                         // scipy.signal.butter(2, fc / (fs / 2), 'high') -> [b0, b1, b2, a1, a2]
     const K = Math.tan(Math.PI * fc / fs), n = 1.0 / (1.0 + Math.SQRT2 * K + K * K);
@@ -6390,12 +6429,13 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     }
     this.dnSeed = sd; inL = dl; inR = dr;
     const post = this.post, ex = this.ex, exOn = !!(ex && ex.on), fir = this.eqFir, firOn = !!(fir && fir.active);
-    if (!exOn && !post.eqPre && !firOn) {                            // EQ (if any) after the spatial mode, as before
+    const at = this.atmos, atOn = !!(at && at.active), tu = this.tube, tuOn = !!(tu && tu.on);
+    if (!exOn && !atOn && !tuOn && !post.eqPre && !firOn) {                            // EQ (if any) after the spatial mode, as before
       _procCore.call(this, inL, inR, outL, outR, n);
       if (post.active || post.mix !== 1) post.process(outL, outR, n, this.mixBypass);
       return;
     }
-    // the PC's order: FIR EQ -> crossfeed / spatial mode -> PostFX (EX exciter -> HRTF). 原音 (bypass) stays the untouched input.
+    // the PC's order: FIR EQ -> crossfeed / spatial mode -> atmosphere (day / night, air) -> PostFX (EX exciter -> tube -> HRTF). 原音 (bypass) stays the untouched input.
     if (!this.pb || this.pb.length < n) { this.pb = [new Float64Array(n), new Float64Array(n), new Float64Array(n), new Float64Array(n)]; }
     const [el, er, sl, sr] = this.pb;
     if (post.xl.length < n) { for (const k of ['xl', 'xr', 'al', 'ar', 'bl', 'br']) post[k] = new Float64Array(n); }   // scratch of its stages
@@ -6406,7 +6446,9 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     } else if (post.eq.active || post.eq.old) { post._stage(post.eq, inL, inR, n, el, er); cl = el; cr = er; }
     _procCore.call(this, cl, cr, outL, outR, n);
     for (let i = 0; i < n; i++) { sl[i] = outL[i]; sr[i] = outR[i]; }
+    if (atOn) at.process(sl, sr, n);
     if (exOn) ex.process(sl, sr, n);
+    if (tuOn) tu.process(sl, sr, n);
     let fl = sl, fr = sr;
     if (post.hr.active || post.hr.old) { if (!this.pb2 || this.pb2[0].length < n) this.pb2 = [new Float64Array(n), new Float64Array(n)]; post._stage(post.hr, sl, sr, n, this.pb2[0], this.pb2[1]); fl = this.pb2[0]; fr = this.pb2[1]; }
     const m0 = post.mix, m1 = this.mixBypass;
@@ -6419,6 +6461,8 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     _setParamsCore.call(this, prm, geo, cal);
     if (!this.ex) this.ex = new ExStage(this.fs);
     this.ex.set(prm || {});
+    if (!this.tube) this.tube = new TubeStage(this.fs);
+    this.tube.set(prm || {});
     this.post.eqPre = !!(prm && prm.eq_first);             // true: the EQ runs before the spatial mode (PC order)
   };
   Engine.prototype._processAlt = function (inL, inR, outL, outR, n) {
@@ -6664,7 +6708,214 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     return { wav: buf, info: { fs, len, seconds: len / fs, peak: pk, mode, fir: !!fir, minPhase: !!o.minPhase, delayMs: 1000 * firDelay / fs, crossDb: 10 * Math.log10(e1 / e0), ms: Date.now() - t0 } };
   }
 
+  // ======================================================================================================================
+  // Two-stage tube model (postfx.py: TUBE_MODELS, PostFX._tube_core / _makeup_gain / _tube_stage). After the EX exciter.
+  // The PC updates the power-supply sag once per 2048-sample block from that block's RMS; here the RMS of the last 2048
+  // samples is read every 128 samples and the sag follows with the same time constants (0.6 / 0.98 per 2048 samples).
+  // ======================================================================================================================
+  const TUBE_MODELS = {
+    '12ax7': { drive: 1.40, offset: 0.10, name: '12AX7WA' }, '12au7': { drive: 0.95, offset: 0.02, name: '12AU7A' },
+    '6550': { drive: 1.30, offset: 0.06, name: '6550A' }, 'kt88': { drive: 1.10, offset: 0.02, name: 'KT88' },
+    '300b': { drive: 1.15, offset: 0.15, name: '300B' }, 'el34': { drive: 1.25, offset: 0.04, name: 'EL34' },
+    '6bq5': { drive: 1.35, offset: 0.08, name: '6BQ5/EL84' },
+  };
+  const TU_RISE = Math.pow(0.6, 128 / 2048), TU_FALL = Math.pow(0.98, 128 / 2048);
+  class TubeCore {                                     // one stage (one valve), both channels
+    constructor(fs, model) { this.fs = fs; this.m = model; this.reset(); }
+    reset() { this.psu = 0; this.lo = [0, 0]; this.prev = [0, 0]; this.dcx = [0, 0]; this.dcy = [0, 0]; this.ring = new Float64Array(16); this.rp = 0; this.sum = 0; }
+    /** in place on l / r; n a multiple of 128 (any n works). g: makeup gain (0 = legacy: no gain, no DC block) */
+    process(l, r, n, master, g, dcR) {
+      const m = this.m, off = m.offset, toff = Math.tanh(off), alpha = 0.85, lo = this.lo, prev = this.prev;
+      for (let o = 0; o < n; o += 128) {
+        const e = Math.min(n, o + 128);
+        let ss = 0; for (let i = o; i < e; i++) ss += l[i] * l[i] + r[i] * r[i];
+        this.sum += ss - this.ring[this.rp]; this.ring[this.rp] = ss; this.rp = (this.rp + 1) & 15;
+        const cr = Math.sqrt(Math.max(this.sum, 0) / (2 * 2048));
+        const a = cr > this.psu ? TU_RISE : TU_FALL; this.psu = a * this.psu + (1 - a) * cr; if (!isFinite(this.psu)) this.psu = 0;
+        const drive = m.drive * master * (1 - this.psu * 0.4);
+        for (let c = 0; c < 2; c++) {
+          const b = c === 0 ? l : r; let lp = lo[c], pv = prev[c], dx = this.dcx[c], dy = this.dcy[c];
+          for (let i = o; i < e; i++) {
+            const x = b[i]; lp = (1 - alpha) * x + alpha * lp;
+            const hi = x - lp, d = lp - pv; pv = lp;
+            const sg = d > 0 ? 1 : d < 0 ? -1 : 0;
+            let y = (Math.tanh((lp - 0.02 * sg * (1 - Math.abs(lp))) * drive + off) - toff) + (Math.tanh(hi * drive + off) - toff);
+            if (g > 0) { y *= g; const z = y - dx + dcR * dy; dx = y; dy = z; y = z; }
+            b[i] = y;
+          }
+          lo[c] = isFinite(lp) ? lp : 0; prev[c] = isFinite(pv) ? pv : 0; this.dcx[c] = isFinite(dx) ? dx : 0; this.dcy[c] = isFinite(dy) ? dy : 0;
+        }
+      }
+    }
+  }
+  /** postfx._makeup_gain: in/out RMS of the stage on -18 dBFS noise low-passed at 6 kHz (computed off the audio thread) */
+  function tubeMakeup(key, master, fs) {
+    const m = TUBE_MODELS[key]; if (!m) return 1;
+    let s = 12345; const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return (s + 0.5) / 4294967296; };
+    const gauss = () => Math.sqrt(-2 * Math.log(rnd())) * Math.cos(2 * PI * rnd());
+    const n = Math.floor(fs * 0.6 / 128) * 128, L = new Float64Array(n), R = new Float64Array(n);
+    const w0 = 2 * PI * 6000 / fs, cw = Math.cos(w0), al = Math.sin(w0) / Math.SQRT2, a0 = 1 + al;   // 2nd-order Butterworth low-pass
+    const b0 = (1 - cw) / 2 / a0, b1 = (1 - cw) / a0, a1 = -2 * cw / a0, a2 = (1 - al) / a0;
+    let e2 = 0;
+    for (const X of [L, R]) { let z1 = 0, z2 = 0; for (let i = 0; i < n; i++) { const x = gauss(), y = b0 * x + z1; z1 = b1 * x - a1 * y + z2; z2 = b0 * x - a2 * y; X[i] = y; e2 += y * y; } }
+    const k = 0.126 / Math.sqrt(e2 / (2 * n)); for (let i = 0; i < n; i++) { L[i] *= k; R[i] *= k; }
+    new TubeCore(fs, m).process(L, R, n, master, 0, 0);
+    const skip = Math.floor(fs * 0.1); let o2 = 0; for (let i = skip; i < n; i++) o2 += L[i] * L[i] + R[i] * R[i];
+    const rms = Math.sqrt(o2 / (2 * (n - skip)));
+    return Math.min(10, Math.max(0.1, 0.126 / Math.max(rms, 1e-9)));
+  }
+  class TubeStage {
+    constructor(fs) { this.fs = fs; this.st = []; this.on = false; this.master = 1; this.dcR = Math.exp(-2 * PI * 8 / fs); }
+    set(e) {
+      const keys = [e.tu_pre, e.tu_pow].map((k) => String(k || 'off').toLowerCase());
+      const mk = Array.isArray(e.tu_mk) ? e.tu_mk : [];
+      const transparent = String(e.tube_mode || 'transparent').toLowerCase() !== 'legacy';
+      const next = [];
+      keys.forEach((k, j) => {
+        if (!TUBE_MODELS[k]) return;
+        const old = this.st.find((s) => s.slot === j && s.key === k);
+        next.push({ slot: j, key: k, core: old ? old.core : new TubeCore(this.fs, TUBE_MODELS[k]), g: transparent ? (Number(mk[j]) || 1) : 0 });
+      });
+      this.st = next; this.on = next.length > 0;
+      this.master = Number(e.tu_master_drive); if (!(this.master > 0)) this.master = 1;
+    }
+    process(l, r, n) { for (const s of this.st) s.core.process(l, r, n, this.master, s.g, this.dcR); }
+  }
+
+  // ======================================================================================================================
+  // Outdoor atmosphere (exospace_atmos.py): day / night refraction and ISO 9613-1 air absorption in one minimum-phase FIR
+  // (no latency). Designed on the main thread; the audio thread only convolves it. Same equations as the PC.
+  // ======================================================================================================================
+  const AT_DEF = { snell_enabled: false, snell_dist: 70, snell_t_gnd: 15, snell_t_sky: 20, snell_layer_m: 10, snell_h_src: 3, snell_h_ear: 1.6,
+    snell_level_comp: true, snell_link_air: true, iso_air_enabled: false, air_temp: 20, air_humidity: 50, air_pressure: 101325 };
+  const atClip = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
+  const atF = (c, k) => { const v = c[k] === undefined || c[k] === null ? NaN : Number(c[k]); return isFinite(v) ? v : AT_DEF[k]; };
+  const atB = (c, k) => (c[k] === undefined || c[k] === null ? AT_DEF[k] : !!c[k]);
+  const atSpeed = (t) => 331.3 * Math.sqrt(Math.max(1 + t / 273.15, 0.01));
+  function atSpeedMoist(t, rh, p) {
+    const T = t + 273.15, psat = 611.21 * Math.exp((18.678 - t / 234.5) * (t / (257.14 + t)));
+    const x = atClip(atClip(rh / 100, 0, 1) * psat / Math.max(p, 1000), 0, 0.2);
+    const M = (1 - x) * 28.965 + x * 18.015, cp = (1 - x) * 29.07 + x * 33.6, gm = cp / (cp - 8.314);
+    return Math.sqrt(gm * 8.314 * T / (M / 1000));
+  }
+  function atTemps(c) {                                 // [ground, sky, linked]
+    const linked = atB(c, 'snell_link_air'), tg0 = atF(c, 'snell_t_gnd'), ts0 = atF(c, 'snell_t_sky');
+    if (!linked) return [tg0, ts0, false];
+    let dT = c.snell_dT !== undefined && c.snell_dT !== null ? Number(c.snell_dT) : ts0 - tg0; if (!isFinite(dT)) dT = ts0 - tg0;
+    const tg = atClip(atF(c, 'air_temp'), -40, 60);
+    return [tg, tg + atClip(dT, -30, 30), true];
+  }
+  function atGeometry(c) {
+    const d = atClip(atF(c, 'snell_dist'), 1, 5000), [tg, ts, linked] = atTemps(c);
+    const layer = atClip(atF(c, 'snell_layer_m'), 1, 500), hs = atClip(atF(c, 'snell_h_src'), 0.1, 50), hr = atClip(atF(c, 'snell_h_ear'), 0.1, 10);
+    let cg, cs;
+    if (linked) { const rh = atClip(atF(c, 'air_humidity'), 0, 100), pr = atClip(atF(c, 'air_pressure'), 50000, 110000); cg = atSpeedMoist(tg, rh, pr); cs = atSpeedMoist(ts, rh, pr); }
+    else { cg = atSpeed(tg); cs = atSpeed(ts); }
+    const cc = 0.5 * (cg + cs), grad = (cs - cg) / layer;
+    const g = { d, tg, ts, c: cc, grad, hs, hr, dT: ts - tg, linked };
+    if (Math.abs(grad) < 1e-6) { g.kind = 'iso'; g.R = Infinity; return g; }
+    g.R = cc / Math.abs(grad);
+    if (grad < 0) { g.kind = 'day'; g.x_s = Math.sqrt(2 * g.R) * (Math.sqrt(hs) + Math.sqrt(hr)); }
+    else { g.kind = 'night'; g.dt = (Math.hypot(d, hs + hr) - d) / cc; g.g = 0.8 * atClip((ts - tg) / 10, 0, 1); }
+    return g;
+  }
+  function atShadowDb(f, g) {                           // excess attenuation in the upward-refraction shadow (0 in front of it)
+    if (g.kind !== 'day') return 0;
+    const soft = 0.1 * g.x_s, u = (g.d - g.x_s) / soft, depth = u < 50 ? soft * Math.log1p(Math.exp(u)) : g.d - g.x_s;
+    const k = 2 * PI * Math.max(f, 1) / g.c;
+    const raw = 8.686 * (Math.sqrt(3) / 2) * 2.338 * Math.pow(k / (2 * g.R * g.R), 1 / 3) * depth;
+    const cap = 30 * f / (f + 500);
+    return cap * Math.tanh(raw / Math.max(cap, 1e-6));
+  }
+  function atSeason(t, h) {
+    t = Number(t); h = Number(h);
+    const [icon, base] = t >= 30 ? ['☀️', '盛夏'] : t >= 24 ? ['🌻', '夏'] : t >= 12 ? ['🌸🍁', '春・秋'] : t >= 3 ? ['❄️', '冬'] : ['🥶', '真冬'];
+    return `${icon} ${base}(${h < 40 ? '乾燥' : h > 70 ? '多湿' : 'ふつうの湿度'})`;
+  }
+  const atAirDb = (f, c) => rmIso9613(Math.max(f, 1), atF(c, 'air_temp'), atClip(atF(c, 'air_humidity'), 0, 100), atClip(atF(c, 'air_pressure'), 50000, 110000));
+  /** null (bypass) or what defines the FIR; key changes only when the sound changes */
+  function atPlan(c, fs, roomDist, skipIndoor) {
+    let snell = atB(c, 'snell_enabled'); const iso = atB(c, 'iso_air_enabled'), geo = snell ? atGeometry(c) : null;
+    if (snell && geo.kind === 'iso') snell = false;
+    const useAir = iso && !(skipIndoor && !atB(c, 'snell_enabled'));
+    if (!snell && !useAir) return null;
+    const airD = useAir ? (geo ? geo.d : atClip(Number(roomDist) || 1.2, 0.1, 5000)) : 0;
+    const r = (x, k) => Math.round(x * k) / k;
+    const key = JSON.stringify([fs, snell, atB(c, 'snell_level_comp'), r(airD, 100),
+      snell ? [geo.linked, r(atF(c, 'air_humidity'), 10), r(atF(c, 'air_pressure'), 1), r(geo.d, 1e4), r(geo.tg, 1e4), r(geo.ts, 1e4), r(geo.hs, 1e4), r(geo.hr, 1e4), r(geo.grad, 1e4)] : 0,
+      useAir ? [r(atF(c, 'air_temp'), 100), r(atF(c, 'air_humidity'), 100), r(atF(c, 'air_pressure'), 1)] : 0]);
+    return { key, snell, geo: snell ? geo : null, airD, useAir };
+  }
+  function atDesign(plan, c, fs) {
+    const nfft = fs <= 50000 ? 4096 : 8192, K = nfft / 2 + 1, db = new Float64Array(K);
+    const comp = atB(c, 'snell_level_comp'), geo = plan.geo;
+    let sh = null, shMean = 0;
+    if (geo && geo.kind === 'day') {
+      sh = new Float64Array(K); let s = 0, cnt = 0;
+      for (let k = 0; k < K; k++) { const f = k * fs / nfft; sh[k] = atShadowDb(f, geo); if (f >= 300 && f <= 4000) { s += sh[k]; cnt++; } }
+      shMean = cnt ? s / cnt : 0;
+    }
+    for (let k = 0; k < K; k++) {
+      const f = k * fs / nfft; let a = 0;
+      if (plan.useAir) a += atAirDb(f, c) * plan.airD;
+      if (sh) a += comp ? Math.max(sh[k] - shMean, -3) : sh[k];
+      let mag = Math.pow(10, -atClip(a, -20, 80) / 20);
+      if (geo && geo.kind === 'night' && geo.g > 0) {
+        const g = geo.g, gm = Math.exp(-Math.pow(f / 1500, 2)), ph = -2 * PI * f * geo.dt;
+        const re = 1 + g * gm * Math.cos(ph), im = g * gm * Math.sin(ph);
+        mag *= Math.sqrt(re * re + im * im + g * g * (1 - gm * gm)) / Math.sqrt(1 + g * g);
+      }
+      db[k] = 20 * Math.log10(Math.max(mag, 1e-6));
+    }
+    const n = Math.round(Math.min(0.9 * nfft, 0.02 * fs));
+    return minPhaseFirDb((f) => db[Math.min(K - 1, Math.round(f * nfft / fs))], fs, n, nfft);
+  }
+  /** the PC's status text (exospace_atmos.describe), as lines */
+  function atDescribe(c, roomDist, skipIndoor, fs) {
+    const out = [];
+    if (atB(c, 'snell_enabled')) {
+      const g = atGeometry(c);
+      const src = g.linked ? `地面 ${g.tg.toFixed(1)}°C・上空 ${g.ts.toFixed(1)}°C (地面は季節の気温)` : `地面 ${g.tg.toFixed(1)}°C・上空 ${g.ts.toFixed(1)}°C (手入力)`;
+      if (g.kind === 'iso') out.push(`昼夜: 同じ温度なので音は曲がりません (距離 ${g.d.toFixed(0)} m)・${src}`);
+      else if (g.kind === 'day') {
+        const s = [100, 1000, 8000].map((f) => atShadowDb(f, g).toFixed(1));
+        out.push(`昼夜: ☀️ 昼 (音が上へ曲がる)・曲がりの半径 ${g.R.toFixed(0)} m・影の境目 ${g.x_s.toFixed(0)} m → ${g.d > g.x_s ? '影の中' : 'まだ影の手前 (効果は小さめ)'}`
+          + `・影で減る量 100 Hz ${s[0]} / 1 kHz ${s[1]} / 8 kHz ${s[2]} dB${atB(c, 'snell_level_comp') ? ' (中域の音量はそろえます)' : ''}・${src}`);
+      } else out.push(`昼夜: 🌙 夜 (音が地面へ曲がって戻る)・曲がりの半径 ${g.R.toFixed(0)} m・2つ目の音が +${(g.dt * 1000).toFixed(2)} ms 遅れて強さ ${g.g.toFixed(2)}・${src}`);
+    } else out.push('昼夜: 切');
+    const a100 = [4000, 10000].map((f) => (atAirDb(f, c) * 100).toFixed(1));
+    out.push(`季節: ${atSeason(atF(c, 'air_temp'), atF(c, 'air_humidity'))}・100 m 先の音なら 4 kHz が ${a100[0]} dB、10 kHz が ${a100[1]} dB 減る空気`);
+    if (atB(c, 'iso_air_enabled')) {
+      const plan = atPlan(c, fs, roomDist, skipIndoor);
+      if (!plan || !plan.useAir) out.push('空気の吸収: このモードは自前の空気のモデルを使うので、重ねません');
+      else {
+        const a = [1000, 4000, 10000].map((f) => (atAirDb(f, c) * plan.airD).toFixed(2));
+        out.push(`空気の吸収: ${atB(c, 'snell_enabled') ? '音源までの距離' : '部屋の距離'} ${plan.airD.toFixed(1)} m → 1 kHz ${a[0]} dB・4 kHz ${a[1]} dB・10 kHz ${a[2]} dB 減ります`);
+      }
+    } else out.push('空気の吸収: 切');
+    return out;
+  }
+  /** audio thread: the atmosphere FIR, cross-faded over 2048 samples on every change (also on and off) */
+  class AtmosStage {
+    constructor(fs) { this.fs = fs; this.st = new EqFirStage(fs); this.st.fadeN = 2048; this.dying = false; this.ol = null; this.or = null; }
+    get active() { return this.st.active; }
+    set(plan) {
+      if (plan) { this.dying = false; this.st.set(plan, 0); return; }
+      if (!this.st.active || this.dying) return;
+      const d = new Float64Array(1), z = new Float64Array(1); d[0] = 1;
+      const p = roomConvPlan([[d, z], [z, d]], 128); p.diag = true;
+      this.st.set(p, 0); this.dying = true;
+    }
+    process(l, r, n) {
+      if (!this.ol || this.ol.length < n) { this.ol = new Float64Array(n); this.or = new Float64Array(n); this.xl = new Float64Array(n); this.xr = new Float64Array(n); }
+      this.st.process(l, r, this.ol, this.or, this.xl, this.xr, n);
+      for (let i = 0; i < n; i++) { l[i] = this.ol[i]; r[i] = this.or[i]; }
+      if (this.dying && !this.st.old) { this.st.conv = null; this.dying = false; }
+    }
+  }
+  Engine.prototype.setAtmos = function (plan) { if (!this.atmos) this.atmos = new AtmosStage(this.fs); this.atmos.set(plan); };
   return {
+    TUBE_MODELS, TubeStage, TubeCore, tubeMakeup, AtmosStage, atPlan, atDesign, atDescribe, atSeason, atGeometry, atShadowDb,
     Engine, Limiter, MODE_CLASSES, buildSpeakerIr, EqFirStage, designFirPair, parseEqPc, fpDpss, fpRfft, fpIrfft, fpPchip, fpWindow, ExStage, exHilbert, exButterHp2,
     RemoteRoomAlt, RoomRtServer, buildBrir, rmAssemble, CenterUpmix, CenterConv, rmCenterOf, rmCenterDelta, rmDefaultsFor, rmLayoutOf, rmRearShareOf, rmApplyRear, rmImagePart, rmTorsoReflection, RM_LAYOUTS, roomResponse, pro22Response, roomBuild, roomCoreConfig, roomConvPlan, RoomConv, RoomMode, rmRfft, rmIrfft, rmFft, sphereTable, sphBessel, rmParams, rmFaceMaterial, rmEyring, rmLayout, rmButterResp, rmMinPhase, ROOM_DEFAULTS, P22_DEFAULTS, Pro10V3, Pro12V2, Pro13, Pro14V2, Pro15, Pro16, Pro17, Air8, Pro21, Pro20, WetShaper, wetShapeFir, directivityNodesDb, chValue, GainRamp,
     BauerV3, Bs2b, Fdn, TapSet: makeTapSet, VertTaps, Cascade, calibrationScale,
@@ -6696,6 +6947,9 @@ const DEFAULTS = {
   p21_air_db_per_m: [0.0, 0.01, 0.04, 0.10],
   eq_first: true, eq_engine: 'min', pc_hpf: '', pc_phase: '', pc_window: '', pc_taps: '', pcfir: { taps: 43200, window_idx: '1', kaiser_beta: 8.6, hpf: 20.0, lpf: 20000.0, filter_ver: 2, interp_mode: 'hermite', phase_mode: 'pure', norm_mode: 'off', h4_ha_weight: 1.0, h4_pa_depth: 1.0, h5_min_hz: 80.0, mix_mode: 'avg' },
   ex_enabled: false, ex_mode: 'standard', room_material: 'standard', room_version: 4, room_layout: '3-2', room_rt: 0,
+  tu_pre: 'off', tu_pow: 'off', tu_mem_pre: '12ax7', tu_mem_pow: '300b', tu_master_drive: 1.0, tube_mode: 'transparent',
+  snell_enabled: false, snell_dist: 70, snell_dT: 5, snell_layer_m: 10, snell_h_src: 3, snell_h_ear: 1.6, snell_level_comp: true, snell_link_air: true,
+  iso_air_enabled: false, air_hpa: 1013,
 };
 // ROOM (and the room size / distance Pro 21 and Pro 22 share): the listener's own tuned room is this app's start, not the PC's
 // Ver 4 values. The engine is unchanged; a PC settings file still brings the PC's values (roomVersionValues with `from`).
@@ -6882,7 +7136,14 @@ const SPEC = {
   room_rear_share: ['後ろへ回す響きの割合 (Ver 4)', 0, 0.95, 0.01, 0.5, '', 2],
   room_center: ['中央スピーカーの強さ (Ver 3・4)', 0, 1, 0.01, 1.0, '', 2],
   room_order: ['反射の次数', 0, 6, 1, 3, '', 0],
-  air_temp: ['気温 (空気の吸収)', -10, 40, 0.5, 20, ' °C', 1],
+  air_temp: ['気温 (空気の吸収)', -20, 45, 0.5, 20, ' °C', 1],
+  air_hpa: ['気圧', 800, 1050, 1, 1013, ' hPa', 0],
+  snell_dist: ['音源までの距離', 5, 1000, 1, 70, ' m', 0],
+  snell_dT: ['上空は地面より何 °C 暖かいか (− 昼 / ＋ 夜)', -30, 30, 0.5, 5, ' °C', 1],
+  snell_layer_m: ['温度差がある層の高さ', 2, 200, 1, 10, ' m', 0],
+  snell_h_src: ['音源の高さ', 0.5, 20, 0.1, 3, ' m', 1],
+  snell_h_ear: ['耳の高さ', 0.5, 3, 0.1, 1.6, ' m', 1],
+  tu_master_drive: ['ドライブ (歪みの量)', 0.5, 2, 0.05, 1, ' 倍', 2],
   air_humidity: ['湿度 (空気の吸収)', 5, 100, 1, 50, ' %', 0],
   p22_level_db: ['初期反射の量 (直接音との比)', -40, 0, 0.5, -21, ' dB', 1],
   p22_late_db: ['残響の量 (部屋の比からの増減)', -12, 12, 0.5, 1, ' dB', 1],
@@ -7733,6 +7994,8 @@ function buildParams() {
   const nh = (HR && S.hrOn && S.hrSync && HR.notch) ? HR.notch : 0;       // the HRTF's own pinna notch moves the notches of the reflections
   prm.notch_hz = nh; prm.pinna_notch_base_hz = nh; prm.air4_notch_hz = nh; if (nh) prm.pro19_notch_hz = nh;
   const ha = headA(); if (ha) { prm.head_a = ha; prm.bauer_radius = ha; prm.p21_head_radius = ha; }   // the listener's own head
+  prm.air_pressure = (Number(S.air_hpa) || 1013.25) * 100;
+  prm.tu_mk = [S.tu_pre, S.tu_pow].map((k) => tubeMk(k, Number(S.tu_master_drive) || 1));
   const geo = resolveGeo();
   const p = DSP.normaliseParams(prm), rs = DSP.rtScale(p);
   const cal = DSP.calibrationScale(p.rt_low * rs, p.rt_high * rs);
@@ -7744,7 +8007,7 @@ function pushParams() {
     const { prm, geo, cal } = buildParams();
     if (node) node.port.postMessage({ type: 'params', params: prm, geo, cal });
     else if (engineMain) engineMain.setParams(prm, geo, cal);
-    drawScope(); p21Msgs(prm); roomRequest(prm);
+    drawScope(); p21Msgs(prm); roomRequest(prm); atmosPush();
   }, 40);
 }
 
@@ -7940,7 +8203,7 @@ class ExoProc extends AudioWorkletProcessor {
     // a song sent straight here at B (the page's direct playback): no conversion to R by the browser and back down
     this.trk = null; this.tid = -1; this.tpos = 0; this.tplay = false; this.tnext = 0;
     this.z = new Float32Array(128); this.busy = 0; this.frames = 0;
-    this.port.onmessage = (ev) => { const m = ev.data; if (m.type === 'params') this.e.setParams(m.params, m.geo, m.cal); else if (m.type === 'post') this.e.setPost(m.spec); else if (m.type === 'room') this.e.setRoom(m.mode, m.plan); else if (m.type === 'eqfir') this.e.setEqFir(m.plan, m.delay); else if (m.type === 'roomRemote') this.e.setRoomRemote(m.port, m.C, m.D);
+    this.port.onmessage = (ev) => { const m = ev.data; if (m.type === 'params') this.e.setParams(m.params, m.geo, m.cal); else if (m.type === 'post') this.e.setPost(m.spec); else if (m.type === 'room') this.e.setRoom(m.mode, m.plan); else if (m.type === 'eqfir') this.e.setEqFir(m.plan, m.delay); else if (m.type === 'atmos') this.e.setAtmos(m.plan); else if (m.type === 'roomRemote') this.e.setRoomRemote(m.port, m.C, m.D);
       else if (m.type === 'trk') { this.trk = m.L ? { L: m.L, R: m.R, len: m.L.length } : null; this.tid = m.id; this.tpos = 0; this.tplay = false; }
       else if (m.type === 'tctl' && m.id === this.tid) { if (m.pos != null) this.tpos = Math.max(0, Math.min(m.pos, this.trk ? this.trk.len : 0)); if (m.play != null) this.tplay = !!m.play && !!this.trk; this.tnext = 0; } };
     if (N > 1) this.port.postMessage({ type: 'caps', direct: true, base: this.fsE, latUp: this.u.latUp });
@@ -9493,6 +9756,7 @@ function pushPost(now) {
     if (!ctx) return;
     let spec; try { spec = postSpec(engFs()); } catch (e) { showErr('EQ・HRTFを作れませんでした: ' + e.message); return; }
     if (node) node.port.postMessage({ type: 'post', spec }); else if (engineMain) engineMain.setPost(spec);
+    atmosPush();
   };
   if (now) run(); else postTimer = setTimeout(run, 150);
   firRequest();
@@ -9907,6 +10171,82 @@ $('exStd').onclick = () => { S.ex_mode = 'standard'; save(); renderEx(); pushPar
 $('exQuad').onclick = () => { S.ex_mode = 'quadrature'; save(); renderEx(); pushParams(); };
 $('eqFirst').onchange = () => { S.eq_first = $('eqFirst').checked; save(); pushParams(); };
 
+// ---- エフェクト: tube (postfx.py), day / night and season (exospace_atmos.py) ---------------------------------------------
+const tubeMkCache = {};
+function tubeMk(key, master) {                       // the transparent mode's loudness compensation, made here (not on the audio thread)
+  key = String(key || 'off').toLowerCase(); if (!DSP.TUBE_MODELS[key]) return 1;
+  const fs = engFs(), id = key + '|' + master.toFixed(3) + '|' + fs;
+  if (!(id in tubeMkCache)) tubeMkCache[id] = DSP.tubeMakeup(key, master, fs);
+  return tubeMkCache[id];
+}
+const tubeOn = () => (S.tu_pre && S.tu_pre !== 'off') || (S.tu_pow && S.tu_pow !== 'off');
+function atmosCfg() { const c = Object.assign({}, S); c.air_pressure = (Number(S.air_hpa) || 1013.25) * 100; return c; }
+const atmosSkip = () => !!S.spatialOn && /pro17/.test(String(S.mode));
+let atmosTo = null, atmosKey = null;
+function atmosPush() {
+  const to = node || engineMain; if (!ctx || !to) return;
+  const c = atmosCfg(), fs = engFs();
+  let plan = null; try { plan = DSP.atPlan(c, fs, Number(S.r_distance) || 1.2, atmosSkip()); } catch (e) { console.warn(e); }
+  const key = plan ? plan.key : null;
+  if (to === atmosTo && key === atmosKey) return;
+  atmosTo = to; atmosKey = key;
+  let cp = null;
+  if (plan) { const h = DSP.atDesign(plan, c, fs), z = new Float64Array(h.length); cp = DSP.roomConvPlan([[h, z], [z, h]], 128); cp.diag = true; }
+  if (node) node.port.postMessage({ type: 'atmos', plan: cp }, cp ? cp.tiers.map((t) => t.H.buffer) : []);
+  else engineMain.setAtmos(cp);
+}
+const SEASONS = { spring: [15, 60], summer: [31, 75], autumn: [18, 55], winter: [5, 35] };
+function renderFx() {
+  if (!$('tuBox').childElementCount) {
+    $('tuBox').innerHTML = ctlRow('tu_master_drive', 'f_');
+    $('snBox').innerHTML = ['snell_dist', 'snell_dT', 'snell_layer_m', 'snell_h_src', 'snell_h_ear'].map((k) => ctlRow(k, 'f_')).join('');
+    $('seasonBox').innerHTML = ['air_temp', 'air_humidity', 'air_hpa'].map((k) => ctlRow(k, 'f_', k === 'air_temp' ? '気温' : k === 'air_humidity' ? '湿度' : null)).join('');
+  }
+  const on = !!tubeOn();
+  $('tuOn').setAttribute('aria-pressed', String(on));
+  $('tuPre').value = on ? (S.tu_pre || 'off') : (S.tu_mem_pre || '12ax7');
+  $('tuPow').value = on ? (S.tu_pow || 'off') : (S.tu_mem_pow || '300b');
+  const lg = String(S.tube_mode).toLowerCase() === 'legacy';
+  $('tuTr').setAttribute('aria-pressed', String(!lg)); $('tuLg').setAttribute('aria-pressed', String(lg));
+  $('snOn').setAttribute('aria-pressed', String(!!S.snell_enabled));
+  const dT = Number(S.snell_dT) || 0;
+  $('snDay').setAttribute('aria-pressed', String(!!S.snell_enabled && dT < 0));
+  $('snNight').setAttribute('aria-pressed', String(!!S.snell_enabled && dT > 0));
+  $('snIso').setAttribute('aria-pressed', String(!!S.snell_enabled && dT === 0));
+  $('snComp').checked = S.snell_level_comp !== false;
+  $('isoOn').setAttribute('aria-pressed', String(!!S.iso_air_enabled));
+  for (const b of document.querySelectorAll('[data-season]')) { const v = SEASONS[b.dataset.season]; b.setAttribute('aria-pressed', String(Number(S.air_temp) === v[0] && Number(S.air_humidity) === v[1])); }
+  fxText();
+  refreshCtls();
+}
+function fxText() {
+  const c = atmosCfg();
+  $('seasonTxt').textContent = 'いまの季節: ' + DSP.atSeason(Number(S.air_temp), Number(S.air_humidity));
+  let lines = []; try { lines = DSP.atDescribe(c, Number(S.r_distance) || 1.2, atmosSkip(), engFs()); } catch (e) { lines = ['計算できません: ' + e.message]; }
+  $('atmosTxt').textContent = lines.join('\n');
+  const M = DSP.TUBE_MODELS, nm = (k) => (M[k] ? M[k].name : 'なし');
+  $('tuMsg').textContent = tubeOn() ? `入: 前段 ${nm(S.tu_pre)} → 後段 ${nm(S.tu_pow)}・ドライブ ${Number(S.tu_master_drive || 1).toFixed(2)} 倍・${String(S.tube_mode) === 'legacy' ? '色付き (補正なし)' : '透明寄り (音量そのまま)'}`
+    : '切: 前段 (電圧増幅) と後段 (出力) の球を選び、2段で軽く歪ませます。低い音と高い音を分けて歪ませ、電源の沈み込み (大きな音で歪みが少し減る) も入れています。';
+}
+const fxApply = () => { save(); renderFx(); pushParams(); };
+$('tuOn').onclick = () => {
+  if (tubeOn()) { S.tu_mem_pre = S.tu_pre; S.tu_mem_pow = S.tu_pow; S.tu_pre = 'off'; S.tu_pow = 'off'; }
+  else { S.tu_pre = S.tu_mem_pre || '12ax7'; S.tu_pow = S.tu_mem_pow || '300b'; if (!tubeOn()) { S.tu_pre = '12ax7'; S.tu_pow = '300b'; } }
+  fxApply();
+};
+for (const [id, k] of [['tuPre', 'pre'], ['tuPow', 'pow']]) $(id).onchange = () => {
+  const v = $(id).value, on = tubeOn(); S['tu_mem_' + k] = v; if (on) S['tu_' + k] = v; fxApply();
+};
+$('tuTr').onclick = () => { S.tube_mode = 'transparent'; fxApply(); };
+$('tuLg').onclick = () => { S.tube_mode = 'legacy'; fxApply(); };
+$('snOn').onclick = () => { S.snell_enabled = !S.snell_enabled; fxApply(); };
+for (const [id, dT] of [['snDay', -10], ['snNight', 10], ['snIso', 0]]) $(id).onclick = () => { S.snell_dT = dT; S.snell_link_air = true; S.snell_enabled = true; fxApply(); };
+$('snComp').onchange = () => { S.snell_level_comp = $('snComp').checked; fxApply(); };
+$('isoOn').onclick = () => { S.iso_air_enabled = !S.iso_air_enabled; fxApply(); };
+for (const b of document.querySelectorAll('[data-season]')) b.onclick = () => { const v = SEASONS[b.dataset.season]; S.air_temp = v[0]; S.air_humidity = v[1]; fxApply(); };
+document.addEventListener('input', (ev) => { const k = ev.target && ev.target.dataset && ev.target.dataset.k; if (k && (/^(snell_|air_|tu_)/.test(k) || k === 'r_distance')) { fxText(); if (/^(air_temp|air_humidity|snell_dT)$/.test(k)) renderFx(); } });
+document.addEventListener('change', (ev) => { const k = ev.target && ev.target.dataset && ev.target.dataset.k; if (k && (/^(snell_|air_|tu_)/.test(k) || k === 'r_distance')) renderFx(); });
+
 // ---- PC settings (eq_settings_v27.json) -----------------------------------------------------------------------------------
 const PC_MODE = { exospace_room: 'room', exospace_pro22: 'pro22', exospace_pro21: 'pro21', exospace_pro11_v4: 'pro11v4', exospace_air8: 'air8', exospace_pro20: 'pro20',
   exospace_pro10_v3: 'pro10v3', exospace_pro12_v2: 'pro12v2', exospace_pro13: 'pro13', exospace_pro14_v2: 'pro14v2' };
@@ -9934,7 +10274,19 @@ function pcImport(cfg) {
   if (cfg.ex_enabled !== undefined) done.push('EX ' + (cfg.ex_enabled ? '入 (' + (cfg.ex_mode || 'standard') + ')' : '切'));
   if (cfg.hrtf_amount !== undefined && isFinite(Number(cfg.hrtf_amount))) S.hrAmt = Math.round(Number(cfg.hrtf_amount) * 100);
   if (cfg.hrtf_enabled !== undefined) { S.hrOn = !!cfg.hrtf_enabled && !!HR; }
-  if (cfg.tube_enabled && (cfg.tu_pre && cfg.tu_pre !== 'off' || cfg.tu_pow && cfg.tu_pow !== 'off')) skipped.push('真空管 (この版にはありません)');
+  { const tk = (v) => { const k = String(v || 'off').toLowerCase(); return DSP.TUBE_MODELS[k] ? k : 'off'; };
+    if (cfg.tu_pre !== undefined || cfg.tu_pow !== undefined) {
+      S.tu_pre = tk(cfg.tu_pre); S.tu_pow = tk(cfg.tu_pow);
+      if (tubeOn()) { S.tu_mem_pre = S.tu_pre; S.tu_mem_pow = S.tu_pow; }
+      done.push('真空管 ' + (tubeOn() ? '入 (' + [S.tu_pre, S.tu_pow].filter((k) => k !== 'off').map((k) => DSP.TUBE_MODELS[k].name).join(' → ') + ')' : '切'));
+    }
+    if (cfg.tube_mode !== undefined) S.tube_mode = String(cfg.tube_mode).toLowerCase() === 'legacy' ? 'legacy' : 'transparent';
+    if (isFinite(Number(cfg.tu_master_drive)) && cfg.tu_master_drive !== null) S.tu_master_drive = Math.min(2, Math.max(0.5, Number(cfg.tu_master_drive)));
+    for (const k of ['snell_enabled', 'snell_level_comp', 'snell_link_air', 'iso_air_enabled']) if (cfg[k] !== undefined && cfg[k] !== null) S[k] = !!cfg[k];
+    for (const k of ['snell_dist', 'snell_t_gnd', 'snell_t_sky', 'snell_layer_m', 'snell_h_src', 'snell_h_ear', 'snell_dT']) if (cfg[k] !== undefined && cfg[k] !== null && isFinite(Number(cfg[k]))) S[k] = Number(cfg[k]);
+    if (cfg.snell_dT === undefined && (cfg.snell_t_gnd !== undefined || cfg.snell_t_sky !== undefined)) S.snell_dT = Number(S.snell_t_sky ?? 20) - Number(S.snell_t_gnd ?? 15);
+    if (isFinite(Number(cfg.air_pressure)) && cfg.air_pressure !== null) S.air_hpa = Math.round(Number(cfg.air_pressure) / 100);
+    if (cfg.snell_enabled !== undefined || cfg.iso_air_enabled !== undefined) done.push('昼夜 ' + (S.snell_enabled ? '入' : '切') + '・空気の吸収 ' + (S.iso_air_enabled ? '入' : '切')); }
   if (cfg.room_track) skipped.push('頭の追従 (スマホ版にはありません)');
   { const fk = ['taps', 'window_idx', 'kaiser_beta', 'hpf', 'lpf', 'filter_ver', 'interp_mode', 'phase_mode', 'norm_mode', 'h4_ha_weight', 'h4_pa_depth', 'h5_min_hz', 'mix_mode', 'single_pass', 'jnd_mode', 'sigma_enabled'];
     const pf = Object.assign({}, S.pcfir || DEFAULTS.pcfir); for (const k of fk) if (cfg[k] !== undefined) pf[k] = cfg[k];
@@ -10014,7 +10366,7 @@ $('diagBtn').onclick = () => {
 $('pcFile').onchange = async (ev) => {
   const f = ev.target.files && ev.target.files[0]; ev.target.value = ''; if (!f) return;
   const m = $('pcMsg'); m.hidden = false;
-  try { const msg = pcImport(JSON.parse(await f.text())); S.pcImported = { name: f.name, when: new Date().toLocaleString('ja-JP') }; save(); fillModes(); builtFor = ''; syncUi(); refreshCtls(); renderEx(); pushParams(); pushPost(true); m.textContent = msg; m.classList.remove('err'); }
+  try { const msg = pcImport(JSON.parse(await f.text())); S.pcImported = { name: f.name, when: new Date().toLocaleString('ja-JP') }; save(); fillModes(); builtFor = ''; syncUi(); refreshCtls(); renderEx(); renderFx(); pushParams(); pushPost(true); m.textContent = msg; m.classList.remove('err'); }
   catch (e) { m.textContent = '読み込めませんでした: ' + (e && e.message ? e.message : e); m.classList.add('err'); }
 };
 
@@ -10044,7 +10396,7 @@ function applyPreset(p) {
   else { EQ = null; EQ_TEXT = ''; lsSet(LS_EQ, ''); S.eqOn = false; S.eqName = ''; postErr.eq = ''; }
   presets.active = p.id;
   save(); savePresets();
-  fillModes(); builtFor = ''; syncUi(); refreshCtls(); renderEx(); pushParams(); pushPost(true);
+  fillModes(); builtFor = ''; syncUi(); refreshCtls(); renderEx(); renderFx(); pushParams(); pushPost(true);
   renderPresets(); presetMsg(`「${p.name}」に切り替えました。`);
 }
 function renderPresets() {
@@ -10076,7 +10428,7 @@ $('presetMore').onclick = () => {
 renderPresets();
 
 // ---- start ---------------------------------------------------------------------------------------------------------
-fillModes(); syncUi(); renderEx(); firShow(); tapsNote(); try { p21Msgs(buildParams().prm); } catch (e) { /* ignore */ }
+fillModes(); syncUi(); renderEx(); renderFx(); firShow(); tapsNote(); try { p21Msgs(buildParams().prm); } catch (e) { /* ignore */ }
 $('foot').textContent = 'ExoSpace の Bauer クロスフィード v3 と Pro 10〜14・Pro 20・AIR 8・Pro 21・ROOM・Pro 22 の空間モード、EXエキサイター、EQ・HRTFの読み込みを、PC版のコードから移植したものです。最終判断は自分の耳で。';
 try { benchmark(48000); } catch (e) { /* ignore */ }
 updateStatus();
