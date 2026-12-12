@@ -1272,7 +1272,7 @@ const DB = {
   clear(name) { return this.run(name, 'readwrite', (s) => s.clear()); },
 };
 
-let lib = [], view = [], shown = 200, cur = null, curUrl = null, notes = [];
+let lib = [], view = [], shown = 200, cur = null, curUrl = null, notes = [], alacSeq = 0;
 
 const natural = new Intl.Collator('ja', { numeric: true, sensitivity: 'base' });
 function sortLib() { lib.sort((a, b) => natural.compare(a.folder, b.folder) || natural.compare(a.name, b.name)); }
@@ -1598,6 +1598,332 @@ function updateSub() {
   if (gainInfo) bits.push(gainInfo);
   $('trackSub').textContent = bits.join(' · ');
 }
+// ExoAlac - Apple Lossless (ALAC) in .m4a -> WAV, for browsers that cannot play it (Chrome / Edge / Firefox on Windows /
+// Android). A port of Apple's open-source decoder (ALACDecoder.cpp, ag_dec.c, dp_dec.c, matrix_dec.c; Apache 2.0).
+// exoAlacMain is also the body of a Worker (its source text is used), so it must not use anything from outside.
+function exoAlacMain(self) {
+  const s4 = (b, i) => String.fromCharCode(b[i], b[i + 1], b[i + 2], b[i + 3]);
+  const be32 = (b, i) => ((b[i] << 24) | (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]) >>> 0;
+  const be16 = (b, i) => (b[i] << 8) | b[i + 1];
+
+  // ---- MP4: the ALAC track's config and where each frame (sample) is in the file ----
+  function boxes(b, a, z, f) {                     // calls f(type, start of contents, end) for each box in [a, z)
+    for (let i = a; i + 8 <= z;) {
+      let sz = be32(b, i), h = 8; const ty = s4(b, i + 4);
+      if (sz === 1) { sz = be32(b, i + 8) * 4294967296 + be32(b, i + 12); h = 16; } else if (sz === 0) sz = z - i;
+      if (sz < h || i + sz > z) break;
+      if (f(ty, i + h, i + sz) === false) return false;
+      i += sz;
+    }
+    return true;
+  }
+  function child(b, a, z, ty) { let r = null; boxes(b, a, z, (t, s, e) => { if (t === ty) { r = [s, e]; return false; } return true; }); return r; }
+  function parse(b) {
+    if (s4(b, 4) !== 'ftyp') return null;
+    const moov = child(b, 0, b.length, 'moov'); if (!moov) return null;
+    let out = null;
+    boxes(b, moov[0], moov[1], (t, s, e) => {
+      if (t !== 'trak') return true;
+      const mdia = child(b, s, e, 'mdia'), minf = mdia && child(b, mdia[0], mdia[1], 'minf'), stbl = minf && child(b, minf[0], minf[1], 'stbl');
+      const stsd = stbl && child(b, stbl[0], stbl[1], 'stsd'); if (!stsd) return true;
+      const en = stsd[0] + 8; if (s4(b, en + 4) !== 'alac') return true;
+      // the 24-byte ALACSpecificConfig: in an 'alac' full box after the 28-byte sound sample entry (or inside 'wave' in .mov)
+      let cfg = -1;
+      for (let i = en + 36; i + 36 <= Math.min(stsd[1], en + be32(b, en)); i++) if (s4(b, i + 4) === 'alac' && be32(b, i) === 36) { cfg = i + 12; break; }
+      if (cfg < 0) return true;
+      const c = { frameLength: be32(b, cfg), bitDepth: b[cfg + 5], pb: b[cfg + 6], mb: b[cfg + 7], kb: b[cfg + 8], channels: b[cfg + 9], maxRun: be16(b, cfg + 10), maxFrameBytes: be32(b, cfg + 12), sampleRate: be32(b, cfg + 20) };
+      const sz = child(b, stbl[0], stbl[1], 'stsz'), sc = child(b, stbl[0], stbl[1], 'stsc');
+      const co = child(b, stbl[0], stbl[1], 'stco'), c64 = child(b, stbl[0], stbl[1], 'co64');
+      if (!sz || !sc || !(co || c64)) return true;
+      const n = be32(b, sz[0] + 8), uni = be32(b, sz[0] + 4), sizes = new Uint32Array(n);
+      for (let k = 0; k < n; k++) sizes[k] = uni || be32(b, sz[0] + 12 + 4 * k);
+      const nc = be32(b, (co || c64)[0] + 4), chunks = new Float64Array(nc);
+      for (let k = 0; k < nc; k++) chunks[k] = co ? be32(b, co[0] + 8 + 4 * k) : be32(b, c64[0] + 8 + 8 * k) * 4294967296 + be32(b, c64[0] + 12 + 8 * k);
+      const ns = be32(b, sc[0] + 4), offs = new Float64Array(n);
+      let k = 0;
+      for (let j = 0; j < ns; j++) {
+        const first = be32(b, sc[0] + 8 + 12 * j) - 1, per = be32(b, sc[0] + 12 + 12 * j), last = j + 1 < ns ? be32(b, sc[0] + 8 + 12 * (j + 1)) - 1 : nc;
+        for (let ch = first; ch < last && ch < nc; ch++) { let o = chunks[ch]; for (let q = 0; q < per && k < n; q++) { offs[k] = o; o += sizes[k++]; } }
+      }
+      out = { c, sizes, offs, n: k };
+      return false;
+    });
+    return out;
+  }
+
+  // the predictor (dp_dec.c), outside the decoder's closure (kept fast)
+  function unpc31(pc, num, chanBits) {           // mode != 0: the first pass, in place
+    const cs = 32 - chanBits; let prev = pc[0];
+    for (let j = 1; j < num; j++) { const d = (pc[j] + prev) | 0; prev = (d << cs) >> cs; pc[j] = prev; }
+  }
+  function unpc(pc, out, num, coefs, numActive, chanBits, denShift) {
+    const cs = 32 - chanBits, denHalf = denShift > 0 ? 1 << (denShift - 1) : 0;
+    out[0] = pc[0];
+    if (numActive === 0) { for (let j = 1; j < num; j++) out[j] = pc[j]; return; }
+    if (numActive === 31) { let prev = out[0]; for (let j = 1; j < num; j++) { const d = (pc[j] + prev) | 0; prev = (d << cs) >> cs; out[j] = prev; } return; }
+    for (let j = 1; j <= numActive && j < num; j++) { const d = (pc[j] + out[j - 1]) | 0; out[j] = (d << cs) >> cs; }
+    const lim = numActive + 1;
+    for (let j = lim; j < num; j++) {
+      let sum = 0; const top = out[j - lim], p = j - 1;
+      for (let k = 0; k < numActive; k++) sum = (sum + Math.imul(coefs[k], (out[p - k] - top) | 0)) | 0;
+      let d = pc[j], d0 = d;
+      d = (d + top + ((sum + denHalf) >> denShift)) | 0;
+      out[j] = (d << cs) >> cs;
+      if (d0 > 0) {
+        for (let k = numActive - 1; k >= 0; k--) {
+          const dd = (top - out[p - k]) | 0, sn = dd > 0 ? 1 : dd < 0 ? -1 : 0;
+          coefs[k] -= sn;
+          d0 = (d0 - Math.imul(numActive - k, (sn * dd) >> denShift)) | 0;
+          if (d0 <= 0) break;
+        }
+      } else if (d0 < 0) {
+        for (let k = numActive - 1; k >= 0; k--) {
+          const dd = (top - out[p - k]) | 0, sn = dd > 0 ? 1 : dd < 0 ? -1 : 0;
+          coefs[k] += sn;
+          d0 = (d0 - Math.imul(numActive - k, (-sn * dd) >> denShift)) | 0;
+          if (d0 >= 0) break;
+        }
+      }
+    }
+  }
+  // ---- the decoder ----
+  function Decoder(c) {
+    const N = c.frameLength, nch = c.channels;
+    const pred = new Int32Array(N), mixU = new Int32Array(N), mixV = new Int32Array(N), shiftBuf = new Uint16Array(N * 2);
+    const coefsU = new Int16Array(32), coefsV = new Int16Array(32);
+    let b = null, bitPos = 0, byteEnd = 0;
+    const r32 = (p) => { const i = p >> 3; return ((b[i] << 24) | (i + 1 < byteEnd ? b[i + 1] << 16 : 0) | (i + 2 < byteEnd ? b[i + 2] << 8 : 0) | (i + 3 < byteEnd ? b[i + 3] : 0)) >>> 0; };
+    function read(n) {                             // n <= 32 bits, big endian
+      if (n === 0) return 0;
+      let v = 0, left = n;
+      while (left > 0) {
+        const i = bitPos >> 3, o = bitPos & 7, take = Math.min(8 - o, left);
+        const byte = i < byteEnd ? b[i] : 0;
+        v = v * (1 << take) + ((byte >> (8 - o - take)) & ((1 << take) - 1));
+        bitPos += take; left -= take;
+      }
+      return v >>> 0;
+    }
+    function readAt(pos, n) { const keep = bitPos; bitPos = pos; const v = read(n); bitPos = keep; return v; }
+    // adaptive Golomb (ag_dec.c)
+    const QBSHIFT = 9, QB = 1 << QBSHIFT, MMULSHIFT = 2, MDENSHIFT = QBSHIFT - MMULSHIFT - 1, MOFF = 1 << (MDENSHIFT - 2), BITOFF = 24;
+    function dynGet(m, k) {                        // zero runs (16-bit escape)
+      let t = bitPos; let sl = (r32(t) << (t & 7)) >>> 0;
+      let pre = Math.clz32(~sl >>> 0), res;
+      if (pre >= 9) { pre = 9; t += pre; sl = (sl << pre) >>> 0; res = sl >>> 16; t += 16; }
+      else {
+        t += pre + 1; sl = (sl << (pre + 1)) >>> 0;
+        const v = k ? sl >>> (32 - k) : 0; t += k;
+        res = pre * m + v - 1;
+        if (v < 2) { res -= v - 1; t -= 1; }
+      }
+      bitPos = t; return res >>> 0;
+    }
+    function dynGet32(m, k, maxbits) {
+      let t = bitPos; let sl = (r32(t) << (t & 7)) >>> 0;
+      let res = Math.clz32(~sl >>> 0);
+      if (res >= 9) { res = readAt(t + 9, maxbits); t += 9 + maxbits; }
+      else {
+        t += res + 1;
+        if (k !== 1) {
+          sl = (sl << (res + 1)) >>> 0;
+          const v = sl >>> (32 - k); t += k - 1;
+          res = res * m;
+          if (v >= 2) { res += v - 1; t += 1; }
+        }
+      }
+      bitPos = t; return res >>> 0;
+    }
+    function dynDecomp(pbIn, num, maxSize) {
+      let mb = c.mb, zmode = 0, cnt = 0; const pb = pbIn, kb = c.kb, wb = ((1 << kb) - 1) >>> 0;
+      const maxPos = byteEnd * 8;
+      while (cnt < num) {
+        if (bitPos >= maxPos) throw new Error('ALAC: frame ended early');
+        let m = mb >>> QBSHIFT;
+        let k = 31 - Math.clz32(m + 3); if (k > kb) k = kb;
+        m = (1 << k) - 1;
+        const n = dynGet32(m, k, maxSize);
+        const nd = (n + zmode) >>> 0;
+        pred[cnt++] = (nd & 1 ? -((nd + 1) >>> 1) : ((nd + 1) >>> 1)) | 0;
+        mb = (pb * (n + zmode) + mb - ((pb * mb) >>> QBSHIFT)) >>> 0;
+        if (n > 0xffff) mb = 0xffff;
+        zmode = 0;
+        if (((mb << MMULSHIFT) >>> 0) < QB && cnt < num) {
+          zmode = 1;
+          const kz = Math.clz32(mb) - BITOFF + ((mb + MOFF) >> MDENSHIFT);
+          const mz = ((1 << kz) - 1) & wb;
+          const z = dynGet(mz, kz);
+          if (cnt + z > num) throw new Error('ALAC: bad zero run');
+          for (let j = 0; j < z; j++) pred[cnt++] = 0;
+          if (z >= 65535) zmode = 0;
+          mb = 0;
+        }
+      }
+    }
+    function channel(out, num, chanBits, mode, denShift, pbFactor, numC, coefs) {
+      dynDecomp((c.pb * pbFactor) >> 2, num, chanBits);
+      if (mode !== 0) unpc31(pred, num, chanBits);
+      unpc(pred, out, num, coefs, numC, chanBits, denShift);
+    }
+    function verbatim(out, num, chanBits) {
+      const sh = 32 - chanBits;
+      if (chanBits <= 16) for (let i = 0; i < num; i++) out[i] = (read(chanBits) << sh) >> sh;
+      else { const ex = chanBits - 16; for (let i = 0; i < num; i++) out[i] = (((read(16) << 16) >> sh) | read(ex)); }
+    }
+    // one frame -> Int32 samples (left aligned to bitDepth, i.e. plain signed values), interleaved, into dst; returns frames
+    this.frame = function (bytes, dst) {
+      b = bytes; bitPos = 0; byteEnd = bytes.length;
+      let chIdx = 0, numSamples = N, frames = 0;
+      for (;;) {
+        const tag = read(3);
+        if (tag === 7) break;                        // ID_END
+        if (tag === 0 || tag === 3 || tag === 1) {   // SCE / LFE / CPE
+          const stereo = tag === 1;
+          read(4); read(12);
+          const hb = read(4), partial = hb >> 3, bytesShifted = (hb >> 1) & 3, escape = hb & 1;
+          if (bytesShifted === 3) throw new Error('ALAC: bad shift');
+          let chanBits = c.bitDepth - bytesShifted * 8 + (stereo ? 1 : 0);
+          numSamples = N;
+          if (partial) numSamples = read(32);
+          if (numSamples > N) throw new Error('ALAC: frame too long');
+          let mixBits = 0, mixRes = 0, shiftPos = 0, sh = bytesShifted;
+          if (!escape) {
+            mixBits = read(8); mixRes = (read(8) << 24) >> 24;
+            let x = read(8); const modeU = x >> 4, denU = x & 15; x = read(8); const pbfU = x >> 5, numU = x & 31;
+            for (let i = 0; i < numU; i++) coefsU[i] = read(16);
+            let modeV = 0, denV = 0, pbfV = 0, numV = 0;
+            if (stereo) { x = read(8); modeV = x >> 4; denV = x & 15; x = read(8); pbfV = x >> 5; numV = x & 31; for (let i = 0; i < numV; i++) coefsV[i] = read(16); }
+            if (sh) { shiftPos = bitPos; bitPos += sh * 8 * numSamples * (stereo ? 2 : 1); }
+            channel(mixU, numSamples, chanBits, modeU, denU, pbfU, numU, coefsU);
+            if (stereo) channel(mixV, numSamples, chanBits, modeV, denV, pbfV, numV, coefsV);
+          } else {
+            chanBits = c.bitDepth; sh = 0;
+            if (stereo) {
+              const s2 = 32 - chanBits;
+              if (chanBits <= 16) for (let i = 0; i < numSamples; i++) { mixU[i] = (read(chanBits) << s2) >> s2; mixV[i] = (read(chanBits) << s2) >> s2; }
+              else { const ex = chanBits - 16; for (let i = 0; i < numSamples; i++) { mixU[i] = ((read(16) << 16) >> s2) | read(ex); mixV[i] = ((read(16) << 16) >> s2) | read(ex); } }
+            } else verbatim(mixU, numSamples, chanBits);
+          }
+          if (sh) { const keep = bitPos; bitPos = shiftPos; const w = sh * 8; for (let i = 0; i < numSamples * (stereo ? 2 : 1); i++) shiftBuf[i] = read(w); bitPos = keep; }
+          const s = sh * 8;
+          if (stereo) {
+            for (let j = 0; j < numSamples; j++) {
+              let l = mixU[j], r = mixV[j];
+              if (mixRes !== 0) { l = (l + r - (Math.imul(mixRes, r) >> mixBits)) | 0; r = (l - mixV[j]) | 0; }
+              if (s) { l = (l << s) | shiftBuf[2 * j]; r = (r << s) | shiftBuf[2 * j + 1]; }
+              if (chIdx < nch) dst[j * nch + chIdx] = l;
+              if (chIdx + 1 < nch) dst[j * nch + chIdx + 1] = r;
+            }
+            chIdx += 2;
+          } else {
+            for (let j = 0; j < numSamples; j++) { let v = mixU[j]; if (s) v = (v << s) | shiftBuf[j]; if (chIdx < nch) dst[j * nch + chIdx] = v; }
+            chIdx += 1;
+          }
+          frames = numSamples;
+        } else if (tag === 4) {                      // ID_CCE: not used by any encoder; cannot be skipped safely
+          throw new Error('ALAC: unsupported element');
+        } else if (tag === 6) {                      // ID_FIL: fill
+          let cnt = read(4); if (cnt === 15) cnt += read(8) - 1; bitPos += cnt * 8;
+        } else if (tag === 5) {                      // ID_DSE: data stream
+          read(4); const align = read(1); let cnt = read(8); if (cnt === 255) cnt += read(8);
+          if (align) bitPos = (bitPos + 7) & ~7; bitPos += cnt * 8;
+        } else throw new Error('ALAC: bad element');
+        if (chIdx >= nch) break;
+      }
+      return frames;
+    };
+  }
+
+  // ---- WAV out: 16 / 24 / 32-bit PCM, in parts (a long hi-res file need not be one big buffer) ----
+  async function toWav(blob, progress) {
+    const b = new Uint8Array(await blob.arrayBuffer());
+    const t = parse(b); if (!t) throw new Error('ALAC のトラックが見つかりませんでした');
+    const c = t.c, nch = c.channels, bd = c.bitDepth, outB = bd <= 16 ? 2 : bd <= 24 ? 3 : 4, up = bd === 20 ? 4 : 0;
+    if (!nch || !c.frameLength || c.frameLength > 65536 || ![16, 20, 24, 32].includes(bd)) throw new Error('この ALAC の形式には対応していません');
+    if (nch > 2) throw new Error('3ch 以上 (サラウンド) の ALAC には対応していません');
+    const dec = new Decoder(c), tmp = new Int32Array(c.frameLength * nch), parts = [];
+    let part = new Uint8Array(1 << 20), pp = 0, total = 0, lastP = 0;
+    for (let k = 0; k < t.n; k++) {
+      const o = t.offs[k], sz = t.sizes[k];
+      if (o + sz > b.length) break;
+      const fr = dec.frame(b.subarray(o, o + sz), tmp), len = fr * nch * outB;
+      if (pp + len > part.length) { parts.push(part.subarray(0, pp)); part = new Uint8Array(Math.max(1 << 20, len)); pp = 0; }
+      for (let i = 0; i < fr * nch; i++) {
+        const v = tmp[i] << up;
+        part[pp++] = v & 255; part[pp++] = (v >> 8) & 255;
+        if (outB > 2) part[pp++] = (v >> 16) & 255;
+        if (outB > 3) part[pp++] = (v >> 24) & 255;
+      }
+      total += len;
+      if (progress && k - lastP > 200) { lastP = k; progress(k / t.n); }
+    }
+    parts.push(part.subarray(0, pp));
+    const h = new DataView(new ArrayBuffer(44)), w4 = (i, s) => { for (let j = 0; j < 4; j++) h.setUint8(i + j, s.charCodeAt(j)); };
+    w4(0, 'RIFF'); h.setUint32(4, 36 + total, true); w4(8, 'WAVE'); w4(12, 'fmt '); h.setUint32(16, 16, true);
+    h.setUint16(20, 1, true); h.setUint16(22, nch, true); h.setUint32(24, c.sampleRate, true); h.setUint32(28, c.sampleRate * nch * outB, true);
+    h.setUint16(32, nch * outB, true); h.setUint16(34, outB * 8, true); w4(36, 'data'); h.setUint32(40, total, true);
+    return { blob: new Blob([h.buffer].concat(parts), { type: 'audio/wav' }), rate: c.sampleRate, bits: bd, channels: nch };
+  }
+  if (self && self.postMessage && typeof window === 'undefined') {
+    self.onmessage = async (ev) => {
+      const { id, blob } = ev.data;
+      try { const r = await toWav(blob, (p) => self.postMessage({ id, p })); self.postMessage({ id, ok: true, blob: r.blob, rate: r.rate, bits: r.bits, channels: r.channels }); }
+      catch (e) { self.postMessage({ id, ok: false, err: String(e && e.message || e) }); }
+    };
+  }
+  return { parse, Decoder, toWav };
+}
+
+// the page's side: is this blob ALAC in MP4, and its WAV (made in a worker; the last few kept, so going back is instant)
+const Alac = (() => {
+  const s4 = (b, i) => String.fromCharCode(b[i], b[i + 1], b[i + 2], b[i + 3]);
+  const be32 = (b, i) => ((b[i] << 24) | (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]) >>> 0;
+  let w = null, wFail = false, seq = 0; const wait = new Map(), cache = new Map();
+  function worker() {
+    if (w || wFail) return w;
+    try {
+      w = new Worker(URL.createObjectURL(new Blob(['(' + exoAlacMain.toString() + ')(self);'], { type: 'text/javascript' })));
+      w.onmessage = (ev) => { const d = ev.data, f = wait.get(d.id); if (!f) return; if (!('ok' in d)) { if (f.prog) f.prog(d.p); return; } wait.delete(d.id); if (d.ok) f.res(d.blob); else f.rej(new Error(d.err)); };
+      w.onerror = (e) => { e.preventDefault(); wFail = true; w = null; for (const f of wait.values()) f.again(); wait.clear(); };   // (a page that may not start workers: below)
+    } catch (e) { wFail = true; w = null; }
+    return w;
+  }
+  const local = (blob, prog) => exoAlacMain(null).toWav(blob, prog).then((r) => r.blob);   // without a worker: here (the page waits a moment)
+  async function is(blob) {                       // ftyp ... moov/.../stsd whose first entry is 'alac' (moov may be at the end)
+    try {
+      const size = blob.size; if (size < 32) return false;
+      const head = new Uint8Array(await blob.slice(0, 12).arrayBuffer()); if (s4(head, 4) !== 'ftyp') return false;
+      for (let pos = 0, n = 0; pos + 8 <= size && n < 64; n++) {
+        const h = new Uint8Array(await blob.slice(pos, pos + 16).arrayBuffer());
+        let sz = be32(h, 0); const ty = s4(h, 4);
+        if (sz === 1) sz = be32(h, 8) * 4294967296 + be32(h, 12); else if (sz === 0) sz = size - pos;
+        if (sz < 8) return false;
+        if (ty === 'moov') {
+          const m = new Uint8Array(await blob.slice(pos, pos + Math.min(sz, 64 << 20)).arrayBuffer());
+          for (let i = 4; i + 20 < m.length; i++) if (m[i] === 115 && m[i + 1] === 116 && m[i + 2] === 115 && m[i + 3] === 100 && s4(m, i + 16) === 'alac') return true;   // 'stsd'
+          return false;
+        }
+        pos += sz;
+      }
+    } catch (e) { /* not readable: not ALAC as far as this goes */ }
+    return false;
+  }
+  function wav(key, blob, prog) {
+    const had = cache.get(key); if (had) { cache.delete(key); cache.set(key, had); if (prog) had.prog.push(prog); return had.p; }
+    const e = { prog: prog ? [prog] : [], p: null }, each = (x) => { for (const f of e.prog) try { f(x); } catch (er) { /* ignore */ } };
+    e.p = new Promise((res, rej) => {
+      const go = () => local(blob, each).then(res, rej);
+      const ww = worker(); if (!ww) { go(); return; }
+      const id = ++seq; wait.set(id, { res, rej, prog: each, again: go });
+      try { ww.postMessage({ id, blob }); } catch (er) { wait.delete(id); go(); }
+    });
+    e.p.catch(() => cache.delete(key));
+    cache.set(key, e); while (cache.size > 3) cache.delete(cache.keys().next().value);
+    return e.p;
+  }
+  return { is, wav };
+})();
+
 async function playTrack(m) {
   if (capStream) stopCapture(capKind !== 'pc');   // (the PC sound says it stopped: Windows is still on CABLE)
   await ensureAudio();
@@ -1608,6 +1934,13 @@ async function loadTrack(m) {                     // the track set up, not start
   let blob = m.file || m.blob;
   if (!blob && typeof m.id === 'number') { try { blob = await DB.get('blob', m.id); } catch (e) { blob = null; } }
   if (!blob) { showMsg($('err'), 'この音源のデータを読み出せませんでした。もう一度取り込んでください。', true); return false; }
+  if (await Alac.is(blob)) {                       // Apple Lossless: the browser cannot play it; turned into WAV here (lossless)
+    const my = ++alacSeq;
+    audio.pause(); $('trackTitle').textContent = m.name; showMsg($('err'), 'Apple Lossless (ALAC) を再生できる形に変換中…');
+    try { blob = await Alac.wav(typeof m.id === 'number' ? 'id' + m.id : blob, blob, (p) => { if (my === alacSeq) showMsg($('err'), `Apple Lossless (ALAC) を変換中… ${Math.round(p * 100)}%`); }); }
+    catch (e) { if (my === alacSeq) showMsg($('err'), 'Apple Lossless (ALAC) を変換できませんでした: ' + (e && e.message ? e.message : e), true); return false; }
+    if (my !== alacSeq) return false;              // another track was chosen meanwhile
+  } else alacSeq++;
   showMsg($('err'), '');
   if (curUrl) URL.revokeObjectURL(curUrl);
   curUrl = URL.createObjectURL(blob);
