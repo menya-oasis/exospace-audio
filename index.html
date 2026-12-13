@@ -7088,7 +7088,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     const dims = [W, D, H], V = W * D * H, Sarea = 2 * (W * D + D * H + W * H);
     const tOct = rmEyring(p, dims, RM_OCT);
     const rDir = Math.hypot(spk[0][0][0] - L[0], spk[0][0][1] - L[1], spk[0][0][2] - L[2]), tDir = rDir / FD_C;
-    const tMix = clip(20 * V / Sarea * 1e-3 + 0.012, 0.045, 0.075);
+    const tMix = clip(20 * V / Sarea * 1e-3 + 0.012, cfg.x_tmix_min ?? 0.045, 0.075);
   
     // Layer 2: 直接音1.0基準 (1/sqrt(2)) ＋ 3〜8 ms ハース立ち上げ窓 (2.47ms床コム除去)
     const erEnd = tMix + 0.015, N = 1 << Math.ceil(Math.log2((erEnd + tDir + 0.03) * fs));
@@ -7161,7 +7161,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     }
     // 鏡面反射＋初期散乱を合成し、3〜8 ms ハース窓と tMix フェードアウトを掛ける
     const lenEr = Math.min(N - n0, Math.ceil(erEnd * fs));
-    const onA = Math.round(0.003 * fs), onB = Math.round(0.008 * fs);
+    const onA = Math.round((cfg.x_er_on_a ?? 0.003) * fs), onB = Math.round((cfg.x_er_on_b ?? 0.008) * fs);
     const gap = !!cfg.field_gapfix;                   // switch: start the fade at tMix and the late part earlier (fills 35-50 ms)
     const fStart = Math.max(onB, Math.floor((gap ? tMix : tMix - 0.010) * fs));
     const mixGain = Math.pow(10, (Number(cfg.room_mix_db ?? -3.0)) / 20) * Math.SQRT1_2;
@@ -7289,6 +7289,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   const hiFace = (lo, mid, hi, sc) => ({ material: 'listening_room', absorb: [lo, mid, hi], scattering: sc });
   const HIEND_FACES = { left: hiFace(0.45, 0.55, 0.5, 0.35), right: hiFace(0.45, 0.55, 0.5, 0.35), front: hiFace(0.4, 0.45, 0.4, 0.45),
     back: hiFace(0.4, 0.45, 0.4, 0.75), floor: hiFace(0.25, 0.35, 0.4, 0.25), ceiling: hiFace(0.4, 0.5, 0.45, 0.65) };
+  function hiendLive(S) { return !S || S.hiend_live !== false; }
   function hiendNum(v, d) { const x = Number(v); return v === undefined || v === null || v === '' || !isFinite(x) ? d : x; }
   /** the FIELD settings of the chosen class (the ROOM / FIELD room settings are not used) */
   function hiendConfig(S) {
@@ -7299,11 +7300,13 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       r_distance: dist, room_spk_dist: dist, room_spk_az: 30, room_spk_z: 1.2, room_listener_z: 1.2, room_offset_m: 0.1, room_toe_in: 1, room_dir: 1,
       room_material: 'listening_room', wall_faces_6d: HIEND_FACES, audience_absorb_low: 0, room_bass_trap: 0.45, room_mid_abs: 0,
       room_ceiling_scatter: null, room_ceiling_abs: 0, room_scatter: null, room_order: 3, room_pinna: 0.5, room_torso: 0.5,
-      room_mix_db: clip(hiendNum(S && S.hiend_room_db, -10), -30, 0), field_gapfix: false });
+      room_mix_db: clip(hiendNum(S && S.hiend_room_db, -10), -30, 0),
+      // 響きを足す (hiend_live, 初期は入): 初期反射の立ち上げ窓を 2〜5 ms に縮め、残響の始まりを早め (下限 25 ms)、すき間を埋める。切ると前の HI-END と同じ
+      ...(hiendLive(S) ? { x_er_on_a: 0.002, x_er_on_b: 0.005, x_tmix_min: 0.025, field_gapfix: true } : { field_gapfix: false }) });
   }
   function hiendPlan(S, fs, notch) {
     const cls = hiendClassOf(S), cfg = hiendConfig(S), r = fieldPlan(cfg, fs, notch);
-    r.info.hiend = { cls, dist: cfg.room_spk_dist, lf: HIEND_CLASSES[cls].lf, room_db: cfg.room_mix_db };
+    r.info.hiend = { cls, dist: cfg.room_spk_dist, lf: HIEND_CLASSES[cls].lf, room_db: cfg.room_mix_db, live: hiendLive(S) };
     return r;
   }
   /** the speaker's voice on the output: bass limit + in-room balance; set() needs no rebuild */
@@ -7311,10 +7314,12 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     constructor(fs) { this.fs = fs; this.key = ''; this.sos = []; this.z = [[], []]; }
     set(prm) {
       const lf = HIEND_CLASSES[hiendClassOf(prm)].lf, t = clip(hiendNum(prm && prm.hiend_tone, 0.5), 0, 1), fs = this.fs;
-      const k = lf + '|' + t.toFixed(3); if (k === this.key) return; this.key = k;
+      const bd = hiendLive(prm) ? clip(hiendNum(prm && prm.hiend_body, 0.5), 0, 1) : 0;
+      const k = lf + '|' + t.toFixed(3) + '|' + bd.toFixed(3); if (k === this.key) return; this.key = k;
       const hp = (q) => { const K = Math.tan(PI * lf / fs), n = 1 / (1 + K / q + K * K); return [n, -2 * n, n, 1, 2 * (K * K - 1) * n, (1 - K / q + K * K) * n]; };
       const sos = [hp(0.5411961), hp(1.3065630)];
       if (t > 0) sos.push(shelf('low', 120, 3.0 * t, fs), shelf('high', 5000, -3.0 * t, fs));
+      if (bd > 0) sos.push(shelf('low', 200, 4.0 * bd, fs));   // 低音〜中低音の厚み (夜モードの +3 dB 相当を、中域に谷を作らずに)
       if (sos.length !== this.sos.length) this.z = [sos.map(() => [0, 0]), sos.map(() => [0, 0])];
       this.sos = sos;
     }
@@ -7606,7 +7611,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   }
   Engine.prototype.setAtmos = function (plan, now) { if (!this.atmos) this.atmos = new AtmosStage(this.fs); this.atmos.set(plan, now); };
   return {
-    fieldBuild, fieldPlan, FieldAlt, FieldEngine, FieldDirect, FieldSend, FieldFdn8, HIEND_CLASSES, hiendClassOf, hiendConfig, hiendPlan, HiendTone, HiendAlt,
+    fieldBuild, fieldPlan, FieldAlt, FieldEngine, FieldDirect, FieldSend, FieldFdn8, HIEND_CLASSES, hiendClassOf, hiendLive, hiendConfig, hiendPlan, HiendTone, HiendAlt,
     TUBE_MODELS, TubeStage, TubeCore, tubeMakeup, AtmosStage, atPlan, atDesign, atDescribe, atSeason, atGeometry, atShadowDb,
     Engine, Limiter, MODE_CLASSES, buildSpeakerIr, EqFirStage, designFirPair, parseEqPc, fpDpss, fpRfft, fpIrfft, fpPchip, fpWindow, ExStage, exHilbert, exButterHp2,
     RemoteRoomAlt, RoomRtServer, buildBrir, rmAssemble, CenterUpmix, CenterConv, rmCenterOf, rmCenterDelta, rmDefaultsFor, rmLayoutOf, rmRearShareOf, rmApplyRear, rmImagePart, rmTorsoReflection, RM_LAYOUTS, roomResponse, pro22Response, roomBuild, roomCoreConfig, roomConvPlan, RoomConv, RoomMode, rmRfft, rmIrfft, rmFft, sphereTable, sphBessel, rmParams, rmFaceMaterial, rmEyring, rmLayout, rmButterResp, rmMinPhase, ROOM_DEFAULTS, P22_DEFAULTS, Pro10V3, Pro12V2, Pro13, Pro14V2, Pro15, Pro16, Pro17, Air8, Pro21, Pro20, WetShaper, wetShapeFir, directivityNodesDb, chValue, GainRamp,
@@ -7639,7 +7644,7 @@ const DEFAULTS = {
   p21_air_db_per_m: [0.0, 0.01, 0.04, 0.10],
   eq_first: true, eq_engine: 'min', pc_hpf: '', pc_phase: '', pc_window: '', pc_taps: '', pcfir: { taps: 43200, window_idx: '1', kaiser_beta: 8.6, hpf: 20.0, lpf: 20000.0, filter_ver: 2, interp_mode: 'hermite', phase_mode: 'pure', norm_mode: 'off', h4_ha_weight: 1.0, h4_pa_depth: 1.0, h5_min_hz: 80.0, mix_mode: 'avg' },
   ex_enabled: false, ex_mode: 'standard', room_material: 'standard', room_version: 4, room_layout: '3-2', room_rt: 0,
-  p14v2_plus: false, pro20_plus: false, air8_plus: false, field_gapfix: false, hiend_class: 'floor',
+  p14v2_plus: false, pro20_plus: false, air8_plus: false, field_gapfix: false, hiend_class: 'floor', hiend_live: true,
   tu_pre: 'off', tu_pow: 'off', tu_mem_pre: '12ax7', tu_mem_pow: '300b', tu_master_drive: 1.0, tube_mode: 'transparent',
   snell_enabled: false, snell_dist: 70, snell_dT: 5, snell_layer_m: 10, snell_h_src: 3, snell_h_ear: 1.6, snell_level_comp: true, snell_link_air: true,
   iso_air_enabled: false, air_hpa: 1013,
@@ -7841,6 +7846,7 @@ const SPEC = {
   hiend_room_db: ['部屋の響きの量 (HI-END)', -20, 0, 0.5, -10, ' dB', 1],
   hiend_tone: ['部屋で聴く音色 (HI-END)', 0, 1, 0.01, 0.5, '', 2],
   hiend_dist: ['スピーカーまでの距離 (HI-END)', 1.2, 3.2, 0.05, 2.5, ' m', 2],
+  hiend_body: ['低音の厚み (HI-END)', 0, 1, 0.01, 0.5, '', 2],
   field_adapt: ['響きの自動調整 (響きの多い曲で控える)', 0, 1, 0.01, 0.6, '', 2],
   field_clarity: ['アタックを守る (打楽器の頭で響きを引く)', 0, 1, 0.01, 0.5, '', 2],
   tu_master_drive: ['ドライブ (歪みの量)', 0.5, 2, 0.05, 1, ' 倍', 2],
@@ -7927,8 +7933,9 @@ const MODES = {
     note: '良いスピーカーを、吸音した専用の試聴室で聴く音を目指す試験中のモードです。部屋ではなくスピーカーが主役で、直接音は FIELD と同じ (左右の差の部分だけに頭の回り込み)、部屋の反射と残響は控えめ (初期 −10 dB、残響 約 0.2 秒、吸音は低音から高音まで平ら) です。スピーカーの大きさで、部屋の広さ・距離・低音の下限 (45 / 35 / 25 Hz) が変わります。「部屋で聴く音色」は、部屋で良いスピーカーを聴いたときの特性 (低音が少し厚く、高音がなだらかに下がる) を足します。ROOM・FIELD の部屋の設定は使いません。遅れはありません。',
     easy: [['hiend_room_db', '部屋の響きの量', '0 dB で部屋の計算どおり。初期値 −10 dB はスピーカーの音が主役になる量です。上げると部屋らしさが増え、音色の凸凹も増えます。'],
       ['hiend_tone', '部屋で聴く音色', '0 = 足さない。0.5 = 低音 +1.5 dB (120 Hz 以下)・高音 −1.5 dB (5 kHz 以上)。1 = ±3 dB。'],
+      ['hiend_body', '低音の厚み', '「響きを足す」が入っているときの設定。0 = 足さない。0.5 = 200 Hz 以下を +2 dB。1 = +4 dB。ドライで痩せて聞こえるときに上げます。'],
       ['hiend_dist', 'スピーカーまでの距離', 'スピーカーの大きさを選ぶと、その部屋の標準の距離になります。']],
-    ctl: ['hiend_room_db', 'hiend_tone', 'hiend_dist', 'field_depth', 'field_adapt', 'field_clarity'] },
+    ctl: ['hiend_room_db', 'hiend_tone', 'hiend_body', 'hiend_dist', 'field_depth', 'field_adapt', 'field_clarity'] },
   field: { name: 'FIELD (試験中)', replace: true, extra: 'room', simple: ['r_distance', 'room_mix_db'],
     note: 'ROOM と同じ部屋の設定から、軽い部屋を作る試験中のモードです。直接音は左右の差の部分だけに頭の回り込みを掛け (中央の音は手つかず)、初期反射は ROOM の鏡像と散乱を短く切り出して畳み込み、残響は部屋の計算どおりの長さ・量の 8 本の FDN で作ります。響きの多い曲では響きを自動で控え、打楽器の頭では響きを少し引きます。作成は約 0.3 秒、遅れはありません。',
     ctl: ['room_mix_db', 'field_depth', 'field_adapt', 'field_clarity', 'p21_room_width', 'p21_room_front', 'p21_room_back', 'p21_room_height', 'r_distance', 'room_spk_az', 'room_spk_z', 'room_offset_m', 'room_ceiling_scatter', 'room_bass_trap', 'room_dir', 'room_order', 'air_temp', 'air_humidity'] },
@@ -10257,6 +10264,7 @@ const MODE_PLUS = {
   pro14v2: ['p14v2_plus', '片側に振った楽器の反射も両耳に届くようにします (反射の元を自分の側 7 割・反対側 3 割に。ボーカルなど左右で同じ音の反射は変わりません)。反射の左右の時間差に自分の頭の大きさを使い、後ろからの反射は 2.5 kHz より上を少し暗くします (前後の聞き分け)。'],
   pro20: ['pro20_plus', '個人の HRTF を使っているときは、正面の 4 kHz の持ち上げを外します (HRTF と二重にならないように)。分離のゲインを周波数の方向に 0.75 ERB なめらかにして音色の凸凹を減らし、響きの低域 (120 Hz 以下) を響きの遅れに合わせます。'],
   field: ['field_gapfix', '初期反射の終わりと残響の始まりの間 (35〜50 ms) のすき間を埋めます。最初の 50 ms の広がりが少し増え、そのあとの残響は少し狭くなります (測定: 左右の似かた 0.22 → 0.19 / 0.12 → 0.21)。部屋を作り直します。', 'すき間を埋める (試験中)'],
+  hiend: ['hiend_live', '初期反射の立ち上げを 3〜8 ms から 2〜5 ms に縮めて側壁の最初の反射を残し、残響の始まりを早め (45 ms → 25 ms)、初期反射と残響のすき間を埋めます。「ドライすぎる」ときに。測定では音色の凸凹はほとんど変わりません (中央の凸凹 4.1 → 4.2 dB)。切ると前の HI-END と同じ音です。部屋を作り直します。', '響きを足す (試験中)'],
   air8: ['air8_plus', '横に振れた成分の初期反射にも、壁で高域が減る処理を掛けます (シャリつきを抑える)。残響の揺れを、16 サンプルごとの段差からなめらかな変化にします。'],
 };
 function renderMode() {
@@ -10728,7 +10736,7 @@ function roomWorkerGet() {
   return roomWorker;
 }
 function roomKey(req) {
-  if (req.mode === 'hiend') { const c = DSP.hiendConfig(req.S); return JSON.stringify(DSP.roomCoreConfig(c, req.notch)) + '|' + req.fs + '|hiend|' + JSON.stringify([c.room_mix_db, c.room_spk_dist, DSP.hiendClassOf(req.S), req.S.head_a || 0]); }
+  if (req.mode === 'hiend') { const c = DSP.hiendConfig(req.S); return JSON.stringify(DSP.roomCoreConfig(c, req.notch)) + '|' + req.fs + '|hiend|' + JSON.stringify([c.room_mix_db, c.room_spk_dist, DSP.hiendClassOf(req.S), req.S.head_a || 0, DSP.hiendLive(req.S)]); }
   return JSON.stringify(DSP.roomCoreConfig(req.S, req.notch)) + '|' + req.fs + '|' + req.mode + (req.mode === 'field' ? '|' + JSON.stringify([req.S.room_mix_db, !!req.S.field_gapfix, req.S.head_a || 0]) : ''); }
 function roomRequest(prm) {
   if (!ROOM_MODES.has(S.mode) || !ctx) { roomShow(); return; }
@@ -10829,7 +10837,7 @@ function roomShow() {
   else if (roomStat.building || roomQueued) t = (inf ? '新しい設定で作り直しています (それまで前の応答で鳴ります) …' : '部屋の応答を作成中 (できるまで素通しです) …') + (roomWorkerFailed ? ' 画面が少し止まります。' : '');
   else if (inf && inf.hiend) {
     const hn = { shelf: 'ブックシェルフ', tower: 'トールボーイ', floor: '大型フロア' }[inf.hiend.cls];
-    t = `動作中 | ${hn} | 部屋 ${inf.dims[0].toFixed(1)}×${inf.dims[1].toFixed(1)}×${inf.dims[2].toFixed(1)} m | 距離 ${inf.hiend.dist.toFixed(2)} m | 低音 ${inf.hiend.lf} Hz まで | 部屋の響き ${inf.hiend.room_db.toFixed(1)} dB・残響 ${inf.rt[1].toFixed(2)} 秒 | 作成 ${(inf.build_ms / 1000).toFixed(2)} 秒`;
+    t = `動作中 | ${hn} | 部屋 ${inf.dims[0].toFixed(1)}×${inf.dims[1].toFixed(1)}×${inf.dims[2].toFixed(1)} m | 距離 ${inf.hiend.dist.toFixed(2)} m | 低音 ${inf.hiend.lf} Hz まで | 部屋の響き ${inf.hiend.room_db.toFixed(1)} dB${inf.hiend.live ? ' (響きを足す)' : ''}・残響 ${inf.rt[1].toFixed(2)} 秒 | 作成 ${(inf.build_ms / 1000).toFixed(2)} 秒`;
   }
   else if (inf && inf.field) {
     t = `動作中 | 直接音はそのまま (頭の回り込みだけ) | 初期反射 ${(inf.taps / inf.fs * 1000).toFixed(0)} ms (鏡像 ${inf.n_images} 本 + 散乱) + 残響 8 本 | 響き 低 ${inf.rt[0].toFixed(2)} / 中 ${inf.rt[1].toFixed(2)} / 高 ${inf.rt[2].toFixed(2)} 秒 | 部屋 ${inf.dims[0].toFixed(1)}×${inf.dims[1].toFixed(1)}×${inf.dims[2].toFixed(1)} m | 響きの量 ${Number(S.room_mix_db).toFixed(1)} dB | 作成 ${(inf.build_ms / 1000).toFixed(2)} 秒${inf.gap ? ' | すき間埋め 入' : ''}`;
