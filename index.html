@@ -308,7 +308,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     </div>
     <div class="row">
       <button class="btn" id="shuf" aria-pressed="false">シャッフル: 切</button>
-      <button class="btn" id="rep" aria-pressed="false">くり返し: 切</button>
+      <button class="btn" id="rep" aria-pressed="false" title="押すたびに 切 → 全曲 → 1曲 と切り替わります">🔁 くり返し: 切</button>
     </div>
     <div class="err" id="err" role="status" hidden></div>
     <div class="err" id="speedWarn" role="status" hidden><span id="speedTxt"></span>
@@ -9869,7 +9869,7 @@ async function play() {
 }
 function toggle() { if (audio.paused) play(); else audio.pause(); }
 $('shuf').onclick = () => { shuffleOn = !shuffleOn; $('shuf').setAttribute('aria-pressed', String(shuffleOn)); $('shuf').textContent = 'シャッフル: ' + (shuffleOn ? '入' : '切'); savePlayState(); };
-$('rep').onclick = () => { repeatMode = (repeatMode + 1) % 3; $('rep').setAttribute('aria-pressed', String(repeatMode > 0)); $('rep').textContent = 'くり返し: ' + ['切', '全曲', '1曲'][repeatMode]; savePlayState(); };
+$('rep').onclick = () => { repeatMode = (repeatMode + 1) % 3; $('rep').setAttribute('aria-pressed', String(repeatMode > 0)); $('rep').textContent = ['🔁 くり返し: 切', '🔁 くり返し: 全曲', '🔂 くり返し: 1曲'][repeatMode]; $('rep').title = '押すたびに 切 → 全曲 → 1曲 と切り替わります'; savePlayState(); };
 
 $('play').onclick = toggle;
 $('prev').onclick = () => { const n = pickNext(-1); if (audio.currentTime > 3 || n < 0) audio.currentTime = 0; else setTrack(n, true); };
