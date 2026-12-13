@@ -6773,7 +6773,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       const deg = clip(Number(opt.spk_az ?? 30), 15, 60), th = deg * PI / 180;
       const depth = clip(Number(opt.direct_depth ?? 0.45), 0, 1);
       const fc = clip(Number(opt.direct_fc ?? 650), 300, 1400);
-      this.feed = 0.55 * depth;
+      this.feed = this.feedT = 0.55 * depth; this.fa = 1 - Math.exp(-1 / (0.008 * fs));   // the depth moves to a new value over ~8 ms (no click while a slider moves)
       const itdInf = Math.max(2.0, (a / FD_C) * (th + Math.sin(th)) * fs);
       const kuhnRatio = Math.max(1.0, (3 * Math.sin(th)) / Math.max(th + Math.sin(th), 1e-6));
       const extra = (kuhnRatio - 1.0) * itdInf;
@@ -6799,8 +6799,10 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       st[3] = lp[1] * y2 - lp[3] * y3 + st[4]; st[4] = lp[2] * y2 - lp[4] * y3;
       return this.feed * y3;
     }
+    setDepth(depth) { this.feedT = 0.55 * clip(Number(depth), 0, 1); }
     step(xl, xr) {
       const p = this.p, m = this.mask;
+      this.feed += (this.feedT - this.feed) * this.fa;
       this.bl[p] = xl; this.br[p] = xr;
       const cl = this._cross(this.bl, p, 0), cr = this._cross(this.br, p, 1);
       const mid = 0.5 * (xl + xr), u = 0.5 * (xl - xr) - 0.5 * (cl - cr);
@@ -7071,8 +7073,9 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   }
   
   // --- ビルド関数 (v2: 直接音1.0基準 1/sqrt(2) 整合 ＋ 3〜8 ms ハース立ち上げ窓) ---
-  function fieldBuild(cfg, fs) {
-    const t0 = Date.now(), p = rmParams(cfg), headA = headRadiusOf(cfg);
+  function fieldBuild(cfg, fs, notch) {
+    const t0 = Date.now(), p = rmParams(roomCoreConfig(cfg, notch)), headA = headRadiusOf(cfg);   // the same settings as ROOM (distance r_distance, each ear's N1 / N2)
+    RM_HEAD_A = headA;                               // the early reflections and the head's coherence use the measured head
     const W = p.room_width, H = p.room_height, D = p.room_front + p.room_back;
     const L = [clip(W / 2 + p.room_offset_m, 0.3, W - 0.3), clip(p.room_back, 0.3, D - 0.3), clip(p.room_listener_z, 0.3, H - 0.2)];
     const spk = [-1, 1].map((sgn) => {
@@ -7218,8 +7221,14 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     }
     setLive(cfg) {                                   // settings that need no rebuild
       const num = (v, d) => (v === undefined || v === null || !isFinite(Number(v)) ? d : Number(v));
-      const o = { head_a: this.built.headA, spk_az: num(cfg.room_spk_az, 30), direct_depth: num(cfg.field_depth, 0.45), direct_fc: num(cfg.field_fc, 650) };
-      const k = JSON.stringify(o); if (k !== this.dkey) { this.dkey = k; this.direct = new FieldDirect(this.fs, o); }
+      const o = { head_a: this.built.headA, spk_az: num(cfg.room_spk_az, 30), direct_fc: num(cfg.field_fc, 650) }, depth = num(cfg.field_depth, 0.45);
+      const k = JSON.stringify(o);
+      if (k !== this.dkey) {                         // the angle or the cut-off moved: new filters, but the delay lines and the depth carry over
+        this.dkey = k; const nd = new FieldDirect(this.fs, Object.assign({ direct_depth: depth }, o)), od = this.direct;
+        if (od) { nd.bl.set(od.bl); nd.br.set(od.br); nd.by.set(od.by); nd.p = od.p; for (let i = 0; i < 3; i++) nd.st[i].set(od.st[i]); nd.feed = od.feed; }
+        this.direct = nd;
+      }
+      this.direct.setDepth(depth);
       this.adapt = clip(num(cfg.field_adapt, 0.6), 0, 1); this.clarity = clip(num(cfg.field_clarity, 0.5), 0, 1);
     }
     process(inL, inR, outL, outR, n) {
@@ -7232,8 +7241,8 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   }
 
   /** worker / main thread: the plan for the engine (the early FIR's partitions + what the late part needs) and a status */
-  function fieldPlan(S, fs) {
-    const b = fieldBuild(S, fs), plan = b.erPlan;
+  function fieldPlan(S, fs, notch) {
+    const b = fieldBuild(S, fs, notch), plan = b.erPlan;
     plan.field = { fdnSpec: b.fdnSpec, outGain: b.outGain, headA: b.headA };
     return { plan, info: { field: true, taps: plan.nTaps, fs, t500: b.rtBand[1], rt: b.rtBand, t_mix_ms: 1000 * b.tMix, dims: b.dims, first_ms: 1000 * b.t1,
       build_ms: b.buildMs, gain_db: 20 * Math.log10(b.outGain), n_images: b.nImg, truncated: false, absorb_extra: 0, center: null, gap: !!S.field_gapfix } };
@@ -7292,8 +7301,8 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       room_ceiling_scatter: null, room_ceiling_abs: 0, room_scatter: null, room_order: 3, room_pinna: 0.5, room_torso: 0.5,
       room_mix_db: clip(hiendNum(S && S.hiend_room_db, -10), -30, 0), field_gapfix: false });
   }
-  function hiendPlan(S, fs) {
-    const cls = hiendClassOf(S), cfg = hiendConfig(S), r = fieldPlan(cfg, fs);
+  function hiendPlan(S, fs, notch) {
+    const cls = hiendClassOf(S), cfg = hiendConfig(S), r = fieldPlan(cfg, fs, notch);
     r.info.hiend = { cls, dist: cfg.room_spk_dist, lf: HIEND_CLASSES[cls].lf, room_db: cfg.room_mix_db };
     return r;
   }
@@ -10140,6 +10149,7 @@ pmApply();
     for (const [b] of jumpEls) b.setAttribute('aria-current', String(b === (cur || jumpEls[0][0])));
   };
   window.addEventListener('scroll', () => { if (app.classList.contains('two')) markJump(); }, { passive: true });
+  window.addEventListener('exo-layout', () => { if (app.classList.contains('two')) markJump(); });   // a mode change shows / hides sections
   const lay = () => {
     if (mq.matches) {
       colR.append(nav);
@@ -10261,6 +10271,7 @@ function renderMode() {
   $('spaceH').textContent = '空間 ' + M.name;
   $('scopeSec').hidden = !M.p11; $('p11ctl').hidden = !M.p11; $('p11more').hidden = !M.p11;
   $('bauerSec').hidden = !!M.replace;
+  requestAnimationFrame(() => window.dispatchEvent(new Event('exo-layout')));
   $('spaceSec').hidden = !!M.hideSpace;
   $('dirBox').hidden = !M.dir; $('dirMore').hidden = !M.dir;
   $('spaceSub').textContent = M.p11 ? '8つの壁反射、床・天井、残響。' : (M.replace ? 'このモードが直接音から作り直します。' : '反射と残響を直接音に足します。');
@@ -10308,7 +10319,7 @@ function renderMode() {
       for (const [k, label, hint] of M.easy) h += ctlRow(k, 'e_', label) + `<div class="hint">${hint}</div>`;
       h += `<div class="row"><button class="btn small" id="modeEasyReset" type="button">${M.easy.length}つとも初期値に戻す</button></div></details>`;
       $('modeEasy').insertAdjacentHTML('beforeend', h);
-      $('modeEasyReset').onclick = () => { for (const k of easyKeys) setKey(k, DEFAULTS[k] !== undefined ? DEFAULTS[k] : SPEC[k][4], null); refreshCtls(); };
+      $('modeEasyReset').onclick = () => { for (const k of easyKeys) setKey(k, k === 'hiend_dist' ? DSP.HIEND_CLASSES[DSP.hiendClassOf(S)].dist : DEFAULTS[k] !== undefined ? DEFAULTS[k] : SPEC[k][4], null); refreshCtls(); };
     }
     for (const k of M.ctl) if (main.has(k) && !(M.simple || []).includes(k) && !easyKeys.includes(k)) add(ctlRow(k, 'm_'));
     if (M.simple) $('roomEasyReset').onclick = () => { for (const k of M.simple) setKey(k, DEFAULTS[k] !== undefined ? DEFAULTS[k] : SPEC[k][4], null); refreshCtls(); };
@@ -10422,7 +10433,7 @@ $('segDry').onclick = () => { if (S.lockFx) return; S.bypass = true; syncUi(); p
 $('segFx').onclick = () => { S.bypass = false; syncUi(); pushParams(); };
 $('geom').onchange = () => { S.geom = $('geom').value; fillGeom(); S.dist = parseFloat($('dist').value); syncUi(); save(); pushParams(); };
 $('dist').onchange = () => { S.dist = parseFloat($('dist').value); syncUi(); save(); pushParams(); };
-$('reset').onclick = () => { const geom = S.geom, md = S.mode; S = JSON.parse(JSON.stringify(DEFAULTS)); S.mode = md; if (TABLE.geoms[geom]) S.geom = geom; syncUi(); renderEx(); renderFx(); save(); pushParams(); };
+$('reset').onclick = () => { const geom = S.geom, md = S.mode; S = JSON.parse(JSON.stringify(DEFAULTS)); S.mode = md; if (TABLE.geoms[geom]) S.geom = geom; syncUi(); renderEx(); renderFx(); allOffUi(); updateStatus(); save(); pushParams(); };
 
 // ---- taps.json from the PC -----------------------------------------------------------------------------------------
 function tapsNote() {
@@ -10689,7 +10700,7 @@ self.onmessage = (ev) => {
   }
   const { id, S, fs, mode, notch } = ev.data;
   if (mode === 'field' || mode === 'hiend') {
-    try { const r = (mode === 'hiend' ? ExoDSP.hiendPlan : ExoDSP.fieldPlan)(S, fs); self.postMessage({ id, mode, plan: r.plan, info: r.info }, r.plan.tiers.map((t) => t.H.buffer)); }
+    try { const r = (mode === 'hiend' ? ExoDSP.hiendPlan : ExoDSP.fieldPlan)(S, fs, notch); self.postMessage({ id, mode, plan: r.plan, info: r.info }, r.plan.tiers.map((t) => t.H.buffer)); }
     catch (e) { self.postMessage({ id, mode, error: String(e && e.message || e) }); }
     return;
   }
@@ -10736,7 +10747,7 @@ function roomKick() {
   setTimeout(() => {                             // no worker: on this thread (the screen pauses for a moment)
     if (req.mode === 'field' || req.mode === 'hiend') {
       roomStat.pending = req;
-      try { const r = (req.mode === 'hiend' ? DSP.hiendPlan : DSP.fieldPlan)(req.S, req.fs); roomDone({ id: req.id, mode: req.mode, plan: r.plan, info: r.info }); }
+      try { const r = (req.mode === 'hiend' ? DSP.hiendPlan : DSP.fieldPlan)(req.S, req.fs, req.notch); roomDone({ id: req.id, mode: req.mode, plan: r.plan, info: r.info }); }
       catch (e) { roomDone({ id: req.id, mode: req.mode, error: String(e && e.message || e) }); }
       return;
     }
@@ -11124,6 +11135,7 @@ let irUrl = '', irBusy = false;
 function irMsg(t, err) { const m = $('irMsg'); m.hidden = false; m.className = 'msg' + (err ? ' err' : ''); m.textContent = t; }
 function irExport() {
   if (irBusy) return;
+  if (S.allOff) { irMsg('「一括オフ」が入っています。もう一度押して戻してから書き出してください (一括オフ中は、部屋もエフェクトも入らない音になります)。', true); return; }
   if (S.mode !== 'room' && S.mode !== 'pro22') { irMsg('空間モードを ROOM か Pro22 にしてから書き出してください (ほかのモードは時間で変わる処理を含むため、ファイルにできません)。', true); return; }
   const fs = Number($('irFs').value) || 48000, bp = buildParams(), { geo, cal } = bp;
   const prm = Object.assign({}, bp.prm, { tu_pre: 'off', tu_pow: 'off', ex_enabled: false });   // nonlinear stages cannot go into an impulse response
