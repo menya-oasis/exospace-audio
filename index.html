@@ -6681,7 +6681,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   Engine.prototype.rtStats = function () { const a = this.altCache.room; return a && a.remote ? a.stats() : null; };
   /** the response a ROOM / Pro22 build made on the main thread (roomConvPlan) */
   Engine.prototype.setRoom = function (mode, plan) {
-    if (!this.altCache[mode]) this.altCache[mode] = new (mode === 'pro22' ? Pro22Alt : mode === 'field' ? FieldAlt : RoomAlt)(this.fs);
+    if (!this.altCache[mode]) this.altCache[mode] = new (mode === 'pro22' ? Pro22Alt : mode === 'field' ? FieldAlt : mode === 'hiend' ? HiendAlt : RoomAlt)(this.fs);
     this.altCache[mode].rm.setPlan(plan);
   };
   Engine.prototype.roomReady = function (mode) { const a = this.altCache[mode]; return !!(a && a.rm && a.rm.conv); };
@@ -7265,7 +7265,69 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       }
     }
   }
-  const MODE_CLASSES = { field: FieldAlt, room: RoomAlt, pro22: Pro22Alt, cfonly: CfOnly, pro10v3: Pro10V3, pro12v2: Pro12V2, pro13: Pro13, pro14v2: Pro14V2, pro15: Pro15, pro16: Pro16, pro17: Pro17, air8: Air8, pro21: Pro21, pro20: Pro20 };
+
+  // ---- HI-END (試験中): a good loudspeaker pair in a treated listening room, built on FIELD ---------------------------
+  // The loudspeaker is the subject, not the room: FIELD's direct path, with the treated room's reflections and tail well
+  // down (hiend_room_db, -10 dB to start); a room of the speaker's size class with flat absorption (about 0.2 s); and on
+  // the whole output the speaker's own bass limit (4th-order Butterworth high-pass) and the in-room balance of a good
+  // speaker (hiend_tone: a little more low end, a gentle fall in the top; Toole / Olive in-room curves).
+  const HIEND_CLASSES = {
+    shelf: { w: 3.6, f: 2.8, b: 1.8, h: 2.4, dist: 1.9, lf: 45 },
+    tower: { w: 4.1, f: 3.3, b: 2.1, h: 2.6, dist: 2.3, lf: 35 },
+    floor: { w: 4.6, f: 3.8, b: 2.4, h: 3.0, dist: 2.5, lf: 25 },
+  };
+  function hiendClassOf(S) { return S && HIEND_CLASSES[S.hiend_class] ? S.hiend_class : 'floor'; }
+  const hiFace = (lo, mid, hi, sc) => ({ material: 'listening_room', absorb: [lo, mid, hi], scattering: sc });
+  const HIEND_FACES = { left: hiFace(0.45, 0.55, 0.5, 0.35), right: hiFace(0.45, 0.55, 0.5, 0.35), front: hiFace(0.4, 0.45, 0.4, 0.45),
+    back: hiFace(0.4, 0.45, 0.4, 0.75), floor: hiFace(0.25, 0.35, 0.4, 0.25), ceiling: hiFace(0.4, 0.5, 0.45, 0.65) };
+  function hiendNum(v, d) { const x = Number(v); return v === undefined || v === null || v === '' || !isFinite(x) ? d : x; }
+  /** the FIELD settings of the chosen class (the ROOM / FIELD room settings are not used) */
+  function hiendConfig(S) {
+    const c = HIEND_CLASSES[hiendClassOf(S)], dist = clip(hiendNum(S && S.hiend_dist, c.dist), 1.2, 3.2);
+    return Object.assign({}, S, {
+      room_version: 4, p21_room_width: c.w, p21_room_front: c.f, p21_room_back: c.b, p21_room_height: c.h,
+      room_width: null, room_front: null, room_back: null, room_height: null,
+      r_distance: dist, room_spk_dist: dist, room_spk_az: 30, room_spk_z: 1.2, room_listener_z: 1.2, room_offset_m: 0.1, room_toe_in: 1, room_dir: 1,
+      room_material: 'listening_room', wall_faces_6d: HIEND_FACES, audience_absorb_low: 0, room_bass_trap: 0.45, room_mid_abs: 0,
+      room_ceiling_scatter: null, room_ceiling_abs: 0, room_scatter: null, room_order: 3, room_pinna: 0.5, room_torso: 0.5,
+      room_mix_db: clip(hiendNum(S && S.hiend_room_db, -10), -30, 0), field_gapfix: false });
+  }
+  function hiendPlan(S, fs) {
+    const cls = hiendClassOf(S), cfg = hiendConfig(S), r = fieldPlan(cfg, fs);
+    r.info.hiend = { cls, dist: cfg.room_spk_dist, lf: HIEND_CLASSES[cls].lf, room_db: cfg.room_mix_db };
+    return r;
+  }
+  /** the speaker's voice on the output: bass limit + in-room balance; set() needs no rebuild */
+  class HiendTone {
+    constructor(fs) { this.fs = fs; this.key = ''; this.sos = []; this.z = [[], []]; }
+    set(prm) {
+      const lf = HIEND_CLASSES[hiendClassOf(prm)].lf, t = clip(hiendNum(prm && prm.hiend_tone, 0.5), 0, 1), fs = this.fs;
+      const k = lf + '|' + t.toFixed(3); if (k === this.key) return; this.key = k;
+      const hp = (q) => { const K = Math.tan(PI * lf / fs), n = 1 / (1 + K / q + K * K); return [n, -2 * n, n, 1, 2 * (K * K - 1) * n, (1 - K / q + K * K) * n]; };
+      const sos = [hp(0.5411961), hp(1.3065630)];
+      if (t > 0) sos.push(shelf('low', 120, 3.0 * t, fs), shelf('high', 5000, -3.0 * t, fs));
+      if (sos.length !== this.sos.length) this.z = [sos.map(() => [0, 0]), sos.map(() => [0, 0])];
+      this.sos = sos;
+    }
+    process(l, r, n) {
+      const sos = this.sos;
+      for (let c = 0; c < 2; c++) {
+        const x = c ? r : l, Z = this.z[c];
+        for (let s = 0; s < sos.length; s++) {
+          const q = sos[s], z = Z[s]; let z1 = z[0], z2 = z[1];
+          for (let i = 0; i < n; i++) { const v = x[i], y = q[0] * v + z1; z1 = q[1] * v - q[4] * y + z2; z2 = q[2] * v - q[5] * y; x[i] = y; }
+          z[0] = Math.abs(z1) < 1e-25 ? 0 : z1; z[1] = Math.abs(z2) < 1e-25 ? 0 : z2;
+        }
+      }
+    }
+  }
+  /** audio thread: FIELD's engine with the class's room (fixed speaker angle) and the speaker's voice on top */
+  class HiendAlt extends FieldAlt {
+    constructor(fs) { super(fs); this.tone = new HiendTone(fs); }
+    set(prm) { const p = Object.assign({}, prm || {}, { room_spk_az: 30 }); super.set(p); this.tone.set(p); }
+    block(a, b, c, d, n) { super.block(a, b, c, d, n); if (this.eng) this.tone.process(c, d, n); }
+  }
+  const MODE_CLASSES = { hiend: HiendAlt, field: FieldAlt, room: RoomAlt, pro22: Pro22Alt, cfonly: CfOnly, pro10v3: Pro10V3, pro12v2: Pro12V2, pro13: Pro13, pro14v2: Pro14V2, pro15: Pro15, pro16: Pro16, pro17: Pro17, air8: Air8, pro21: Pro21, pro20: Pro20 };
   function stepTo(cur, tgt, step) { return cur < tgt ? Math.min(tgt, cur + step) : Math.max(tgt, cur - step); }
 
   // ---- the current ROOM / Pro22 chain as an impulse response file, for a phone-wide convolver (JamesDSP) --------------
@@ -7535,7 +7597,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   }
   Engine.prototype.setAtmos = function (plan, now) { if (!this.atmos) this.atmos = new AtmosStage(this.fs); this.atmos.set(plan, now); };
   return {
-    fieldBuild, fieldPlan, FieldAlt, FieldEngine, FieldDirect, FieldSend, FieldFdn8,
+    fieldBuild, fieldPlan, FieldAlt, FieldEngine, FieldDirect, FieldSend, FieldFdn8, HIEND_CLASSES, hiendClassOf, hiendConfig, hiendPlan, HiendTone, HiendAlt,
     TUBE_MODELS, TubeStage, TubeCore, tubeMakeup, AtmosStage, atPlan, atDesign, atDescribe, atSeason, atGeometry, atShadowDb,
     Engine, Limiter, MODE_CLASSES, buildSpeakerIr, EqFirStage, designFirPair, parseEqPc, fpDpss, fpRfft, fpIrfft, fpPchip, fpWindow, ExStage, exHilbert, exButterHp2,
     RemoteRoomAlt, RoomRtServer, buildBrir, rmAssemble, CenterUpmix, CenterConv, rmCenterOf, rmCenterDelta, rmDefaultsFor, rmLayoutOf, rmRearShareOf, rmApplyRear, rmImagePart, rmTorsoReflection, RM_LAYOUTS, roomResponse, pro22Response, roomBuild, roomCoreConfig, roomConvPlan, RoomConv, RoomMode, rmRfft, rmIrfft, rmFft, sphereTable, sphBessel, rmParams, rmFaceMaterial, rmEyring, rmLayout, rmButterResp, rmMinPhase, ROOM_DEFAULTS, P22_DEFAULTS, Pro10V3, Pro12V2, Pro13, Pro14V2, Pro15, Pro16, Pro17, Air8, Pro21, Pro20, WetShaper, wetShapeFir, directivityNodesDb, chValue, GainRamp,
@@ -7568,7 +7630,7 @@ const DEFAULTS = {
   p21_air_db_per_m: [0.0, 0.01, 0.04, 0.10],
   eq_first: true, eq_engine: 'min', pc_hpf: '', pc_phase: '', pc_window: '', pc_taps: '', pcfir: { taps: 43200, window_idx: '1', kaiser_beta: 8.6, hpf: 20.0, lpf: 20000.0, filter_ver: 2, interp_mode: 'hermite', phase_mode: 'pure', norm_mode: 'off', h4_ha_weight: 1.0, h4_pa_depth: 1.0, h5_min_hz: 80.0, mix_mode: 'avg' },
   ex_enabled: false, ex_mode: 'standard', room_material: 'standard', room_version: 4, room_layout: '3-2', room_rt: 0,
-  p14v2_plus: false, pro20_plus: false, air8_plus: false, field_gapfix: false,
+  p14v2_plus: false, pro20_plus: false, air8_plus: false, field_gapfix: false, hiend_class: 'floor',
   tu_pre: 'off', tu_pow: 'off', tu_mem_pre: '12ax7', tu_mem_pow: '300b', tu_master_drive: 1.0, tube_mode: 'transparent',
   snell_enabled: false, snell_dist: 70, snell_dT: 5, snell_layer_m: 10, snell_h_src: 3, snell_h_ear: 1.6, snell_level_comp: true, snell_link_air: true,
   iso_air_enabled: false, air_hpa: 1013,
@@ -7767,6 +7829,9 @@ const SPEC = {
   snell_h_src: ['音源の高さ', 0.5, 20, 0.1, 3, ' m', 1],
   snell_h_ear: ['耳の高さ', 0.5, 3, 0.1, 1.6, ' m', 1],
   field_depth: ['頭の回り込み (直接音)', 0, 1, 0.01, 0.45, '', 2],
+  hiend_room_db: ['部屋の響きの量 (HI-END)', -20, 0, 0.5, -10, ' dB', 1],
+  hiend_tone: ['部屋で聴く音色 (HI-END)', 0, 1, 0.01, 0.5, '', 2],
+  hiend_dist: ['スピーカーまでの距離 (HI-END)', 1.2, 3.2, 0.05, 2.5, ' m', 2],
   field_adapt: ['響きの自動調整 (響きの多い曲で控える)', 0, 1, 0.01, 0.6, '', 2],
   field_clarity: ['アタックを守る (打楽器の頭で響きを引く)', 0, 1, 0.01, 0.5, '', 2],
   tu_master_drive: ['ドライブ (歪みの量)', 0.5, 2, 0.05, 1, ' 倍', 2],
@@ -7789,10 +7854,10 @@ for (const [k, v] of Object.entries(SPEC)) if (!(k in DEFAULTS)) DEFAULTS[k] = v
 const LOADS = {
   cfonly: [0, 0.2], pro10v3: [1, 0.6],
   pro12v2: [2, 0.9], pro13: [2, 0.9], pro11v4: [2, 1], pro14v2: [2, 1.1], pro21: [2, 1.2],
-  pro22: [3, 3], field: [3, 2.2], room: [4, 4], air8: [4, 4], pro20: [4, 7],
+  pro22: [3, 3], field: [3, 2.2], hiend: [3, 2.3], room: [4, 4], air8: [4, 4], pro20: [4, 7],
 };
 const LOAD_NAMES = ['とても軽い', '軽い', 'ふつう', '重い', 'とても重い'];
-const LOAD_EXTRA = { field: 'ROOM の約 6 割の重さです。部屋を作り直すたびに計算が約 0.3 秒かかります (ROOM は約 3 秒)。', pro22: '部屋を作り直すたびに計算が約 1 秒かかります。', room: '部屋を作り直すたびに計算が約 3 秒かかり、中央スピーカーの分離も動きます。',
+const LOAD_EXTRA = { hiend: 'FIELD とほぼ同じ重さです。部屋を作り直すたびに計算が約 0.2 秒かかります。', field: 'ROOM の約 6 割の重さです。部屋を作り直すたびに計算が約 0.3 秒かかります (ROOM は約 3 秒)。', pro22: '部屋を作り直すたびに計算が約 1 秒かかります。', room: '部屋を作り直すたびに計算が約 3 秒かかり、中央スピーカーの分離も動きます。',
   pro14v2: 'ときどき処理が一瞬集中します。正面の初期反射 (CER) を入れると約 2 倍になります。',
   pro20: '「部屋 (AIR5) の量」を 0 にすると約半分 (Pro 11 v4 の約 4 倍) になります。' };
 function loadText(k) {
@@ -7849,6 +7914,12 @@ const MODES = {
       'p21_speaker_distance', 'p21_speaker_azimuth_deg', 'p21_speaker_height',
       'p21_head_radius', 'p21_head_shadow', 'p21_elevation_strength',
       'late_db', 'rt_low', 'rt_high', 'coh_lf', 'coh_hf'] },
+  hiend: { name: 'HI-END (試験中)', replace: true, extra: 'hiend',
+    note: '良いスピーカーを、吸音した専用の試聴室で聴く音を目指す試験中のモードです。部屋ではなくスピーカーが主役で、直接音は FIELD と同じ (左右の差の部分だけに頭の回り込み)、部屋の反射と残響は控えめ (初期 −10 dB、残響 約 0.2 秒、吸音は低音から高音まで平ら) です。スピーカーの大きさで、部屋の広さ・距離・低音の下限 (45 / 35 / 25 Hz) が変わります。「部屋で聴く音色」は、部屋で良いスピーカーを聴いたときの特性 (低音が少し厚く、高音がなだらかに下がる) を足します。ROOM・FIELD の部屋の設定は使いません。遅れはありません。',
+    easy: [['hiend_room_db', '部屋の響きの量', '0 dB で部屋の計算どおり。初期値 −10 dB はスピーカーの音が主役になる量です。上げると部屋らしさが増え、音色の凸凹も増えます。'],
+      ['hiend_tone', '部屋で聴く音色', '0 = 足さない。0.5 = 低音 +1.5 dB (120 Hz 以下)・高音 −1.5 dB (5 kHz 以上)。1 = ±3 dB。'],
+      ['hiend_dist', 'スピーカーまでの距離', 'スピーカーの大きさを選ぶと、その部屋の標準の距離になります。']],
+    ctl: ['hiend_room_db', 'hiend_tone', 'hiend_dist', 'field_depth', 'field_adapt', 'field_clarity'] },
   field: { name: 'FIELD (試験中)', replace: true, extra: 'room', simple: ['r_distance', 'room_mix_db'],
     note: 'ROOM と同じ部屋の設定から、軽い部屋を作る試験中のモードです。直接音は左右の差の部分だけに頭の回り込みを掛け (中央の音は手つかず)、初期反射は ROOM の鏡像と散乱を短く切り出して畳み込み、残響は部屋の計算どおりの長さ・量の 8 本の FDN で作ります。響きの多い曲では響きを自動で控え、打楽器の頭では響きを少し引きます。作成は約 0.3 秒、遅れはありません。',
     ctl: ['room_mix_db', 'field_depth', 'field_adapt', 'field_clarity', 'p21_room_width', 'p21_room_front', 'p21_room_back', 'p21_room_height', 'r_distance', 'room_spk_az', 'room_spk_z', 'room_offset_m', 'room_ceiling_scatter', 'room_bass_trap', 'room_dir', 'room_order', 'air_temp', 'air_humidity'] },
@@ -10123,7 +10194,7 @@ function syncUi() {
 }
 // modes: the select, the per-mode controls, what is shown for the chosen one
 // the list in two groups (the full-screen player copies the same markup); a mode not named here goes into a last group
-const MODE_GROUPS = [['よく使う', ['pro14v2', 'pro13', 'pro11v4', 'air8', 'room', 'pro20', 'pro22', 'cfonly']], ['試験中', ['field']], ['その他', ['pro10v3', 'pro12v2', 'pro21']]];
+const MODE_GROUPS = [['よく使う', ['pro14v2', 'pro13', 'pro11v4', 'air8', 'room', 'pro20', 'pro22', 'cfonly']], ['試験中', ['field', 'hiend']], ['その他', ['pro10v3', 'pro12v2', 'pro21']]];
 function fillModes() {
   const m = $('mode'); m.innerHTML = '';
   const seen = new Set(), add = (box, k) => { const v = MODES[k]; if (!v || seen.has(k)) return; seen.add(k);
@@ -10226,6 +10297,11 @@ function renderMode() {
         add('<div class="hint">中央スピーカー (Ver 3・4、並びに中央があるとき): 左右で同じ音 (主にボーカル) を正面 0° の 3 本目から鳴らします。2 本で作る中央の音像は上に上がりやすいため。遅れが約 11 ms 増えます。強さは下の「中央スピーカーの強さ」。</div>');
       }
     }
+    if (M.extra === 'hiend') {
+      const easy = (html) => $('modeEasy').insertAdjacentHTML('beforeend', html);
+      easy('<div class="msg" id="roomInfo">再生を始めると、部屋の応答を作ります。</div>');
+      easy('<div class="ctl"><label for="hiendClass">スピーカーの大きさ</label><span></span><select id="hiendClass"><option value="shelf">ブックシェルフ — 約 10 畳・距離 1.9 m・低音 45 Hz まで</option><option value="tower">トールボーイ — 約 13 畳・距離 2.3 m・低音 35 Hz まで</option><option value="floor">大型フロア — 約 17 畳・距離 2.5 m・低音 25 Hz まで</option></select></div>');
+    }
     const easyKeys = (M.easy || []).map((e) => e[0]);
     if (M.easy) {                                // the few settings worth trying first, on top, with what the numbers mean
       let h = `<details class="easy" id="modeEasyBox"${S.easyClosed ? '' : ' open'}><summary class="easyH">かんたん調整</summary>`;
@@ -10261,6 +10337,10 @@ function renderMode() {
   if (MODE_PLUS[S.mode] && $('plusOn')) $('plusOn').setAttribute('aria-pressed', String(!!S[MODE_PLUS[S.mode][0]]));
   if (M.fdn) $('fdnOn').setAttribute('aria-pressed', String(!!S.fdn_enabled));
   if (M.extra === 'p21') renderWalls();
+  if (M.extra === 'hiend' && $('hiendClass')) {
+    $('hiendClass').value = DSP.hiendClassOf(S);
+    $('hiendClass').onchange = () => { S.hiend_class = $('hiendClass').value; S.hiend_dist = DSP.HIEND_CLASSES[S.hiend_class].dist; save(); refreshCtls(); pushParams(); };
+  }
   if (M.extra === 'room') {
     if ($('roomRt')) { $('roomRt').value = String(roomRtLevel()); $('roomRt').disabled = EXT; $('roomRt').onchange = () => { S.room_rt = Number($('roomRt').value); save(); roomRtApply(); }; }
     $('roomMat').value = S.room_material || 'standard';
@@ -10588,7 +10668,7 @@ function p21Msgs(prm) {
 
 
 // ---- ROOM / Pro22: the room response is built off the audio thread (in a worker when the page may start one) ----------
-const ROOM_MODES = new Set(['room', 'pro22', 'field']);
+const ROOM_MODES = new Set(['room', 'pro22', 'field', 'hiend']);
 const ROOM_WORKER_TAIL = `
 const cache = {};
 self.onmessage = (ev) => {
@@ -10608,8 +10688,8 @@ self.onmessage = (ev) => {
     return;
   }
   const { id, S, fs, mode, notch } = ev.data;
-  if (mode === 'field') {
-    try { const r = ExoDSP.fieldPlan(S, fs); self.postMessage({ id, mode, plan: r.plan, info: r.info }, r.plan.tiers.map((t) => t.H.buffer)); }
+  if (mode === 'field' || mode === 'hiend') {
+    try { const r = (mode === 'hiend' ? ExoDSP.hiendPlan : ExoDSP.fieldPlan)(S, fs); self.postMessage({ id, mode, plan: r.plan, info: r.info }, r.plan.tiers.map((t) => t.H.buffer)); }
     catch (e) { self.postMessage({ id, mode, error: String(e && e.message || e) }); }
     return;
   }
@@ -10636,7 +10716,9 @@ function roomWorkerGet() {
   } catch (e) { roomWorkerFailed = true; roomWorker = null; }
   return roomWorker;
 }
-function roomKey(req) { return JSON.stringify(DSP.roomCoreConfig(req.S, req.notch)) + '|' + req.fs + '|' + req.mode + (req.mode === 'field' ? '|' + JSON.stringify([req.S.room_mix_db, !!req.S.field_gapfix, req.S.head_a || 0]) : ''); }
+function roomKey(req) {
+  if (req.mode === 'hiend') { const c = DSP.hiendConfig(req.S); return JSON.stringify(DSP.roomCoreConfig(c, req.notch)) + '|' + req.fs + '|hiend|' + JSON.stringify([c.room_mix_db, c.room_spk_dist, DSP.hiendClassOf(req.S), req.S.head_a || 0]); }
+  return JSON.stringify(DSP.roomCoreConfig(req.S, req.notch)) + '|' + req.fs + '|' + req.mode + (req.mode === 'field' ? '|' + JSON.stringify([req.S.room_mix_db, !!req.S.field_gapfix, req.S.head_a || 0]) : ''); }
 function roomRequest(prm) {
   if (!ROOM_MODES.has(S.mode) || !ctx) { roomShow(); return; }
   const req = { S: JSON.parse(JSON.stringify(S)), fs: engFs(), mode: S.mode, notch: prm ? prm.notch_hz || 0 : 0 };
@@ -10652,9 +10734,9 @@ function roomKick() {
   const w = roomWorkerGet();
   if (w) { roomStat.pending = req; w.postMessage({ id: req.id, S: req.S, fs: req.fs, mode: req.mode, notch: req.notch }); return; }
   setTimeout(() => {                             // no worker: on this thread (the screen pauses for a moment)
-    if (req.mode === 'field') {
+    if (req.mode === 'field' || req.mode === 'hiend') {
       roomStat.pending = req;
-      try { const r = DSP.fieldPlan(req.S, req.fs); roomDone({ id: req.id, mode: req.mode, plan: r.plan, info: r.info }); }
+      try { const r = (req.mode === 'hiend' ? DSP.hiendPlan : DSP.fieldPlan)(req.S, req.fs); roomDone({ id: req.id, mode: req.mode, plan: r.plan, info: r.info }); }
       catch (e) { roomDone({ id: req.id, mode: req.mode, error: String(e && e.message || e) }); }
       return;
     }
@@ -10734,6 +10816,10 @@ function roomShow() {
   if (!ctx) t = '再生を始めると、部屋の応答を作ります。';
   else if (roomStat.err && roomStat.errMode === md) t = '部屋の応答を作れませんでした (前の応答のままです)：' + roomStat.err;
   else if (roomStat.building || roomQueued) t = (inf ? '新しい設定で作り直しています (それまで前の応答で鳴ります) …' : '部屋の応答を作成中 (できるまで素通しです) …') + (roomWorkerFailed ? ' 画面が少し止まります。' : '');
+  else if (inf && inf.hiend) {
+    const hn = { shelf: 'ブックシェルフ', tower: 'トールボーイ', floor: '大型フロア' }[inf.hiend.cls];
+    t = `動作中 | ${hn} | 部屋 ${inf.dims[0].toFixed(1)}×${inf.dims[1].toFixed(1)}×${inf.dims[2].toFixed(1)} m | 距離 ${inf.hiend.dist.toFixed(2)} m | 低音 ${inf.hiend.lf} Hz まで | 部屋の響き ${inf.hiend.room_db.toFixed(1)} dB・残響 ${inf.rt[1].toFixed(2)} 秒 | 作成 ${(inf.build_ms / 1000).toFixed(2)} 秒`;
+  }
   else if (inf && inf.field) {
     t = `動作中 | 直接音はそのまま (頭の回り込みだけ) | 初期反射 ${(inf.taps / inf.fs * 1000).toFixed(0)} ms (鏡像 ${inf.n_images} 本 + 散乱) + 残響 8 本 | 響き 低 ${inf.rt[0].toFixed(2)} / 中 ${inf.rt[1].toFixed(2)} / 高 ${inf.rt[2].toFixed(2)} 秒 | 部屋 ${inf.dims[0].toFixed(1)}×${inf.dims[1].toFixed(1)}×${inf.dims[2].toFixed(1)} m | 響きの量 ${Number(S.room_mix_db).toFixed(1)} dB | 作成 ${(inf.build_ms / 1000).toFixed(2)} 秒${inf.gap ? ' | すき間埋め 入' : ''}`;
   }
