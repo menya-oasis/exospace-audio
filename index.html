@@ -142,7 +142,7 @@ input[type=range] { width: 100%; min-width: 0; accent-color: var(--wall); height
 #jumpNav { display: none; }
 .app.two #jumpNav { display: flex; }
 /* player mode (phones): the library is the page, a small player stays at the bottom, the sound settings are one tap away */
-.pmSeg { display: inline-grid; grid-template-columns: repeat(3, auto); border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+.pmSeg { display: inline-grid; grid-template-columns: repeat(4, auto); border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
 .pmSeg button { border: 0; background: transparent; color: inherit; padding: 5px 9px; min-height: 34px; font: inherit; font-size: 13px; white-space: nowrap; }
 .pmSeg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
 .tabs .pmOnly { display: none; }
@@ -174,7 +174,9 @@ body.pm .lib .fh { top: calc(96px + env(safe-area-inset-top, 0px)); background: 
 body.pm #libSec.is-empty #libImport { display: flex; margin: 10px 0 4px; }
 #libSec.is-empty #libQ, #libSec.is-empty #libSongOpts { display: none; }
 /* phones on 「音の設定」: the library is the player tab's page, so it is not repeated above the settings */
-@media (max-width: 999px) { body.pm-set #libSec { display: none; } body.pm-set:not(.pm-fx) #fxSec { display: none; } body.pm-fx .app > section:not(.player):not(#fxSec) { display: none; } }
+@media (max-width: 999px) { body.pm-set #libSec { display: none; } body.pm-set:not(.pm-fx) #fxSec { display: none; } body.pm-fx .app > section:not(.player):not(#fxSec) { display: none; }
+  body.pm-set:not(.pm-pre) #presetSec { display: none; } body.pm-pre .app > section:not(.player):not(#presetSec) { display: none; }
+  .pmSeg { display: grid; width: 100%; grid-template-columns: repeat(4, minmax(0, 1fr)); } .pmSeg button { padding: 5px 2px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; } }
 #pmDemoRow { margin-top: -4px; }
 .libSum { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; }
 .libSum::-webkit-details-marker { display: none; }
@@ -183,6 +185,8 @@ body.pm #libSec.is-empty #libImport { display: flex; margin: 10px 0 4px; }
 #libDet:not([open]) .libTog::after { content: "開く ▼"; }
 #libDet[open] > .libSum { margin-bottom: 6px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+.sw.allOffSw { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 4px 0 10px; }
+.sw.allOffSw.isOff { border-color: var(--ink); border-width: 2px; }
 .fxNow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 8px; font-size: 13px; }
 .fxNow .lab { color: var(--muted, inherit); opacity: .75; }
 .fxNow .on { border-radius: 999px; padding: 3px 10px; background: var(--ink); color: var(--bg); }
@@ -280,7 +284,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
 <div class="app">
   <header>
     <h1>ExoSpace Mobile</h1>
-    <div class="pmSeg" id="pmSeg" role="group" aria-label="画面"><button type="button" id="pmPlayer" aria-pressed="false">♪ プレイヤー</button><button type="button" id="pmSettings" aria-pressed="true">⚙ 音の設定</button><button type="button" id="pmFx" aria-pressed="false">✨ エフェクト</button></div>
+    <div class="pmSeg" id="pmSeg" role="group" aria-label="画面"><button type="button" id="pmPlayer" aria-pressed="false">♪ プレイヤー</button><button type="button" id="pmSettings" aria-pressed="true">⚙ 音の設定</button><button type="button" id="pmFx" aria-pressed="false">✨ エフェクト</button><button type="button" id="pmPre" aria-pressed="false">★ プリセット</button></div>
     <div class="hdr-r"><div class="status num" id="status">未起動</div><a class="applink" id="asmrLink" href="./asmr.html">ExoSpace ASMR へ →</a></div>
   </header>
 
@@ -421,7 +425,11 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
 
   <section class="group" aria-label="マイプリセット" id="presetSec">
     <h2>マイプリセット</h2>
-    <div class="hint">いまの空間モード・クロスフィード・EQ・出力ゲインなどを、イヤホンやヘッドホンごとに名前を付けて保存し、1 タップで切り替えられます。耳の HRTF と頭の大きさは聴く人のものなので、どのプリセットでも共通です。</div>
+    <div class="sw allOffSw">
+      <div class="t"><b>空間とエフェクトを一括オフ</b><span id="allOffMsg">空間モード・クロスフィード・真空管・EX・昼夜・季節を、設定はそのままにまとめて止めます。もう一度押すと元に戻ります。EQ・HRTF・音量はそのままです。</span></div>
+      <button class="tog" id="allOn" aria-pressed="false" aria-label="空間とエフェクトを一括オフ"></button>
+    </div>
+    <div class="hint">いまの空間モード・クロスフィード・EQ・エフェクト (真空管・EX・昼夜・季節)・出力ゲインなどを、イヤホンやヘッドホンごとに名前を付けて保存し、1 タップで切り替えられます。耳の HRTF と頭の大きさは聴く人のものなので、どのプリセットでも共通です。</div>
     <div class="chips" id="presetChips" role="group" aria-label="保存したプリセット"></div>
     <div class="row">
       <button class="btn small" id="presetAdd" type="button">＋ いまの設定を保存</button>
@@ -8616,6 +8624,7 @@ function buildParams() {
   prm.notch_hz = nh; prm.pinna_notch_base_hz = nh; prm.air4_notch_hz = nh; if (nh) prm.pro19_notch_hz = nh;
   const ha = headA(); if (ha) { prm.head_a = ha; prm.bauer_radius = ha; prm.p21_head_radius = ha; }   // the listener's own head
   prm.air_pressure = (Number(S.air_hpa) || 1013.25) * 100;
+  if (S.allOff) { prm.spatialOn = false; prm.bauerOn = false; prm.ex_enabled = false; prm.tu_pre = 'off'; prm.tu_pow = 'off'; }   // 一括オフ: the settings stay as they are
   prm.tu_mk = String(S.tube_mode) === 'legacy' ? [1, 1] : [S.tu_pre, S.tu_pow].map((k) => tubeMk(k, Number(S.tu_master_drive) || 1));
   const geo = resolveGeo();
   const p = DSP.normaliseParams(prm), rs = DSP.rtScale(p);
@@ -9046,6 +9055,7 @@ function updateStatus() {
   if (ctx !== outBufFor) { outBufFor = ctx; outBufUi(); }   // (the amount the browser really gave, once per output)
   const live = !audio.paused || !!capStream, fs = ctx ? ctx.sampleRate : null, ld = liveLoad != null && live ? liveLoad : loadPct;
   $('status').textContent = ctx ? `${(fs / 1000).toFixed(1)} kHz${UPN > 1 ? ` (${(fs / UPN / 1000).toFixed(1)} kHz で処理 → ${UPN}倍アップサンプリング)` : ''}${devRate ? ` (機器 ${(devRate / 1000).toFixed(1)} kHz)` : ''} · ${mode}${audio.direct ? ' · 曲を直接処理' : ''}` + (ld != null ? ` · 負荷 約${ld.toFixed(0)}%` : '') + (limDb < -0.05 && live ? ` · 音割れ防止 ${limDb.toFixed(1)} dB` : '') : '未起動';
+  if (ctx && S.allOff) $('status').textContent += ' · 一括オフ中';
   // sustained overload: the audio breaks up into noise on this device; say so and what to do
   if (liveLoad != null && live && liveLoad > 85) { if (!overSince) overSince = Date.now(); } else overSince = 0;
   $('overload').hidden = !(overSince && Date.now() - overSince > 2500);
@@ -9977,9 +9987,11 @@ const PM_MQ = window.matchMedia('(max-width: 999px)');
 if (S.playerMode === undefined) { S.playerMode = !CAN_SHARE; save(); }   // a phone starts as a player
 function pmOn() { return !!S.playerMode && PM_MQ.matches; }
 function pmApply() {
-  const on = pmOn(), fx = !on && PM_MQ.matches && !!S.pmFx; document.body.classList.toggle('pm', on); document.body.classList.toggle('pm-set', !on && PM_MQ.matches);
-  document.body.classList.toggle('pm-fx', fx);
-  $('pmPlayer').setAttribute('aria-pressed', String(on)); $('pmSettings').setAttribute('aria-pressed', String(!on && !fx)); $('pmFx').setAttribute('aria-pressed', String(fx));
+  const on = pmOn(), pre = !on && PM_MQ.matches && !!S.pmPre, fx = !on && PM_MQ.matches && !!S.pmFx && !pre;
+  document.body.classList.toggle('pm', on); document.body.classList.toggle('pm-set', !on && PM_MQ.matches);
+  document.body.classList.toggle('pm-fx', fx); document.body.classList.toggle('pm-pre', pre);
+  $('pmPlayer').setAttribute('aria-pressed', String(on)); $('pmSettings').setAttribute('aria-pressed', String(!on && !fx && !pre));
+  $('pmFx').setAttribute('aria-pressed', String(fx)); $('pmPre').setAttribute('aria-pressed', String(pre));
   if (on) $('libDet').open = true; else $('libDet').open = !S.libClosed;
   $('mini').hidden = !on; miniSync(); miniTrack(); pmDemoUi();
 }
@@ -9995,9 +10007,10 @@ function miniSync() {
   const sub = $('miniSub'); sub.classList.toggle('warn', !!w);
   sub.textContent = w ? '⚠ ' + (w.id === 'err' ? w.textContent : w.id === 'overload' ? '処理が重すぎます (音の設定で確認)' : '再生速度がずれています (音の設定で確認)') : $('trackSub').textContent;
 }
-$('pmPlayer').onclick = () => { S.playerMode = true; S.pmFx = false; save(); pmApply(); window.scrollTo(0, 0); };
-$('pmSettings').onclick = () => { S.playerMode = false; S.pmFx = false; save(); pmApply(); window.scrollTo(0, 0); };
-$('pmFx').onclick = () => { S.playerMode = false; S.pmFx = true; save(); pmApply(); window.scrollTo(0, 0); };
+$('pmPlayer').onclick = () => { S.playerMode = true; S.pmFx = false; S.pmPre = false; save(); pmApply(); window.scrollTo(0, 0); };
+$('pmSettings').onclick = () => { S.playerMode = false; S.pmFx = false; S.pmPre = false; save(); pmApply(); window.scrollTo(0, 0); };
+$('pmFx').onclick = () => { S.playerMode = false; S.pmFx = true; S.pmPre = false; save(); pmApply(); window.scrollTo(0, 0); };
+$('pmPre').onclick = () => { S.playerMode = false; S.pmFx = false; S.pmPre = true; save(); pmApply(); window.scrollTo(0, 0); };
 $('miniOpen').onclick = npOpen; $('miniPlay').onclick = () => toggle(); $('miniNext').onclick = () => $('next').onclick();
 $('pmAdd').onclick = () => sheet('曲を追加', '', [['フォルダーを取り込む', () => $('addDir').click()], ['ファイルを追加', () => $('files').click()], ['デモ音', () => $('demo').onclick()]]);
 (PM_MQ.addEventListener ? PM_MQ.addEventListener('change', pmApply) : PM_MQ.addListener(pmApply));
@@ -10039,12 +10052,12 @@ pmApply();
   window.addEventListener('resize', () => { if (app.classList.contains('two') && app.style.getPropertyValue('--colLw')) restore(); });
   // jump bar for the right column (a long page on a computer): click a section name to go straight there
   const nav = document.createElement('nav'); nav.id = 'jumpNav'; nav.setAttribute('aria-label', '設定の項目へ移動');
-  const JUMPS = [['再生', 'section.player'], ['モード', 'section[aria-label="モード"]'], ['空間', '#spaceSec'], ['クロスフィード', '#bauerSec'], ['EQ・HRTF', '#postSec'],
+  const JUMPS = [['再生', 'section.player'], ['プリセット', '#presetSec'], ['モード', 'section[aria-label="モード"]'], ['空間', '#spaceSec'], ['クロスフィード', '#bauerSec'], ['EQ・HRTF', '#postSec'],
     ['エフェクト', '#fxSec'], ['頭の大きさ', '#headSec'], ['出力', 'section[aria-label="出力"]'], ['詳細', 'section[aria-label="詳細"]']];
   const jumpEls = []; let jumpHold = 0;
   for (const [label, sel] of JUMPS) {
     const sec = document.querySelector(sel); if (!sec) continue;
-    const b = document.createElement('button'); b.type = 'button'; b.textContent = label; if (sel === '#fxSec') b.id = 'jumpFx';
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = label; if (sel === '#fxSec') b.id = 'jumpFx'; if (sel === '#presetSec') b.id = 'jumpPre';
     b.onclick = () => { jumpHold = Date.now() + 1200; for (const [x] of jumpEls) x.setAttribute('aria-current', String(x === b));   // the clicked one at once (also for the last sections, which cannot reach the top)
       if (sec.tagName === 'DETAILS' || sec.querySelector(':scope > details')) { const d = sec.tagName === 'DETAILS' ? sec : sec.querySelector(':scope > details'); d.open = true; } sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
     nav.append(b); jumpEls.push([b, sec]);
@@ -10842,7 +10855,7 @@ function fxBadge() {
   const a = fxActive(), box = $('fxNow');
   if (box) {
     box.textContent = '';
-    const lab = document.createElement('span'); lab.className = 'lab'; lab.textContent = '使用中:'; box.append(lab);
+    const lab = document.createElement('span'); lab.className = 'lab'; lab.textContent = S.allOff ? '一括オフ中 (止まっています):' : '使用中:'; box.append(lab);
     if (!a.length) { const n = document.createElement('span'); n.className = 'none'; n.textContent = 'なし (音は変わりません)'; box.append(n); }
     for (const [, t] of a) { const c = document.createElement('span'); c.className = 'on'; c.textContent = t.trim(); box.append(c); }
   }
@@ -10880,7 +10893,7 @@ let atmosTo = null, atmosKey = null;
 function atmosPush() {
   const to = node || engineMain; if (!ctx || !to) return;
   const c = atmosCfg(), fs = engFs();
-  let plan = null; try { plan = DSP.atPlan(c, fs, Number(S.r_distance) || 1.2, atmosSkip()); } catch (e) { console.warn(e); }
+  let plan = null; if (!S.allOff) try { plan = DSP.atPlan(c, fs, Number(S.r_distance) || 1.2, atmosSkip()); } catch (e) { console.warn(e); }
   const key = plan ? plan.key : null;
   if (to === atmosTo && key === atmosKey) return;
   atmosTo = to; atmosKey = key;
@@ -11071,7 +11084,7 @@ $('pcFile').onchange = async (ev) => {
 // Kept under LS + '-presets', so the settings file takes them along. The HRTF file and the head size are the listener's
 // own and stay shared; what belongs to this screen or this device (layout, PC devices, upsampling) is never switched.
 const LS_PRESETS = LS + '-presets';
-const PRESET_SKIP = new Set(['playerMode', 'pmFx', 'libClosed', 'easyClosed', 'lockFx', 'bypass', 'upsample', 'outBuf', 'pc_in', 'pc_out', 'protoOk', 'room_rt',
+const PRESET_SKIP = new Set(['playerMode', 'pmFx', 'pmPre', 'allOff', 'libClosed', 'easyClosed', 'lockFx', 'bypass', 'upsample', 'outBuf', 'pc_in', 'pc_out', 'protoOk', 'room_rt',
   'cer15', 'roomPc4', 'hrName', 'head_a', 'headOn', '_hrEars']);
 let presets = { active: '', items: [] };
 try { const p = JSON.parse(localStorage.getItem(LS_PRESETS) || 'null'); if (p && Array.isArray(p.items)) presets = { active: p.active || '', items: p.items.filter((x) => x && x.id && x.s) }; } catch (e) { /* none */ }
@@ -11091,8 +11104,8 @@ function applyPreset(p) {
   if (!HR) S.hrOn = false;                          // no HRTF file on this device: not switched on
   if (p.eqText && eqLoad(p.eqText, S.eqName || p.name, true)) lsSet(LS_EQ, p.eqText);
   else { EQ = null; EQ_TEXT = ''; lsSet(LS_EQ, ''); if (S.eq_engine !== 'pc') S.eqOn = false; S.eqName = ''; postErr.eq = ''; }   // the PC FIR (HPF / MASK) works without a file
-  presets.active = p.id;
-  save(); savePresets();
+  presets.active = p.id; S.allOff = false;
+  save(); savePresets(); allOffUi();
   fillModes(); builtFor = ''; syncUi(); refreshCtls(); renderEx(); renderFx(); pushParams(); pushPost(true);
   renderPresets(); presetMsg(`「${p.name}」に切り替えました。`);
 }
@@ -11122,6 +11135,16 @@ $('presetMore').onclick = () => {
     ['このプリセットを消す', () => { presets.items = presets.items.filter((x) => x.id !== p.id); presets.active = ''; savePresets(); renderPresets(); presetMsg(`「${p.name}」を消しました。いまの音はそのままです。`); }, 'danger'],
   ]);
 };
+function allOffUi() {
+  const off = !!S.allOff; $('allOn').setAttribute('aria-pressed', String(off)); document.querySelector('.allOffSw').classList.toggle('isOff', off);
+  $('allOffMsg').textContent = off ? 'いまは一括オフ中です。空間モード・クロスフィード・真空管・EX・昼夜・季節が止まっています (設定は残っています)。もう一度押すと元に戻ります。'
+    : '空間モード・クロスフィード・真空管・EX・昼夜・季節を、設定はそのままにまとめて止めます。もう一度押すと元に戻ります。EQ・HRTF・音量はそのままです。';
+  const pb = $('pmPre'); if (pb) pb.textContent = off ? '★ 一括オフ中' : '★ プリセット';
+  const jb = document.getElementById('jumpPre'); if (jb) jb.textContent = off ? 'プリセット (一括オフ中)' : 'プリセット';
+  fxBadge();
+}
+$('allOn').onclick = () => { S.allOff = !S.allOff; save(); allOffUi(); pushParams(); updateStatus(); };
+allOffUi();
 renderPresets();
 
 // ---- start ---------------------------------------------------------------------------------------------------------
@@ -11138,7 +11161,7 @@ requestAnimationFrame(drawScope);
   pmDemoUi();
 })();
 window.__exoLib = () => lib; window.__exoPutMetas = (ms) => DB.putMetas(ms); window.__exoClearArt = () => DB.tx(['art'], 'readwrite', (t) => { t.objectStore('art').clear(); });   // (for the tests)
-window.__exo = { speedSample, rebuild: () => rebuildAudio(), get spRepairs() { return spRepairs; }, get S() { return S; }, get node() { return node; }, get ctx() { return ctx; }, DSP, audio, get mode() { return mode; }, get lib() { return lib; }, get queue() { return queue; }, roomStat, roomApplied, firStat };
+window.__exo = { params: () => buildParams().prm, speedSample, rebuild: () => rebuildAudio(), get spRepairs() { return spRepairs; }, get S() { return S; }, get node() { return node; }, get ctx() { return ctx; }, DSP, audio, get mode() { return mode; }, get lib() { return lib; }, get queue() { return queue; }, roomStat, roomApplied, firStat };
 </script>
 <script>if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));}</script>
 </body></html>
