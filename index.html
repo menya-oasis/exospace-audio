@@ -7281,14 +7281,16 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   // the whole output the speaker's own bass limit (4th-order Butterworth high-pass) and the in-room balance of a good
   // speaker (hiend_tone: a little more low end, a gentle fall in the top; Toole / Olive in-room curves).
   const HIEND_CLASSES = {
-    shelf: { w: 3.6, f: 2.8, b: 1.8, h: 2.4, dist: 1.9, lf: 45 },
-    tower: { w: 4.1, f: 3.3, b: 2.1, h: 2.6, dist: 2.3, lf: 35 },
-    floor: { w: 4.6, f: 3.8, b: 2.4, h: 3.0, dist: 2.5, lf: 25 },
+    shelf: { w: 3.6, f: 3.2, b: 1.8, h: 2.4, dist: 2.2, lf: 45, ab: 0.83 },
+    tower: { w: 4.1, f: 3.6, b: 2.1, h: 2.6, dist: 2.6, lf: 35, ab: 0.82 },
+    floor: { w: 4.6, f: 4.3, b: 2.4, h: 3.0, dist: 3.0, lf: 25, ab: 0.82 },
   };
   function hiendClassOf(S) { return S && HIEND_CLASSES[S.hiend_class] ? S.hiend_class : 'floor'; }
   const hiFace = (lo, mid, hi, sc) => ({ material: 'listening_room', absorb: [lo, mid, hi], scattering: sc });
   const HIEND_FACES = { left: hiFace(0.45, 0.55, 0.5, 0.35), right: hiFace(0.45, 0.55, 0.5, 0.35), front: hiFace(0.4, 0.45, 0.4, 0.45),
     back: hiFace(0.4, 0.45, 0.4, 0.75), floor: hiFace(0.25, 0.35, 0.4, 0.25), ceiling: hiFace(0.4, 0.5, 0.45, 0.65) };
+  // 吸音の強さを部屋の大きさに合わせて変える: 残響時間を国際規格の目安 0.25 × (容積/100 m³)^(1/3) 秒に合わせる (ab)
+  const hiendFaces = (ab) => { const o = {}; for (const k in HIEND_FACES) { const f = HIEND_FACES[k]; o[k] = Object.assign({}, f, { absorb: f.absorb.map((a) => clip(a * ab, 0.02, 0.95)) }); } return o; };
   function hiendLive(S) { return !S || S.hiend_live !== false; }
   function hiendNum(v, d) { const x = Number(v); return v === undefined || v === null || v === '' || !isFinite(x) ? d : x; }
   /** the FIELD settings of the chosen class (the ROOM / FIELD room settings are not used) */
@@ -7298,7 +7300,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       room_version: 4, p21_room_width: c.w, p21_room_front: c.f, p21_room_back: c.b, p21_room_height: c.h,
       room_width: null, room_front: null, room_back: null, room_height: null,
       r_distance: dist, room_spk_dist: dist, room_spk_az: 30, room_spk_z: 1.2, room_listener_z: 1.2, room_offset_m: 0.1, room_toe_in: 1, room_dir: 1,
-      room_material: 'listening_room', wall_faces_6d: HIEND_FACES, audience_absorb_low: 0, room_bass_trap: 0.45, room_mid_abs: 0,
+      room_material: 'listening_room', wall_faces_6d: hiendFaces(c.ab), audience_absorb_low: 0, room_bass_trap: 0.45, room_mid_abs: 0,
       room_ceiling_scatter: null, room_ceiling_abs: 0, room_scatter: null, room_order: 3, room_pinna: 0.5, room_torso: 0.5,
       room_mix_db: clip(hiendNum(S && S.hiend_room_db, -10), -30, 0),
       // 響きを足す (hiend_live, 初期は入): 初期反射の立ち上げ窓を 2〜5 ms に縮め、残響の始まりを早め (下限 25 ms)、すき間を埋める。切ると前の HI-END と同じ
@@ -7845,7 +7847,7 @@ const SPEC = {
   field_depth: ['頭の回り込み (直接音)', 0, 1, 0.01, 0.45, '', 2],
   hiend_room_db: ['部屋の響きの量 (HI-END)', -20, 0, 0.5, -10, ' dB', 1],
   hiend_tone: ['部屋で聴く音色 (HI-END)', 0, 1, 0.01, 0.5, '', 2],
-  hiend_dist: ['スピーカーまでの距離 (HI-END)', 1.2, 3.2, 0.05, 2.5, ' m', 2],
+  hiend_dist: ['スピーカーまでの距離 (HI-END)', 1.2, 3.2, 0.05, 3.0, ' m', 2],
   hiend_body: ['低音の厚み (HI-END)', 0, 1, 0.01, 0.5, '', 2],
   field_adapt: ['響きの自動調整 (響きの多い曲で控える)', 0, 1, 0.01, 0.6, '', 2],
   field_clarity: ['アタックを守る (打楽器の頭で響きを引く)', 0, 1, 0.01, 0.5, '', 2],
@@ -7930,7 +7932,7 @@ const MODES = {
       'p21_head_radius', 'p21_head_shadow', 'p21_elevation_strength',
       'late_db', 'rt_low', 'rt_high', 'coh_lf', 'coh_hf'] },
   hiend: { name: 'HI-END (試験中)', replace: true, extra: 'hiend',
-    note: '良いスピーカーを、吸音した専用の試聴室で聴く音を目指す試験中のモードです。部屋ではなくスピーカーが主役で、直接音は FIELD と同じ (左右の差の部分だけに頭の回り込み)、部屋の反射と残響は控えめ (初期 −10 dB、残響 約 0.2 秒、吸音は低音から高音まで平ら) です。スピーカーの大きさで、部屋の広さ・距離・低音の下限 (45 / 35 / 25 Hz) が変わります。「部屋で聴く音色」は、部屋で良いスピーカーを聴いたときの特性 (低音が少し厚く、高音がなだらかに下がる) を足します。ROOM・FIELD の部屋の設定は使いません。遅れはありません。',
+    note: '良いスピーカーを、吸音した専用の試聴室で聴く音を目指す試験中のモードです。部屋ではなくスピーカーが主役で、直接音は FIELD と同じ (左右の差の部分だけに頭の回り込み)、部屋の反射と残響は控えめ (初期 −10 dB、残響 約 0.19〜0.25 秒 (国際規格の目安 0.25×(容積÷100)^(1/3) 秒に、部屋の広さごとに合わせています)、吸音は低音から高音まで平ら) です。スピーカーの大きさで、部屋の広さ・距離・低音の下限 (45 / 35 / 25 Hz) が変わります。「部屋で聴く音色」は、部屋で良いスピーカーを聴いたときの特性 (低音が少し厚く、高音がなだらかに下がる) を足します。ROOM・FIELD の部屋の設定は使いません。遅れはありません。',
     easy: [['hiend_room_db', '部屋の響きの量', '0 dB で部屋の計算どおり。初期値 −10 dB はスピーカーの音が主役になる量です。上げると部屋らしさが増え、音色の凸凹も増えます。'],
       ['hiend_tone', '部屋で聴く音色', '0 = 足さない。0.5 = 低音 +1.5 dB (120 Hz 以下)・高音 −1.5 dB (5 kHz 以上)。1 = ±3 dB。'],
       ['hiend_body', '低音の厚み', '「響きを足す」が入っているときの設定。0 = 足さない。0.5 = 200 Hz 以下を +2 dB。1 = +4 dB。ドライで痩せて聞こえるときに上げます。'],
@@ -10319,7 +10321,7 @@ function renderMode() {
     if (M.extra === 'hiend') {
       const easy = (html) => $('modeEasy').insertAdjacentHTML('beforeend', html);
       easy('<div class="msg" id="roomInfo">再生を始めると、部屋の応答を作ります。</div>');
-      easy('<div class="ctl"><label for="hiendClass">スピーカーの大きさ</label><span></span><select id="hiendClass"><option value="shelf">ブックシェルフ — 約 10 畳・距離 1.9 m・低音 45 Hz まで</option><option value="tower">トールボーイ — 約 13 畳・距離 2.3 m・低音 35 Hz まで</option><option value="floor">大型フロア — 約 17 畳・距離 2.5 m・低音 25 Hz まで</option></select></div>');
+      easy('<div class="ctl"><label for="hiendClass">スピーカーの大きさ</label><span></span><select id="hiendClass"><option value="shelf">ブックシェルフ — 約 11 畳・距離 2.2 m・低音 45 Hz まで</option><option value="tower">トールボーイ — 約 14 畳・距離 2.6 m・低音 35 Hz まで</option><option value="floor">大型フロア — 約 19 畳・距離 3.0 m・低音 25 Hz まで</option></select></div>');
     }
     const easyKeys = (M.easy || []).map((e) => e[0]);
     if (M.easy) {                                // the few settings worth trying first, on top, with what the numbers mean
