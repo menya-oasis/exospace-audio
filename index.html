@@ -7280,10 +7280,11 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   // down (hiend_room_db, -10 dB to start); a room of the speaker's size class with flat absorption (about 0.2 s); and on
   // the whole output the speaker's own bass limit (4th-order Butterworth high-pass) and the in-room balance of a good
   // speaker (hiend_tone: a little more low end, a gentle fall in the top; Toole / Olive in-room curves).
+  // 幅はスピーカーから左右の壁まで約 1 m 以上 (ITU-R BS.1116-3: 反射面から 1 m 以上) になるように: W ≈ 距離 + 2.2 m
   const HIEND_CLASSES = {
-    shelf: { w: 3.6, f: 3.2, b: 1.8, h: 2.4, dist: 2.2, lf: 45, ab: 0.83 },
-    tower: { w: 4.1, f: 3.6, b: 2.1, h: 2.6, dist: 2.6, lf: 35, ab: 0.82 },
-    floor: { w: 4.6, f: 4.3, b: 2.4, h: 3.0, dist: 3.0, lf: 25, ab: 0.82 },
+    shelf: { w: 4.0, f: 3.2, b: 1.8, h: 2.4, dist: 2.2, lf: 45, ab: 0.83 },
+    tower: { w: 4.6, f: 3.6, b: 2.1, h: 2.6, dist: 2.6, lf: 35, ab: 0.82 },
+    floor: { w: 5.2, f: 4.3, b: 2.4, h: 3.0, dist: 3.0, lf: 25, ab: 0.82 },
   };
   function hiendClassOf(S) { return S && HIEND_CLASSES[S.hiend_class] ? S.hiend_class : 'floor'; }
   const hiFace = (lo, mid, hi, sc) => ({ material: 'listening_room', absorb: [lo, mid, hi], scattering: sc });
@@ -10321,7 +10322,7 @@ function renderMode() {
     if (M.extra === 'hiend') {
       const easy = (html) => $('modeEasy').insertAdjacentHTML('beforeend', html);
       easy('<div class="msg" id="roomInfo">再生を始めると、部屋の応答を作ります。</div>');
-      easy('<div class="ctl"><label for="hiendClass">スピーカーの大きさ</label><span></span><select id="hiendClass"><option value="shelf">ブックシェルフ — 約 11 畳・距離 2.2 m・低音 45 Hz まで</option><option value="tower">トールボーイ — 約 14 畳・距離 2.6 m・低音 35 Hz まで</option><option value="floor">大型フロア — 約 19 畳・距離 3.0 m・低音 25 Hz まで</option></select></div>');
+      easy('<div class="ctl"><label for="hiendClass">スピーカーの大きさ</label><span></span><select id="hiendClass"><option value="shelf">ブックシェルフ — 約 12 畳・距離 2.2 m・低音 45 Hz まで</option><option value="tower">トールボーイ — 約 16 畳・距離 2.6 m・低音 35 Hz まで</option><option value="floor">大型フロア — 約 21 畳・距離 3.0 m・低音 25 Hz まで</option></select></div>');
     }
     const easyKeys = (M.easy || []).map((e) => e[0]);
     if (M.easy) {                                // the few settings worth trying first, on top, with what the numbers mean
