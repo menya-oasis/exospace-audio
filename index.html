@@ -7359,7 +7359,9 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   const HIEND_FACES = { left: hiFace(0.45, 0.55, 0.5, 0.35), right: hiFace(0.45, 0.55, 0.5, 0.35), front: hiFace(0.4, 0.45, 0.4, 0.45),
     back: hiFace(0.4, 0.45, 0.4, 0.75), floor: hiFace(0.25, 0.35, 0.4, 0.25), ceiling: hiFace(0.4, 0.5, 0.45, 0.65) };
   // 吸音の強さを部屋の大きさに合わせて変える: 残響時間を国際規格の目安 0.25 × (容積/100 m³)^(1/3) 秒に合わせる (ab)
-  const hiendFaces = (ab) => { const o = {}; for (const k in HIEND_FACES) { const f = HIEND_FACES[k]; o[k] = Object.assign({}, f, { absorb: f.absorb.map((a) => clip(a * ab, 0.02, 0.95)) }); } return o; };
+  // 天井の反射 (hiend_ceil, 0 = 今のまま / 1 = 天井をほぼ吸音): 頭の上から音が来る感じ (デコ) を抑えるため。天井だけを吸音に寄せる
+  const hiendFaces = (ab, ceil) => { const o = {}; for (const k in HIEND_FACES) { const f = HIEND_FACES[k]; o[k] = Object.assign({}, f, { absorb: f.absorb.map((a) => clip(a * ab, 0.02, 0.95)) }); }
+    const k = clip(hiendNum(ceil, 0), 0, 1); if (k > 0) o.ceiling.absorb = o.ceiling.absorb.map((a) => clip(a + k * (0.9 - a), 0.02, 0.95)); return o; };
   function hiendLive(S) { return !S || S.hiend_live !== false; }
   function hiendNum(v, d) { const x = Number(v); return v === undefined || v === null || v === '' || !isFinite(x) ? d : x; }
   /** the FIELD settings of the chosen class (the ROOM / FIELD room settings are not used) */
@@ -7369,7 +7371,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       room_version: 4, p21_room_width: c.w, p21_room_front: c.f, p21_room_back: c.b, p21_room_height: c.h,
       room_width: null, room_front: null, room_back: null, room_height: null,
       r_distance: dist, room_spk_dist: dist, room_spk_az: 30, room_spk_z: 1.2, room_listener_z: 1.2, room_offset_m: 0.1, room_toe_in: 1, room_dir: 1,
-      room_material: 'listening_room', wall_faces_6d: hiendFaces(c.ab), audience_absorb_low: 0, room_bass_trap: 0.45, room_mid_abs: 0,
+      room_material: 'listening_room', wall_faces_6d: hiendFaces(c.ab, S && S.hiend_ceil), audience_absorb_low: 0, room_bass_trap: 0.45, room_mid_abs: 0,
       room_ceiling_scatter: null, room_ceiling_abs: 0, room_scatter: null, room_order: 3, room_pinna: 0.5, room_torso: 0.5,
       room_mix_db: clip(hiendNum(S && S.hiend_room_db, -10), -30, 0),
       // 響きを足す (hiend_live, 初期は入): 初期反射の立ち上げ窓を 2〜5 ms に縮め、残響の始まりを早め (下限 25 ms)、すき間を埋める。切ると前の HI-END と同じ
@@ -9001,6 +9003,7 @@ const SPEC = {
   hiend_tone: ['部屋で聴く音色 (HI-END)', 0, 1, 0.01, 0.5, '', 2],
   hiend_dist: ['スピーカーまでの距離 (HI-END)', 1.2, 3.2, 0.05, 3.0, ' m', 2],
   hiend_body: ['低音の厚み (HI-END)', 0, 1, 0.01, 0.5, '', 2],
+  hiend_ceil: ['天井の反射を抑える (HI-END)', 0, 1, 0.01, 0, '', 2],
   field_adapt: ['響きの自動調整 (響きの多い曲で控える)', 0, 1, 0.01, 0.6, '', 2],
   field_clarity: ['アタックを守る (打楽器の頭で響きを引く)', 0, 1, 0.01, 0.5, '', 2],
   tu_master_drive: ['ドライブ (歪みの量)', 0.5, 2, 0.05, 1, ' 倍', 2],
@@ -9105,8 +9108,9 @@ const MODES = {
     easy: [['hiend_room_db', '部屋の響きの量', '0 dB で部屋の計算どおり。初期値 −10 dB はスピーカーの音が主役になる量です。上げると部屋らしさが増え、音色の凸凹も増えます。'],
       ['hiend_tone', '部屋で聴く音色', '0 = 足さない。0.5 = 低音 +1.5 dB (120 Hz 以下)・高音 −1.5 dB (5 kHz 以上)。1 = ±3 dB。'],
       ['hiend_body', '低音の厚み', '「響きを足す」が入っているときの設定。0 = 足さない。0.5 = 200 Hz 以下を +2 dB。1 = +4 dB。ドライで痩せて聞こえるときに上げます。'],
-      ['hiend_dist', 'スピーカーまでの距離', 'スピーカーの大きさを選ぶと、その部屋の標準の距離になります。']],
-    ctl: ['hiend_room_db', 'hiend_tone', 'hiend_body', 'hiend_dist', 'field_depth', 'field_adapt', 'field_clarity'] },
+      ['hiend_dist', 'スピーカーまでの距離', 'スピーカーの大きさを選ぶと、その部屋の標準の距離になります。'],
+      ['hiend_ceil', '天井の反射を抑える', '頭の上から音が来る (デコに来る) ときに上げます。0 = 今のまま。1 = 天井を吸音に寄せます (響きは少し減ります)。']],
+    ctl: ['hiend_room_db', 'hiend_tone', 'hiend_body', 'hiend_dist', 'hiend_ceil', 'field_depth', 'field_adapt', 'field_clarity'] },
   field: { name: 'FIELD (試験中)', replace: true, extra: 'room', simple: ['r_distance', 'room_mix_db'],
     note: 'ROOM と同じ部屋の設定から、軽い部屋を作る試験中のモードです。直接音は左右の差の部分だけに頭の回り込みを掛け (中央の音は手つかず)、初期反射は ROOM の鏡像と散乱を短く切り出して畳み込み、残響は部屋の計算どおりの長さ・量の 8 本の FDN で作ります。響きの多い曲では響きを自動で控え、打楽器の頭では響きを少し引きます。作成は約 0.3 秒、遅れはありません。',
     ctl: ['room_mix_db', 'field_depth', 'field_adapt', 'field_clarity', 'p21_room_width', 'p21_room_front', 'p21_room_back', 'p21_room_height', 'r_distance', 'room_spk_az', 'room_spk_z', 'room_offset_m', 'room_ceiling_scatter', 'room_bass_trap', 'room_dir', 'room_order', 'air_temp', 'air_humidity'] },
