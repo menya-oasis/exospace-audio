@@ -763,6 +763,11 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
         <option value="0.2">約 0.2 秒 (いちばん途切れにくい)</option>
       </select></div>
     <div class="hint" id="outBufTxt">ブラウザが先に作っておく音の量です。多いほど、パソコンが一瞬ほかの作業で詰まっても音が途切れません (Pro 20・AIR 8・ROOM などの重いモードで効きます)。そのぶん、再生・停止や設定の変化が少し遅れて聞こえます。</div>
+      <details class="more" id="dlogMore"><summary>音が止まったときの記録</summary>
+      <div class="hint">画面を消したときなどに音が止まったら、ここを開いて「コピー」を押し、内容を貼り付けて送ってください。再生・一時停止・画面の表示と非表示・音声出力の状態の変化を、この端末にだけ最後の 80 件まで記録しています (曲名などは記録しません)。</div>
+      <pre id="dlogTxt" style="white-space:pre-wrap; word-break:break-all; font-size:11px; max-height:240px; overflow:auto; margin:6px 0"></pre>
+      <div class="row"><button class="btn small" id="dlogCopy" type="button">コピー</button><button class="btn small" id="dlogClear" type="button">記録を消す</button></div>
+    </details>
   </section>
 
   <section class="group" aria-label="詳細">
@@ -9019,6 +9024,7 @@ async function initAudio(sink, live) {
   ctx = newCtx({ latencyHint: bufHint(sink || live) }, sink);
   UPN = S.upsample ? upFactor(ctx.sampleRate) : 1;
   if (UPN === 1 && ctx.sampleRate > 96000) { const hi = ctx.sampleRate; ctx.close().catch(() => {}); ctx = newCtx({ latencyHint: bufHint(sink || live), sampleRate: 48000 }, sink); devRate = hi; }
+  { const c0 = ctx; c0.addEventListener('statechange', () => { if (ctx === c0) dl('音声出力の状態: ' + c0.state); }); }
   const src = ctx.createMediaElementSource(audioEl); inGain = ctx.createGain(); src.connect(inGain);
   directOk = false; capsWait = UPN > 1 ? new Promise((r) => { capsDone = r; setTimeout(r, 800); }) : null;   // until the worklet says what it can do
   try {
@@ -9067,6 +9073,35 @@ let liveLoad = null, limDb = 0, overSince = 0;
 // than the audio context (48 vs 44.1 kHz gives 1.09x), which can happen after Bluetooth / USB DAC switches or a stall. Once a
 // second while playing, the song's clock is compared with the real clock; if it is more than 3 % off for two checks in a row,
 // the output is reopened (suspend + resume) once; if it stays off, the page says so and offers to reopen the app.
+// ---- a small record of what the sound did (Android: the sound stopping with the screen off): kept on this device only
+const DLOG_KEY = 'exospace.dlog';
+let dlogA = []; try { dlogA = JSON.parse(localStorage.getItem(DLOG_KEY) || '[]'); if (!Array.isArray(dlogA)) dlogA = []; } catch (e) { dlogA = []; }
+function dl(msg) {
+  const d = new Date(), z = (n, w = 2) => String(n).padStart(w, '0');
+  const st = `${document.hidden ? '非表示' : '表示'}・${audio.paused ? '停止' : '再生'}・出力 ${ctx ? ctx.state : 'なし'}`;
+  dlogA.push(`${z(d.getMonth() + 1)}/${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}.${z(d.getMilliseconds(), 3)} ${msg} [${st}]`);
+  if (dlogA.length > 80) dlogA = dlogA.slice(-80);
+  try { localStorage.setItem(DLOG_KEY, JSON.stringify(dlogA)); } catch (e) { /* ignore */ }
+  const el = $('dlogTxt'); if (el && $('dlogMore').open) el.textContent = dlogA.join('\n');
+}
+dl('アプリを開いた (' + (matchMedia('(display-mode: standalone)').matches ? 'ホーム画面のアプリ' : 'ブラウザ') + ')');
+document.addEventListener('visibilitychange', () => dl(document.hidden ? '画面が非表示になった' : '画面が表示された'));
+for (const ty of ['freeze', 'resume']) document.addEventListener(ty, () => dl(ty === 'freeze' ? 'ページが凍結された' : 'ページの凍結が解けた'));
+addEventListener('pagehide', () => dl('ページを離れた')); addEventListener('pageshow', (e) => { if (e.persisted) dl('ページに戻った'); });
+audio.addEventListener('play', () => dl('再生が始まった')); audio.addEventListener('pause', () => dl('一時停止された' + (audio.want ? ' (アプリは再生のつもり)' : '')));
+audio.addEventListener('ended', () => dl('曲が終わった')); audio.addEventListener('error', () => dl('曲の読み込みエラー'));
+$('dlogMore').addEventListener('toggle', () => { if ($('dlogMore').open) $('dlogTxt').textContent = dlogA.join('\n') || '(まだ記録はありません)'; });
+$('dlogCopy').onclick = async () => { const t = dlogA.join('\n'); try { await navigator.clipboard.writeText(t); $('dlogCopy').textContent = 'コピーしました'; } catch (e) { const r = document.createRange(); r.selectNodeContents($('dlogTxt')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); $('dlogCopy').textContent = '選択しました (長押しでコピー)'; } setTimeout(() => { $('dlogCopy').textContent = 'コピー'; }, 2500); };
+$('dlogClear').onclick = () => { dlogA = []; try { localStorage.removeItem(DLOG_KEY); } catch (e) { /* ignore */ } $('dlogTxt').textContent = '(記録を消しました)'; };
+// Things that make the audio again are not done while the page is hidden (screen off): a new context / element started
+// with nothing on screen is often not allowed to sound on a phone. They wait until the page is shown again.
+let pendingFix = '';
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden || !ctx) return;
+  if (ctx.state !== 'running' && !audio.paused) { dl('出力が止まっていたので再開を試す'); await resumeCtx(); }
+  if (pendingFix && !audio.paused) { const why = pendingFix; pendingFix = ''; dl('画面が消えていた間の作り直しを今行う (' + why + ')'); if (!(await rebuildAudio())) await repairOutput(); }
+  pendingFix = '';
+});
 let spSamples = [], spBad = 0, spLast = 0, spRepairs = 0, spRate = 1;
 function speedSample(media, wall, ctxT) {            // media / ctx in s, wall in ms (exposed for the test)
   const prev = spSamples[spSamples.length - 1];
@@ -9084,6 +9119,7 @@ function speedSample(media, wall, ctxT) {            // media / ctx in s, wall i
 }
 async function repairOutput() {
   if (!ctx) return;
+  dl('音声出力の一時停止→再開 (修理)');
   try { await ctx.suspend(); await new Promise((r) => setTimeout(r, 150)); await ctx.resume(); } catch (e) { /* ignore */ }
   spSamples = []; spBad = 0;
 }
@@ -9093,7 +9129,7 @@ async function repairOutput() {
 let rebuilding = false;
 async function rebuildAudio(sinkWant) {
   if (!ctx || rebuilding || capStream) return false;   // (the tab / PC capture keeps the quick repair)
-  rebuilding = true;
+  rebuilding = true; dl('音声出力を作り直す');
   try {
     const t = audio.currentTime || 0, was = !audio.paused, oldFs = engFs();
     const sink = sinkWant || (typeof ctx.sinkId === 'string' && ctx.sinkId ? ctx.sinkId : undefined);
@@ -9116,6 +9152,8 @@ async function rebuildAudio(sinkWant) {
 }
 async function speedTrouble(r) {
   const x = r.toFixed(2) + ' 倍', now = Date.now();
+  dl('再生速度のずれを検出 ' + x);
+  if (document.hidden) { pendingFix = '速度 ' + x; return; }
   if (now - spLast > 30000) {                          // first time: make the audio again quietly and say so
     spLast = now; spRepairs++; if (!(await rebuildAudio())) await repairOutput();
     $('speedNote').hidden = false; $('speedNote').textContent = `再生速度が約 ${x}にずれていたので、音声出力を作り直しました（スマホの出力の周波数が変わったためです）。曲は続きから鳴ります。`;
@@ -9134,7 +9172,9 @@ setInterval(() => {
 // earphones / Bluetooth / a USB DAC plugged in or out: on a phone, playing, the output's rate may have changed: make the
 // audio again at once (a short gap) instead of playing on at the wrong speed until the check above sees it
 if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', () => {
+  dl('出力機器が変わった');
   if (!ctx || ctx.state !== 'running') return;
+  if (document.hidden) { pendingFix = '出力機器'; return; }
   setTimeout(async () => { if (!CAN_SHARE && !capStream && !audio.paused && (await rebuildAudio())) return; repairOutput(); }, 800);
 });
 $('speedFix').onclick = async () => { if (!(await rebuildAudio())) await repairOutput(); $('speedWarn').hidden = true; spLast = Date.now(); };
@@ -9982,8 +10022,8 @@ setInterval(() => {
 }, 250);
 if ('mediaSession' in navigator) {
   try {
-    navigator.mediaSession.setActionHandler('play', play);
-    navigator.mediaSession.setActionHandler('pause', () => audio.pause());
+    navigator.mediaSession.setActionHandler('play', () => { dl('通知/ロック画面から再生'); play(); });
+    navigator.mediaSession.setActionHandler('pause', () => { dl('通知/ロック画面から一時停止'); audio.pause(); });
     navigator.mediaSession.setActionHandler('previoustrack', () => $('prev').onclick());
     navigator.mediaSession.setActionHandler('nexttrack', () => $('next').onclick());
   } catch (e) { /* ignore */ }
