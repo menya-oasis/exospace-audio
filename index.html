@@ -7350,17 +7350,22 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   // speaker (hiend_tone: a little more low end, a gentle fall in the top; Toole / Olive in-room curves).
   // 幅はスピーカーから左右の壁まで約 1 m 以上 (ITU-R BS.1116-3: 反射面から 1 m 以上) になるように: W ≈ 距離 + 2.2 m
   const HIEND_CLASSES = {
-    shelf: { w: 4.0, f: 3.2, b: 1.8, h: 2.4, dist: 2.2, lf: 45, ab: 0.83 },
-    tower: { w: 4.6, f: 3.6, b: 2.1, h: 2.6, dist: 2.6, lf: 35, ab: 0.82 },
-    floor: { w: 5.2, f: 4.3, b: 2.4, h: 3.0, dist: 3.0, lf: 25, ab: 0.82 },
+    shelf: { w: 4.0, f: 3.2, b: 1.8, h: 2.4, dist: 2.2, lf: 45, ab: 0.83, ab2: 0.766 },
+    tower: { w: 4.6, f: 3.6, b: 2.1, h: 2.6, dist: 2.6, lf: 35, ab: 0.82, ab2: 0.753 },
+    floor: { w: 5.2, f: 4.3, b: 2.4, h: 3.0, dist: 3.0, lf: 25, ab: 0.82, ab2: 0.75 },
   };
   function hiendClassOf(S) { return S && HIEND_CLASSES[S.hiend_class] ? S.hiend_class : 'floor'; }
   const hiFace = (lo, mid, hi, sc) => ({ material: 'listening_room', absorb: [lo, mid, hi], scattering: sc });
   const HIEND_FACES = { left: hiFace(0.45, 0.55, 0.5, 0.35), right: hiFace(0.45, 0.55, 0.5, 0.35), front: hiFace(0.4, 0.45, 0.4, 0.45),
     back: hiFace(0.4, 0.45, 0.4, 0.75), floor: hiFace(0.25, 0.35, 0.4, 0.25), ceiling: hiFace(0.4, 0.5, 0.45, 0.65) };
+  // 試聴室の配分 (hiend_faces2, 初期は入): 床と天井 (耳に近く面積も最大で、反射の半分近くを占めていた) の中高音を吸音
+  // (床 = 最初の反射の位置のラグ、天井 = 吸音の雲)、左右・前の壁は反射寄りに (横の広がり)、後ろは拡散のまま。残響時間は同じ目安に合わせ直す (ab2)
+  const HIEND_FACES2 = { left: hiFace(0.45, 0.35, 0.18, 0.4), right: hiFace(0.45, 0.35, 0.18, 0.4), front: hiFace(0.5, 0.4, 0.2, 0.5),
+    back: hiFace(0.55, 0.45, 0.25, 0.75), floor: hiFace(0.25, 0.6, 0.7, 0.3), ceiling: hiFace(0.4, 0.75, 0.8, 0.5) };
+  function hiendFaces2On(S) { return !S || S.hiend_faces2 !== false; }
   // 吸音の強さを部屋の大きさに合わせて変える: 残響時間を国際規格の目安 0.25 × (容積/100 m³)^(1/3) 秒に合わせる (ab)
   // 天井の反射 (hiend_ceil, 0 = 今のまま / 1 = 天井をほぼ吸音): 頭の上から音が来る感じ (デコ) を抑えるため。天井だけを吸音に寄せる
-  const hiendFaces = (ab, ceil) => { const o = {}; for (const k in HIEND_FACES) { const f = HIEND_FACES[k]; o[k] = Object.assign({}, f, { absorb: f.absorb.map((a) => clip(a * ab, 0.02, 0.95)) }); }
+  const hiendFaces = (ab, ceil, set) => { const F = set || HIEND_FACES, o = {}; for (const k in F) { const f = F[k]; o[k] = Object.assign({}, f, { absorb: f.absorb.map((a) => clip(a * ab, 0.02, 0.95)) }); }
     const k = clip(hiendNum(ceil, 0), 0, 1); if (k > 0) o.ceiling.absorb = o.ceiling.absorb.map((a) => clip(a + k * (0.9 - a), 0.02, 0.95)); return o; };
   function hiendLive(S) { return !S || S.hiend_live !== false; }
   function hiendNum(v, d) { const x = Number(v); return v === undefined || v === null || v === '' || !isFinite(x) ? d : x; }
@@ -7371,7 +7376,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       room_version: 4, p21_room_width: c.w, p21_room_front: c.f, p21_room_back: c.b, p21_room_height: c.h,
       room_width: null, room_front: null, room_back: null, room_height: null,
       r_distance: dist, room_spk_dist: dist, room_spk_az: 30, room_spk_z: 1.2, room_listener_z: 1.2, room_offset_m: 0.1, room_toe_in: 1, room_dir: 1,
-      room_material: 'listening_room', wall_faces_6d: hiendFaces(c.ab, S && S.hiend_ceil), audience_absorb_low: 0, room_bass_trap: 0.45, room_mid_abs: 0,
+      room_material: 'listening_room', wall_faces_6d: hiendFaces2On(S) ? hiendFaces(c.ab2, S && S.hiend_ceil, HIEND_FACES2) : hiendFaces(c.ab, S && S.hiend_ceil), audience_absorb_low: 0, room_bass_trap: 0.45, room_mid_abs: 0,
       room_ceiling_scatter: null, room_ceiling_abs: 0, room_scatter: null, room_order: 3, room_pinna: 0.5, room_torso: 0.5,
       room_mix_db: clip(hiendNum(S && S.hiend_room_db, -10), -30, 0),
       // 響きを足す (hiend_live, 初期は入): 初期反射の立ち上げ窓を 2〜5 ms に縮め、残響の始まりを早め (下限 25 ms)、すき間を埋める。切ると前の HI-END と同じ
@@ -8754,7 +8759,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   }
   Engine.prototype.setAtmos = function (plan, now) { if (!this.atmos) this.atmos = new AtmosStage(this.fs); this.atmos.set(plan, now); };
   return {
-    fieldBuild, fieldPlan, FieldAlt, FieldEngine, FieldDirect, FieldSend, FieldFdn8, HIEND_CLASSES, hiendClassOf, hiendLive, hiendConfig, hiendPlan, HiendTone, HiendAlt,
+    fieldBuild, fieldPlan, FieldAlt, FieldEngine, FieldDirect, FieldSend, FieldFdn8, HIEND_CLASSES, hiendClassOf, hiendLive, hiendFaces2On, hiendConfig, hiendPlan, HiendTone, HiendAlt,
     TUBE_MODELS, TubeStage, TubeCore, tubeMakeup, AtmosStage, atPlan, atDesign, atDescribe, atSeason, atGeometry, atShadowDb,
     Engine, Limiter, MODE_CLASSES, Air9Mode, AirLiteMode, buildSpeakerIr, EqFirStage, designFirPair, parseEqPc, fpDpss, fpRfft, fpIrfft, fpPchip, fpWindow, ExStage, exHilbert, exButterHp2,
     RemoteRoomAlt, RoomRtServer, buildBrir, rmAssemble, CenterUpmix, CenterConv, rmCenterOf, rmCenterDelta, rmDefaultsFor, rmLayoutOf, rmRearShareOf, rmApplyRear, rmImagePart, rmTorsoReflection, RM_LAYOUTS, roomResponse, pro22Response, roomBuild, roomCoreConfig, roomConvPlan, RoomConv, RoomMode, rmRfft, rmIrfft, rmFft, sphereTable, sphBessel, rmParams, rmFaceMaterial, rmEyring, rmLayout, rmButterResp, rmMinPhase, ROOM_DEFAULTS, P22_DEFAULTS, Pro10V3, Pro12V2, Pro13, Pro14V2, Pro15, Pro16, Pro17, Air8, Pro21, Pro20, WetShaper, wetShapeFir, directivityNodesDb, chValue, GainRamp,
@@ -8787,7 +8792,7 @@ const DEFAULTS = {
   p21_air_db_per_m: [0.0, 0.01, 0.04, 0.10],
   eq_first: true, eq_engine: 'min', pc_hpf: '', pc_phase: '', pc_window: '', pc_taps: '', pcfir: { taps: 43200, window_idx: '1', kaiser_beta: 8.6, hpf: 20.0, lpf: 20000.0, filter_ver: 2, interp_mode: 'hermite', phase_mode: 'pure', norm_mode: 'off', h4_ha_weight: 1.0, h4_pa_depth: 1.0, h5_min_hz: 80.0, mix_mode: 'avg' },
   ex_enabled: false, ex_mode: 'standard', room_material: 'standard', room_version: 4, room_layout: '3-2', room_rt: 0,
-  p14v2_plus: false, pro20_plus: false, air8_plus: false, field_gapfix: false, hiend_class: 'floor', hiend_live: true, air9_cubic: true,
+  p14v2_plus: false, pro20_plus: false, air8_plus: false, field_gapfix: false, hiend_class: 'floor', hiend_live: true, hiend_faces2: true, air9_cubic: true,
   tu_pre: 'off', tu_pow: 'off', tu_mem_pre: '12ax7', tu_mem_pow: '300b', tu_master_drive: 1.0, tube_mode: 'transparent',
   snell_enabled: false, snell_dist: 70, snell_dT: 5, snell_layer_m: 10, snell_h_src: 3, snell_h_ear: 1.6, snell_level_comp: true, snell_link_air: true,
   iso_air_enabled: false, air_hpa: 1013,
@@ -11614,6 +11619,7 @@ function renderMode() {
       const easy = (html) => $('modeEasy').insertAdjacentHTML('beforeend', html);
       easy('<div class="msg" id="roomInfo">再生を始めると、部屋の応答を作ります。</div>');
       easy('<div class="ctl"><label for="hiendClass">スピーカーの大きさ</label><span></span><select id="hiendClass"><option value="shelf">ブックシェルフ — 約 12 畳・距離 2.2 m・低音 45 Hz まで</option><option value="tower">トールボーイ — 約 16 畳・距離 2.6 m・低音 35 Hz まで</option><option value="floor">大型フロア — 約 21 畳・距離 3.0 m・低音 25 Hz まで</option></select></div>');
+      easy('<div class="sw"><div class="t"><b>試聴室の吸音の配分 (試験中)</b><span>入: 床にラグ・天井に吸音材を置いた配分。頭の上と下からの早い反射を約 6 割減らし、左右の壁の反射を少し増やします (横の広がり)。残響の長さは同じ。切ると前の HI-END の配分です。</span></div><button class="tog" id="hiendF2" aria-pressed="true" aria-label="試聴室の吸音の配分"></button></div>');
     }
     const easyKeys = (M.easy || []).map((e) => e[0]);
     if (M.easy) {                                // the few settings worth trying first, on top, with what the numbers mean
@@ -11652,6 +11658,7 @@ function renderMode() {
   if (M.extra === 'p21') renderWalls();
   if (M.extra === 'hiend' && $('hiendClass')) {
     $('hiendClass').value = DSP.hiendClassOf(S);
+    if ($('hiendF2')) { $('hiendF2').setAttribute('aria-pressed', String(DSP.hiendFaces2On(S))); $('hiendF2').onclick = () => { S.hiend_faces2 = !DSP.hiendFaces2On(S); $('hiendF2').setAttribute('aria-pressed', String(DSP.hiendFaces2On(S))); save(); refreshCtls(); pushParams(); }; }
     $('hiendClass').onchange = () => { S.hiend_class = $('hiendClass').value; S.hiend_dist = DSP.HIEND_CLASSES[S.hiend_class].dist; save(); refreshCtls(); pushParams(); };
   }
   if (M.extra === 'room') {
@@ -11682,7 +11689,7 @@ function modeResetKeys(mode) {
   if (M.dither) { ks.add('pro17_dither_on'); ks.add('pro17_dither_deg'); }
   if (M.dir) { ks.add('mat_dir_on'); ks.add('mat_dir_strength'); }
   if (MODE_PLUS[mode]) ks.add(MODE_PLUS[mode][0]);
-  if (M.extra === 'hiend') { ks.add('hiend_class'); ks.add('hiend_live'); }
+  if (M.extra === 'hiend') { ks.add('hiend_class'); ks.add('hiend_live'); ks.add('hiend_faces2'); }
   if (M.extra === 'room') for (const k of ['room_material', 'room_version', 'room_layout']) ks.add(k);
   if (M.extra === 'p21') { for (const w of DSP.P21_SURF) ks.add('p21_reflect_' + w); ks.add('p21_air_db_per_m'); }
   return [...ks];
