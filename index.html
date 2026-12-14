@@ -8017,6 +8017,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
           space_density: clip(num('air9_space', 0.45), 0, 1), airiness: clip(num('air9_airiness', 0.55), 0, 1),
           air9_adapt: clip(num('air9_adapt', 0.5), 0, 1), air9_lf_decor: clip(num('air9_lf_decor', 0.3), 0, 1),
           air9_cubic_fdn: !!(prm && prm.air9_cubic), notch_hz: num('air4_notch_hz', 0),
+          distance: clip(num('air9_distance', 1.2), 0.5, 4),
         };
         if (prm && prm.head_a != null) c.head_a = prm.head_a;
         if (prm && prm._hrEars) c._hrEars = prm._hrEars;
@@ -8439,6 +8440,7 @@ const SPEC = {
   air9_airiness: ['空気感 (AIR 9)', 0, 1, 0.01, 0.55, '', 2],
   air9_adapt: ['響きの多い曲で自動で控える (AIR 9)', 0, 1, 0.01, 0.5, '', 2],
   air9_lf_decor: ['低音の広がり (AIR 9)', 0, 1, 0.01, 0.3, '', 2],
+  air9_distance: ['音源までの距離 (AIR 9)', 0.5, 4, 0.05, 1.2, ' m', 2],
   air8_main_db: ['主な反射 (8〜28 ms) の持ち上げ', 0, 18, 0.5, 6, ' dB', 1],
   air8_tail_db: ['後半の反射 (22〜85 ms) の持ち上げ', 0, 12, 0.5, 3, ' dB', 1],
   air8_lf_decor: ['低域の左右のばらつき', 0, 1, 0.01, 0, '', 2],
@@ -8604,9 +8606,9 @@ const MODES = {
     ctl: ['geom_morph', 'field_trans', 'field_vol', 'adaptive_transient_sensitivity', 'pro14_spectral_sens', 'pro14_edvn_decay_darkness',
       'pro14_fdn_send', 'p14v2_er', 'p14v2_er_db', 'p14v2_late_db', 'p14v2_velvet_decor', 'p14v2_cer', 'p14v2_cer_ms'] },
   air9: { name: 'AIR 9 (試験中)', replace: true,
-    note: 'AIR 8 の延長として Gemini が設計した試験中のモードです。直接音は手を加えず、AIR 8 と同じ 16 本の残響と空気感の層を使い、近さ (響きの割合) も AIR 8 と同じです。違いは: 初期反射を左右の組で作るので、横に振れた楽器も音源側の壁から返る / ぼかしを頭の処理の前に掛けて方向がにじまない / 抜けの処理を左右両方で検出する / 低音を左右に少し広げる / 響きの多い曲 (ライブ盤など) だけ自動で響きを控える。AIR 8 の詳細設定は使いません。',
-    main: ['air9_space', 'air9_airiness', 'air9_adapt', 'air9_lf_decor'],
-    ctl: ['air9_space', 'air9_airiness', 'air9_adapt', 'air9_lf_decor'] },
+    note: 'AIR 8 の延長として Gemini が設計した試験中のモードです。直接音は手を加えず、AIR 8 と同じ 16 本の残響と空気感の層を使い、近さ (響きの割合) も AIR 8 と同じです。違いは: 初期反射を左右の組で作るので、横に振れた楽器も音源側の壁から返る / ぼかしを頭の処理の前に掛けて方向がにじまない / 抜けの処理を左右両方で検出する / 低音を左右に少し広げる / 響きの多い曲 (ライブ盤など) だけ自動で響きを控える。距離は AIR 8 と同じ仕組みで、上げると響きの割合が増えて遠くなります (2.4 m で響きの割合が約 4 dB 増え、音色の凸凹は 1 dB 未満)。AIR 8 の詳細設定は使いません。',
+    main: ['air9_space', 'air9_airiness', 'air9_distance', 'air9_adapt', 'air9_lf_decor'],
+    ctl: ['air9_space', 'air9_airiness', 'air9_distance', 'air9_adapt', 'air9_lf_decor'] },
   air8: { name: 'AIR 8', replace: true,
     note: '直接音と、頭部モデルの反射(14+4本)、16本の残響、空気感の層を作り直します。8〜28 ms の主な反射を持ち上げ、正面の初期反射(CER)と低域の整え(LFSan)も選べます。クロスフィードは使いません。',
     main: ['pro15_airiness', 'pro15_air_lev', 'air8_main_db', 'fdn_mix'],
