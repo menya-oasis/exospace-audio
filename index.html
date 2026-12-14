@@ -755,6 +755,10 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       音の遅れが約 0.01 秒増え、処理の負荷が上がります (8 倍で、パソコンの CPU 1 コアの 2〜4 割ほど)。PC版の SoX (VHQ) とは別の実装ですが、目標の性能は同じくらいにしています。</div>
     </details>
     <div class="row" id="upReloadRow" hidden><button class="btn small" id="upReload" type="button">今すぐ反映する (ページを読み込み直す)</button></div>
+    <div class="sw">
+      <div class="t"><b>画面を消しても止まらない再生 (試験中)</b><span id="bgTxt"></span></div>
+      <button class="tog" id="bgOn" aria-pressed="false" aria-label="画面を消しても止まらない再生"></button>
+    </div>
     <div class="ctl"><label for="outBuf">音の途切れにくさ (出力のゆとり)</label><span></span>
       <select id="outBuf">
         <option value="0">自動 (曲は約 0.1 秒・パソコン全体の音は約 0.02 秒)</option>
@@ -8394,7 +8398,8 @@ class ExoPlayer {
     if (this.t.play) { this.t.play = false; this.ctl({ play: false }); this.emit('pause'); }
   }
   async tryDirect() {
-    if (!node || !ctx || UPN < 2 || !this.url) return false;   // (checked first: no waiting at all without upsampling)
+    const up = UPN >= 2;
+    if (!node || !ctx || !this.url || (!up && !bgDirect())) return false;   // (checked first: no waiting at all when not used)
     if (capsWait) await capsWait;
     if (!directOk || !node) return false;
     if (!this.loading) {
@@ -8402,9 +8407,14 @@ class ExoPlayer {
       this.loading = (async () => {
         try {
           const buf = await (await fetch(url)).arrayBuffer();
-          if (my !== this.seq || ExoPlayer.rateOf(new Uint8Array(buf)) !== B) return null;
-          const ab = await new OfflineAudioContext(2, 1, B).decodeAudioData(buf);   // at its own rate: nothing converted
+          if (my !== this.seq) return null;
+          if (up && ExoPlayer.rateOf(new Uint8Array(buf)) !== B) return null;
+          if (!up && buf.byteLength > 300e6) { dl('曲が大きすぎるので、ふつうの再生にした'); return null; }
+          // upsampling: at its own rate, nothing converted. Without it: converted to the context's rate by the browser
+          // (as the <audio> element's way does too). A very long file stays with the element (memory on a phone).
+          const ab = await new OfflineAudioContext(2, 1, B).decodeAudioData(buf);
           if (my !== this.seq || !ab.length) return null;
+          if (!up && ab.length > 20 * 60 * B) { dl('20 分を超える曲なので、ふつうの再生にした'); return null; }
           const L = ab.getChannelData(0).slice(), R = (ab.numberOfChannels > 1 ? ab.getChannelData(1) : ab.getChannelData(0)).slice();
           return { L, R, fs: B, len: L.length, id: my };
         } catch (e) { return null; }
@@ -8682,6 +8692,16 @@ function headUi() {
 ExoHead.onChange(() => { headUi(); pushParams(); });
 $('headOn').addEventListener('click', () => { S.headOn = !S.headOn; save(); headUi(); pushParams(); });
 // upsampling: decided when the audio starts (the context is made at the DAC's rate), so a change needs a reload
+const IS_ANDROID = /Android/i.test(navigator.userAgent);
+function bgDirect() { return S.bgPlay === undefined || S.bgPlay === null ? IS_ANDROID : !!S.bgPlay; }
+function bgUi() {
+  const on = bgDirect(); $('bgOn').setAttribute('aria-pressed', String(on));
+  $('bgTxt').textContent = on
+    ? 'オン: 曲を先に読み込んで、空間処理の中で直接鳴らします。Android で画面を消すと曲が止まる問題を避けます。曲の始まりが少し遅れ、ロック画面の操作ボタンが出ないことがあります。次の曲から効きます。'
+    : 'オフ: 今まで通り、ブラウザの再生部品で鳴らします (Android では画面を消すと止まることがあります)。';
+}
+$('bgOn').addEventListener('click', () => { S.bgPlay = !bgDirect(); save(); bgUi(); dl('画面を消しても止まらない再生: ' + (S.bgPlay ? 'オン' : 'オフ')); });
+bgUi();
 function upUi() {
   const on = !!S.upsample, now = ctx ? UPN > 1 : null; $('upOn').setAttribute('aria-pressed', String(on));
   let t;
@@ -8931,7 +8951,7 @@ class ExoProc extends AudioWorkletProcessor {
     this.port.onmessage = (ev) => { const m = ev.data; if (m.type === 'params') this.e.setParams(m.params, m.geo, m.cal); else if (m.type === 'post') this.e.setPost(m.spec); else if (m.type === 'room') this.e.setRoom(m.mode, m.plan); else if (m.type === 'eqfir') this.e.setEqFir(m.plan, m.delay); else if (m.type === 'atmos') this.e.setAtmos(m.plan); else if (m.type === 'roomRemote') this.e.setRoomRemote(m.port, m.C, m.D);
       else if (m.type === 'trk') { this.trk = m.L ? { L: m.L, R: m.R, len: m.L.length } : null; this.tid = m.id; this.tpos = 0; this.tplay = false; }
       else if (m.type === 'tctl' && m.id === this.tid) { if (m.pos != null) this.tpos = Math.max(0, Math.min(m.pos, this.trk ? this.trk.len : 0)); if (m.play != null) this.tplay = !!m.play && !!this.trk; this.tnext = 0; } };
-    if (N > 1) this.port.postMessage({ type: 'caps', direct: true, base: this.fsE, latUp: this.u.latUp });
+    this.port.postMessage({ type: 'caps', direct: true, base: this.fsE, latUp: N > 1 ? this.u.latUp : 0 });
   }
   process(inputs, outputs) {
     const i = inputs[0], o = outputs[0];
@@ -8961,6 +8981,16 @@ class ExoProc extends AudioWorkletProcessor {
       const q0 = this.qr;
       for (let i = 0; i < n; i++) { oL[i] = Q[0][(q0 + i) % QM]; oR[i] = Q[1][(q0 + i) % QM]; }
       this.qr = (q0 + n) % QM;
+    } else if (this.tplay) {                   // direct playback at the context's rate (no <audio> element: it keeps going with
+      const T = this.trk, p = this.tpos, k = Math.max(0, Math.min(n, T.len - p));   // the screen off on Android)
+      if (!this.tb || this.tb[0].length < n) this.tb = [new Float32Array(n), new Float32Array(n)];
+      const a = this.tb[0], b = this.tb[1];
+      for (let i = 0; i < k; i++) { a[i] = T.L[p + i]; b[i] = T.R[p + i]; }
+      for (let i = k; i < n; i++) { a[i] = 0; b[i] = 0; }
+      this.tpos = p + k;
+      if (this.tpos >= T.len) { this.tplay = false; this.port.postMessage({ type: 'tend', id: this.tid, pos: this.tpos }); }
+      else if ((this.tnext -= n) <= 0) { this.tnext = 2048; this.port.postMessage({ type: 'tpos', id: this.tid, pos: this.tpos }); }
+      this.e.process(n === a.length ? a : a.subarray(0, n), n === b.length ? b : b.subarray(0, n), oL, oR, n);
     } else this.e.process(l, r, oL, oR, n);
     this.lim.process(oL, oR, oL, oR, n);
     this.busy += Date.now() - t0; this.frames += n;
@@ -9026,7 +9056,7 @@ async function initAudio(sink, live) {
   if (UPN === 1 && ctx.sampleRate > 96000) { const hi = ctx.sampleRate; ctx.close().catch(() => {}); ctx = newCtx({ latencyHint: bufHint(sink || live), sampleRate: 48000 }, sink); devRate = hi; }
   { const c0 = ctx; c0.addEventListener('statechange', () => { if (ctx === c0) dl('音声出力の状態: ' + c0.state); }); }
   const src = ctx.createMediaElementSource(audioEl); inGain = ctx.createGain(); src.connect(inGain);
-  directOk = false; capsWait = UPN > 1 ? new Promise((r) => { capsDone = r; setTimeout(r, 800); }) : null;   // until the worklet says what it can do
+  directOk = false; capsWait = new Promise((r) => { capsDone = r; setTimeout(r, 800); });   // until the worklet says what it can do
   try {
     let url;
     if (EXT) url = chrome.runtime.getURL('worklet.js');   // an extension page may not load a worklet from a blob
