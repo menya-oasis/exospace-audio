@@ -756,7 +756,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     </details>
     <div class="row" id="upReloadRow" hidden><button class="btn small" id="upReload" type="button">今すぐ反映する (ページを読み込み直す)</button></div>
     <div class="sw">
-      <div class="t"><b>画面を消しても止まらない再生 (試験中)</b><span id="bgTxt"></span></div>
+      <div class="t"><b>画面を消すと止まる場合はオン (試験中)</b><span id="bgTxt"></span></div>
       <button class="tog" id="bgOn" aria-pressed="false" aria-label="画面を消しても止まらない再生"></button>
     </div>
     <div class="ctl"><label for="outBuf">音の途切れにくさ (出力のゆとり)</label><span></span>
@@ -8692,13 +8692,12 @@ function headUi() {
 ExoHead.onChange(() => { headUi(); pushParams(); });
 $('headOn').addEventListener('click', () => { S.headOn = !S.headOn; save(); headUi(); pushParams(); });
 // upsampling: decided when the audio starts (the context is made at the DAC's rate), so a change needs a reload
-const IS_ANDROID = /Android/i.test(navigator.userAgent);
-function bgDirect() { return S.bgPlay === undefined || S.bgPlay === null ? IS_ANDROID : !!S.bgPlay; }
+function bgDirect() { return !!S.bgPlay; }   // off unless turned on (it delays the start of each song)
 function bgUi() {
   const on = bgDirect(); $('bgOn').setAttribute('aria-pressed', String(on));
   $('bgTxt').textContent = on
-    ? 'オン: 曲を先に読み込んで、空間処理の中で直接鳴らします。Android で画面を消すと曲が止まる問題を避けます。曲の始まりが少し遅れ、ロック画面の操作ボタンが出ないことがあります。次の曲から効きます。'
-    : 'オフ: 今まで通り、ブラウザの再生部品で鳴らします (Android では画面を消すと止まることがあります)。';
+    ? 'オン: 曲を先に読み込んで、空間処理の中で直接鳴らします。画面を消しても止まりません。※曲の始まりが遅れます (読み込みに数秒)。ロック画面の操作ボタンが出ないことがあります。次の曲から効きます。'
+    : 'オフ (今まで通り): Android で画面を消すと曲が止まる場合は、オンにしてください。※オンにすると曲の始まりが遅れます。';
 }
 $('bgOn').addEventListener('click', () => { S.bgPlay = !bgDirect(); save(); bgUi(); dl('画面を消しても止まらない再生: ' + (S.bgPlay ? 'オン' : 'オフ')); });
 bgUi();
