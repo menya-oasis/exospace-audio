@@ -516,6 +516,8 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       <button class="tog" id="spatialOn" aria-pressed="true" aria-label="空間"></button>
     </div>
     <div id="modeEasy"></div>
+    <div class="row"><button class="btn small" id="modeReset" type="button">このモードを初期設定に戻す</button></div>
+    <div class="hint" id="modeResetTxt" hidden></div>
     <details class="more" id="spaceMore"><summary>空間の詳細設定</summary>
     <div id="p11ctl">
       <div class="ctl"><label for="er_db">反射の大きさ</label><output id="o_er_db"></output>
@@ -11173,6 +11175,42 @@ function renderMode() {
   builtForCf = S.mode;
 }
 let builtForCf = '';
+// ---- this mode's settings back to the start values (only its own sliders / switches; other modes keep theirs, except
+// the settings two modes share, e.g. AIR 8 and Pro 20's space amount). Two taps, the first only asks.
+function modeResetKeys(mode) {
+  const M = MODES[mode] || {}, ks = new Set([...(M.ctl || []), ...(M.main || []), ...(M.simple || []), ...(M.easy || []).map((e) => e[0])]);
+  if (M.p11) for (const k of ['p_front', 'p_height', 'p_envelop', 'p_live', 'p_intimate', 'er_db', 'late_db', 'rt_low', 'rt_high', 'vert', 'itd_ms', 'coh_lf', 'coh_hf', 'ceiling_m', 'ear_m', 'elev', 'geom', 'dist']) ks.add(k);
+  if (M.fdn) ks.add('fdn_enabled');
+  if (M.dither) { ks.add('pro17_dither_on'); ks.add('pro17_dither_deg'); }
+  if (M.dir) { ks.add('mat_dir_on'); ks.add('mat_dir_strength'); }
+  if (MODE_PLUS[mode]) ks.add(MODE_PLUS[mode][0]);
+  if (M.extra === 'hiend') { ks.add('hiend_class'); ks.add('hiend_live'); }
+  if (M.extra === 'room') for (const k of ['room_material', 'room_version', 'room_layout']) ks.add(k);
+  if (M.extra === 'p21') { for (const w of DSP.P21_SURF) ks.add('p21_reflect_' + w); ks.add('p21_air_db_per_m'); }
+  return [...ks];
+}
+let modeResetArm = 0;
+$('modeReset').onclick = () => {
+  const name = (MODES[S.mode] || {}).name || S.mode;
+  if (Date.now() - modeResetArm > 4000) {
+    modeResetArm = Date.now(); $('modeReset').textContent = 'もう一度押すと戻します';
+    $('modeResetTxt').hidden = false;
+    $('modeResetTxt').textContent = `${name} の設定 (${modeResetKeys(S.mode).length} 項目) を初期値に戻します。ほかのモードと共通の項目は、そちらも戻ります。` + ((S.mode === 'room' || S.mode === 'pro22') && S.pcImported ? ' 読み込んだ PC版の部屋の設定も初期値になります。' : '');
+    setTimeout(() => { if (Date.now() - modeResetArm >= 4000) { $('modeReset').textContent = 'このモードを初期設定に戻す'; $('modeResetTxt').hidden = true; } }, 4100);
+    return;
+  }
+  modeResetArm = 0;
+  for (const k of modeResetKeys(S.mode)) {
+    if (DEFAULTS[k] !== undefined) S[k] = JSON.parse(JSON.stringify(DEFAULTS[k]));
+    else if (SPEC[k]) S[k] = SPEC[k][4];
+    else delete S[k];
+  }
+  if (modeResetKeys(S.mode).includes('r_distance')) delete S.room_spk_dist;
+  save(); builtFor = ''; syncUi(); pushParams();
+  $('modeReset').textContent = 'このモードを初期設定に戻す';
+  $('modeResetTxt').hidden = false; $('modeResetTxt').textContent = `${name} を初期設定に戻しました。`;
+  setTimeout(() => { $('modeResetTxt').hidden = true; }, 4000);
+};
 function main0(M) { return new Set(M.main || []); }
 function renderWalls() {
   const g = $('wallGrid'); if (!g) return;
