@@ -9034,7 +9034,7 @@ async function initAudio(sink, live) {
     await ctx.audioWorklet.addModule(url);
     node = new AudioWorkletNode(ctx, 'exo-proc', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { up: UPN } });
     inGain.connect(node); node.connect(ctx.destination);
-    node.port.onmessage = (ev) => { const m = ev.data; if (m && m.type === 'load') { liveLoad = m.pct; limDb = 20 * Math.log10(Math.max(1e-6, m.lim)); rtNote(m.rt); updateStatus(); }
+    node.port.onmessage = (ev) => { const m = ev.data; if (m && m.type === 'load') { liveLoad = m.pct; loadNote(m.pct); limDb = 20 * Math.log10(Math.max(1e-6, m.lim)); rtNote(m.rt); updateStatus(); }
       else if (m && m.type === 'caps') { directOk = !!m.direct; if (capsDone) capsDone(); }
       else if (m && (m.type === 'tpos' || m.type === 'tend')) audio.fromWorklet(m); };
     mode = 'AudioWorklet';
@@ -9099,6 +9099,14 @@ $('dlogClear').onclick = () => { dlogA = []; try { localStorage.removeItem(DLOG_
 // the browser seems to take it for silent media) and plays it again when the screen comes on. The record showed exactly
 // that (hidden -> paused 1 ms later, the app still wanting to play). Ask it once to go on; a pause the person made
 // (the app's own button, the lock screen / notification) is never undone.
+// how heavy the processing was while the screen was off (a phone may slow its CPU then: over 100 % the sound breaks up)
+let hLoad = { n: 0, sum: 0, max: 0, over: 0 }, vLoad = { n: 0, sum: 0, max: 0, over: 0 };
+function loadNote(pct) { const o = document.hidden ? hLoad : vLoad; if (!(pct >= 0)) return; o.n++; o.sum += pct; if (pct > o.max) o.max = pct; if (pct > 95) o.over++; }
+const loadTxt = (o) => `平均 ${Math.round(o.sum / o.n)}%・最大 ${Math.round(o.max)}%` + (o.over ? `・95% 超え ${o.over} 回` : '');
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (vLoad.n) dl('表示中の処理の重さ: ' + loadTxt(vLoad)); vLoad = { n: 0, sum: 0, max: 0, over: 0 }; }
+  else { if (hLoad.n) dl('画面が消えていた間の処理の重さ: ' + loadTxt(hLoad)); hLoad = { n: 0, sum: 0, max: 0, over: 0 }; }
+});
 let hidAt = 0, bgTry = 0;
 document.addEventListener('visibilitychange', () => { if (document.hidden) hidAt = Date.now(); });
 audio.addEventListener('pause', () => {
