@@ -9010,10 +9010,12 @@ const MODES = {
       'pro14_fdn_send', 'p14v2_er', 'p14v2_er_db', 'p14v2_late_db', 'p14v2_velvet_decor', 'p14v2_cer', 'p14v2_cer_ms'] },
   airlite: { name: 'AIR Lite (試験中)', replace: true,
     note: 'スマホ向けに軽くした AIR です (Gemini が設計した試験中のモード)。AIR 8 の約 6 分の 1 の重さで、Pro 11 v4 より軽いくらいです。直接音は手を加えず、初期反射 10 本 (横に振れた楽器は音源側の壁から返る)・残響 8 本・空気感の層で、近さや音色の平らさは AIR 8 に近い値です。残響の本数が半分なので、響きの尾が金属っぽく鳴らないよう、8 本のうち 4 本をわずかに揺らしています (「残響の揺らぎ」、0 で切)。正面の初期反射 (CER、初期 0.5)・距離・響きの多い曲で自動で控える機能つき。',
+    easy: [['airl_cer', '正面の初期反射 (CER)', '中央の声のまわりに、正面寄りの左右の壁から返る反射を足して、頭の中で鳴る感じを前へ出します。0 = 切。0.5 (初期) で響きの割合が約 10 dB 増えます。上げるほど前に出ますが、声が少しこもり、処理が約 1.1 倍ぶん重くなります。']],
     main: ['airl_space', 'airl_airiness', 'airl_distance', 'airl_cer', 'airl_adapt', 'airl_lf_decor'],
     ctl: ['airl_space', 'airl_airiness', 'airl_distance', 'airl_cer', 'airl_cer_ms', 'airl_adapt', 'airl_lf_decor', 'airl_mod'] },
   air9: { name: 'AIR 9 (試験中)', replace: true,
     note: 'AIR 8 の延長として Gemini が設計した試験中のモードです。直接音は手を加えず、AIR 8 と同じ 16 本の残響と空気感の層を使い、近さ (響きの割合) も AIR 8 と同じです。違いは: 初期反射を左右の組で作るので、横に振れた楽器も音源側の壁から返る / ぼかしを頭の処理の前に掛けて方向がにじまない / 抜けの処理を左右両方で検出する / 低音を左右に少し広げる / 響きの多い曲 (ライブ盤など) だけ自動で響きを控える。距離は AIR 8 と同じ仕組みで、上げると響きの割合が増えて遠くなります (2.4 m で響きの割合が約 4 dB 増え、音色の凸凹は 1 dB 未満)。正面の初期反射 (CER) は Pro 14 v2 と同じもので、中央の声のまわりに左右の壁から返る反射を足し、頭の中で鳴る感じを前へ出します (初期 0.5、0 で切)。AIR 8 の詳細設定は使いません。',
+    easy: [['air9_cer', '正面の初期反射 (CER)', '中央の声のまわりに、正面寄りの左右の壁から返る反射を足して、頭の中で鳴る感じを前へ出します。0 = 切。0.5 (初期) で響きの割合が約 10 dB 増えます。上げるほど前に出ますが、声が少しこもり、処理が約 1.1 倍ぶん重くなります。']],
     main: ['air9_space', 'air9_airiness', 'air9_distance', 'air9_cer', 'air9_adapt', 'air9_lf_decor'],
     ctl: ['air9_space', 'air9_airiness', 'air9_distance', 'air9_cer', 'air9_cer_ms', 'air9_adapt', 'air9_lf_decor'] },
   air8: { name: 'AIR 8', replace: true,
@@ -11524,7 +11526,7 @@ function renderMode() {
     if (M.easy) {                                // the few settings worth trying first, on top, with what the numbers mean
       let h = `<details class="easy" id="modeEasyBox"${S.easyClosed ? '' : ' open'}><summary class="easyH">かんたん調整</summary>`;
       for (const [k, label, hint] of M.easy) h += ctlRow(k, 'e_', label) + `<div class="hint">${hint}</div>`;
-      h += `<div class="row"><button class="btn small" id="modeEasyReset" type="button">${M.easy.length}つとも初期値に戻す</button></div></details>`;
+      h += `<div class="row"><button class="btn small" id="modeEasyReset" type="button">${M.easy.length > 1 ? M.easy.length + 'つとも' : ''}初期値に戻す</button></div></details>`;
       $('modeEasy').insertAdjacentHTML('beforeend', h);
       $('modeEasyReset').onclick = () => { for (const k of easyKeys) setKey(k, k === 'hiend_dist' ? DSP.HIEND_CLASSES[DSP.hiendClassOf(S)].dist : DEFAULTS[k] !== undefined ? DEFAULTS[k] : SPEC[k][4], null); refreshCtls(); };
     }
