@@ -6375,7 +6375,8 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
         if (!this.altCache[mode]) this.altCache[mode] = new MODE_CLASSES[mode](this.fs);
         this.alt = this.altCache[mode];
         this.alt.set(e, cal);
-        this.cerSn = mode === 'pro14v2' ? { cer: clip(Number(e.p14v2_cer) || 0, 0, 1.5), cerMs: clip(Number(e.p14v2_cer_ms) || 16, 5, 20), cerComp: 1.0,
+        const cerK = mode === 'pro14v2' ? 'p14v2_cer' : mode === 'air9' ? 'air9_cer' : '';   // centre early reflections on the whole output
+        this.cerSn = cerK ? { cer: clip(Number(e[cerK]) || 0, 0, 1.5), cerMs: clip(Number(e[cerK + '_ms']) || 16, 5, 20), cerComp: 1.0,
           notchHz: Number(e.air4_notch_hz) > 0 ? Number(e.air4_notch_hz) : 0.0, headA: headRadiusOf(e) } : null;
         const generic = !this.alt.replaces && !this.alt.nativeDir;
         this.shaper.set(generic && e.mat_dir_on ? directivityNodesDb(e.mat_dir_strength != null ? e.mat_dir_strength : 1.0) : null, this.first);
@@ -8441,6 +8442,8 @@ const SPEC = {
   air9_adapt: ['響きの多い曲で自動で控える (AIR 9)', 0, 1, 0.01, 0.5, '', 2],
   air9_lf_decor: ['低音の広がり (AIR 9)', 0, 1, 0.01, 0.3, '', 2],
   air9_distance: ['音源までの距離 (AIR 9)', 0.5, 4, 0.05, 1.2, ' m', 2],
+  air9_cer: ['正面の初期反射 (CER・AIR 9)', 0, 1.5, 0.05, 0.5, '', 2],
+  air9_cer_ms: ['CERの遅れ (AIR 9)', 5, 20, 0.5, 16, ' ms', 1],
   air8_main_db: ['主な反射 (8〜28 ms) の持ち上げ', 0, 18, 0.5, 6, ' dB', 1],
   air8_tail_db: ['後半の反射 (22〜85 ms) の持ち上げ', 0, 12, 0.5, 3, ' dB', 1],
   air8_lf_decor: ['低域の左右のばらつき', 0, 1, 0.01, 0, '', 2],
@@ -8606,9 +8609,9 @@ const MODES = {
     ctl: ['geom_morph', 'field_trans', 'field_vol', 'adaptive_transient_sensitivity', 'pro14_spectral_sens', 'pro14_edvn_decay_darkness',
       'pro14_fdn_send', 'p14v2_er', 'p14v2_er_db', 'p14v2_late_db', 'p14v2_velvet_decor', 'p14v2_cer', 'p14v2_cer_ms'] },
   air9: { name: 'AIR 9 (試験中)', replace: true,
-    note: 'AIR 8 の延長として Gemini が設計した試験中のモードです。直接音は手を加えず、AIR 8 と同じ 16 本の残響と空気感の層を使い、近さ (響きの割合) も AIR 8 と同じです。違いは: 初期反射を左右の組で作るので、横に振れた楽器も音源側の壁から返る / ぼかしを頭の処理の前に掛けて方向がにじまない / 抜けの処理を左右両方で検出する / 低音を左右に少し広げる / 響きの多い曲 (ライブ盤など) だけ自動で響きを控える。距離は AIR 8 と同じ仕組みで、上げると響きの割合が増えて遠くなります (2.4 m で響きの割合が約 4 dB 増え、音色の凸凹は 1 dB 未満)。AIR 8 の詳細設定は使いません。',
-    main: ['air9_space', 'air9_airiness', 'air9_distance', 'air9_adapt', 'air9_lf_decor'],
-    ctl: ['air9_space', 'air9_airiness', 'air9_distance', 'air9_adapt', 'air9_lf_decor'] },
+    note: 'AIR 8 の延長として Gemini が設計した試験中のモードです。直接音は手を加えず、AIR 8 と同じ 16 本の残響と空気感の層を使い、近さ (響きの割合) も AIR 8 と同じです。違いは: 初期反射を左右の組で作るので、横に振れた楽器も音源側の壁から返る / ぼかしを頭の処理の前に掛けて方向がにじまない / 抜けの処理を左右両方で検出する / 低音を左右に少し広げる / 響きの多い曲 (ライブ盤など) だけ自動で響きを控える。距離は AIR 8 と同じ仕組みで、上げると響きの割合が増えて遠くなります (2.4 m で響きの割合が約 4 dB 増え、音色の凸凹は 1 dB 未満)。正面の初期反射 (CER) は Pro 14 v2 と同じもので、中央の声のまわりに左右の壁から返る反射を足し、頭の中で鳴る感じを前へ出します (初期 0.5、0 で切)。AIR 8 の詳細設定は使いません。',
+    main: ['air9_space', 'air9_airiness', 'air9_distance', 'air9_cer', 'air9_adapt', 'air9_lf_decor'],
+    ctl: ['air9_space', 'air9_airiness', 'air9_distance', 'air9_cer', 'air9_cer_ms', 'air9_adapt', 'air9_lf_decor'] },
   air8: { name: 'AIR 8', replace: true,
     note: '直接音と、頭部モデルの反射(14+4本)、16本の残響、空気感の層を作り直します。8〜28 ms の主な反射を持ち上げ、正面の初期反射(CER)と低域の整え(LFSan)も選べます。クロスフィードは使いません。',
     main: ['pro15_airiness', 'pro15_air_lev', 'air8_main_db', 'fdn_mix'],
