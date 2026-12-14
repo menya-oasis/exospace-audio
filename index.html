@@ -9095,6 +9095,22 @@ $('dlogCopy').onclick = async () => { const t = dlogA.join('\n'); try { await na
 $('dlogClear').onclick = () => { dlogA = []; try { localStorage.removeItem(DLOG_KEY); } catch (e) { /* ignore */ } $('dlogTxt').textContent = '(記録を消しました)'; };
 // Things that make the audio again are not done while the page is hidden (screen off): a new context / element started
 // with nothing on screen is often not allowed to sound on a phone. They wait until the page is shown again.
+// Android Chrome pauses the <audio> element the moment the screen goes off (its sound goes into the Web Audio graph, so
+// the browser seems to take it for silent media) and plays it again when the screen comes on. The record showed exactly
+// that (hidden -> paused 1 ms later, the app still wanting to play). Ask it once to go on; a pause the person made
+// (the app's own button, the lock screen / notification) is never undone.
+let hidAt = 0, bgTry = 0;
+document.addEventListener('visibilitychange', () => { if (document.hidden) hidAt = Date.now(); });
+audio.addEventListener('pause', () => {
+  if (!document.hidden || !audio.want || audio.direct || capStream || Date.now() - hidAt > 1500 || Date.now() - bgTry < 5000) return;
+  bgTry = Date.now(); const el = audioEl;
+  setTimeout(() => {
+    if (!audio.want || !el.paused || el !== audioEl) return;
+    el.play().then(() => dl('画面が消えた直後の一時停止から、再生を続けた'), (e) => dl('画面が消えた直後の一時停止から、再開できなかった (' + (e && e.name || e) + ')'));
+  }, 30);
+});
+function msState(s) { try { if ('mediaSession' in navigator) navigator.mediaSession.playbackState = s; } catch (e) { /* ignore */ } }
+audio.addEventListener('play', () => msState('playing')); audio.addEventListener('pause', () => { if (!audio.want) msState('paused'); });
 let pendingFix = '';
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden || !ctx) return;
