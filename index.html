@@ -7388,10 +7388,12 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     set(prm) {
       const lf = HIEND_CLASSES[hiendClassOf(prm)].lf, t = clip(hiendNum(prm && prm.hiend_tone, 0.5), 0, 1), fs = this.fs;
       const bd = hiendLive(prm) ? clip(hiendNum(prm && prm.hiend_body, 0.5), 0, 1) : 0;
-      const k = lf + '|' + t.toFixed(3) + '|' + bd.toFixed(3); if (k === this.key) return; this.key = k;
+      const ht = clip(hiendNum(prm && prm.hiend_height, 0), 0, 1);   // 音像の高さ: 8 kHz 付近を下げ (上に聞こえる帯域)、4〜5 kHz を足して (前に聞こえる帯域) 音を耳の高さ・正面へ
+      const k = lf + '|' + t.toFixed(3) + '|' + bd.toFixed(3) + '|' + ht.toFixed(3); if (k === this.key) return; this.key = k;
       const hp = (q) => { const K = Math.tan(PI * lf / fs), n = 1 / (1 + K / q + K * K); return [n, -2 * n, n, 1, 2 * (K * K - 1) * n, (1 - K / q + K * K) * n]; };
       const sos = [hp(0.5411961), hp(1.3065630)];
       if (t > 0) sos.push(shelf('low', 120, 3.0 * t, fs), shelf('high', 5000, -3.0 * t, fs));
+      if (ht > 0) sos.push(peaking(8000, -3.5 * ht, 1.4, fs), peaking(4500, 2.0 * ht, 1.0, fs));
       if (bd > 0) sos.push(shelf('low', 200, 4.0 * bd, fs));   // 低音〜中低音の厚み (夜モードの +3 dB 相当を、中域に谷を作らずに)
       if (sos.length !== this.sos.length) this.z = [sos.map(() => [0, 0]), sos.map(() => [0, 0])];
       this.sos = sos;
@@ -9004,6 +9006,7 @@ const SPEC = {
   hiend_dist: ['スピーカーまでの距離 (HI-END)', 1.2, 3.2, 0.05, 3.0, ' m', 2],
   hiend_body: ['低音の厚み (HI-END)', 0, 1, 0.01, 0.5, '', 2],
   hiend_ceil: ['天井の反射を抑える (HI-END)', 0, 1, 0.01, 0, '', 2],
+  hiend_height: ['音像の高さ (HI-END)', 0, 1, 0.01, 0, '', 2],
   field_adapt: ['響きの自動調整 (響きの多い曲で控える)', 0, 1, 0.01, 0.6, '', 2],
   field_clarity: ['アタックを守る (打楽器の頭で響きを引く)', 0, 1, 0.01, 0.5, '', 2],
   tu_master_drive: ['ドライブ (歪みの量)', 0.5, 2, 0.05, 1, ' 倍', 2],
@@ -9109,8 +9112,9 @@ const MODES = {
       ['hiend_tone', '部屋で聴く音色', '0 = 足さない。0.5 = 低音 +1.5 dB (120 Hz 以下)・高音 −1.5 dB (5 kHz 以上)。1 = ±3 dB。'],
       ['hiend_body', '低音の厚み', '「響きを足す」が入っているときの設定。0 = 足さない。0.5 = 200 Hz 以下を +2 dB。1 = +4 dB。ドライで痩せて聞こえるときに上げます。'],
       ['hiend_dist', 'スピーカーまでの距離', 'スピーカーの大きさを選ぶと、その部屋の標準の距離になります。'],
+      ['hiend_height', '音像の高さ (下げる)', '音が頭の上・おでこに来るときに上げます。0 = 今のまま。1 = 8 kHz 付近を −3.5 dB、4.5 kHz 付近を +2 dB。上に聞こえる帯域を抑え、前に聞こえる帯域を足して、耳の高さ・正面へ寄せます。上げすぎると音がこもります。'],
       ['hiend_ceil', '天井の反射を抑える', '頭の上から音が来る (デコに来る) ときに上げます。0 = 今のまま。1 = 天井を吸音に寄せます (響きは少し減ります)。']],
-    ctl: ['hiend_room_db', 'hiend_tone', 'hiend_body', 'hiend_dist', 'hiend_ceil', 'field_depth', 'field_adapt', 'field_clarity'] },
+    ctl: ['hiend_room_db', 'hiend_tone', 'hiend_body', 'hiend_dist', 'hiend_height', 'hiend_ceil', 'field_depth', 'field_adapt', 'field_clarity'] },
   field: { name: 'FIELD (試験中)', replace: true, extra: 'room', simple: ['r_distance', 'room_mix_db'],
     note: 'ROOM と同じ部屋の設定から、軽い部屋を作る試験中のモードです。直接音は左右の差の部分だけに頭の回り込みを掛け (中央の音は手つかず)、初期反射は ROOM の鏡像と散乱を短く切り出して畳み込み、残響は部屋の計算どおりの長さ・量の 8 本の FDN で作ります。響きの多い曲では響きを自動で控え、打楽器の頭では響きを少し引きます。作成は約 0.3 秒、遅れはありません。',
     ctl: ['room_mix_db', 'field_depth', 'field_adapt', 'field_clarity', 'p21_room_width', 'p21_room_front', 'p21_room_back', 'p21_room_height', 'r_distance', 'room_spk_az', 'room_spk_z', 'room_offset_m', 'room_ceiling_scatter', 'room_bass_trap', 'room_dir', 'room_order', 'air_temp', 'air_humidity'] },
