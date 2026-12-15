@@ -193,7 +193,7 @@ input[type=range] { width: 100%; min-width: 0; accent-color: var(--wall); height
 .pmSeg { display: inline-grid; grid-template-columns: repeat(4, auto); border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
 .pmSeg button { border: 0; background: transparent; color: inherit; padding: 5px 9px; min-height: 34px; font: inherit; font-size: 13px; white-space: nowrap; }
 .pmSeg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
-@media (max-width: 470px) { .pmSeg .ic { display: none; } }
+@media (max-width: 470px) { .pmSeg .ic { display: none; } #pmPre { white-space: normal; word-break: keep-all; line-height: 1.1; padding: 2px 2px; } }   /* プリセット・/背景 on two lines, so プレイヤー・音の設定 get the room */
 .tabs .pmOnly { display: none; }
 .mini { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; background: var(--surface); border-top: 1px solid var(--line);
   display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center;
@@ -226,7 +226,7 @@ body.pm #libSec.is-empty #libImport { display: flex; margin: 10px 0 4px; }
 @media (max-width: 999px) { body.pm-set #libSec { display: none; } body.pm-set:not(.pm-fx) #fxSec { display: none; } body.pm-fx .app > section:not(.player):not(#fxSec) { display: none; }
   body.pm-set:not(.pm-pre) #presetSec { display: none; } body.pm-pre .app > section:not(.player):not(#presetSec):not(#colorSec) { display: none; }
   body.pm-set:not(.pm-pre) #colorSec { display: none; }
-  .pmSeg { display: grid; width: 100%; grid-template-columns: auto auto auto minmax(0, 1fr); } .pmSeg button { padding: 5px 8px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; } }
+  .pmSeg { display: grid; width: 100%; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.4fr) minmax(0, 1.25fr) minmax(0, 1fr); } .pmSeg button { padding: 5px 4px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; } }
 #pmDemoRow { margin-top: -4px; }
 @media (max-width: 420px) { .pmSeg button { font-size: 11px; letter-spacing: -0.03em; } }
 @media (max-width: 380px) { .pmSeg button { font-size: 10px; letter-spacing: -0.04em; } }
@@ -341,7 +341,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
 <div class="app">
   <header>
     <h1>ExoSpace Mobile</h1>
-    <div class="pmSeg" id="pmSeg" role="group" aria-label="画面"><button type="button" id="pmPlayer" aria-pressed="false"><span class="ic">♪ </span>プレイヤー</button><button type="button" id="pmSettings" aria-pressed="true"><span class="ic">⚙ </span>音の設定</button><button type="button" id="pmFx" aria-pressed="false"><span class="ic">✨ </span><span id="pmFxT">エフェクト</span></button><button type="button" id="pmPre" aria-pressed="false"><span class="ic">★ </span><span id="pmPreT">プリセット・背景</span></button></div>
+    <div class="pmSeg" id="pmSeg" role="group" aria-label="画面"><button type="button" id="pmPlayer" aria-pressed="false"><span class="ic">♪ </span>プレイヤー</button><button type="button" id="pmSettings" aria-pressed="true"><span class="ic">⚙ </span>音の設定</button><button type="button" id="pmFx" aria-pressed="false"><span class="ic">✨ </span><span id="pmFxT">エフェクト</span></button><button type="button" id="pmPre" aria-pressed="false"><span class="ic">★ </span><span id="pmPreT">プリセット・​背景</span></button></div>
     <div class="hdr-r"><div class="status num" id="status">未起動</div><a class="applink" id="asmrLink" href="./asmr.html">ExoSpace ASMR へ →</a></div>
   </header>
 
@@ -12592,7 +12592,7 @@ function allOffUi() {
   const off = !!S.allOff; $('allOn').setAttribute('aria-pressed', String(off)); document.querySelector('.allOffSw').classList.toggle('isOff', off);
   $('allOffMsg').textContent = off ? 'いまは一括オフ中です。空間モード・クロスフィード・真空管・EX・昼夜・季節が止まっています (設定は残っています)。もう一度押すと元に戻ります。'
     : '空間モード・クロスフィード・真空管・EX・昼夜・季節を、設定はそのままにまとめて止めます。もう一度押すと元に戻ります。EQ・HRTF・音量はそのままです。';
-  const pb = $('pmPreT'); if (pb) pb.textContent = off ? '一括オフ中' : 'プリセット・背景';
+  const pb = $('pmPreT'); if (pb) pb.textContent = off ? '一括オフ中' : 'プリセット・\u200b背景';
   const jb = document.getElementById('jumpPre'); if (jb) jb.textContent = off ? 'プリセット (一括オフ中)' : 'プリセット';
   fxBadge();
 }
