@@ -949,7 +949,6 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     </details>
   </section>
 
-  <p class="foot" id="foot"></p>
   <p class="foot copy" id="copy">© 麺屋おあしす / ExoSpace. All Rights Reserved. 個人での視聴利用に限り無料でお使いいただけます。コード・画面・音響処理の無断複製、改変、再配布、商用利用を禁じます。</p>
 </div>
 
@@ -12932,7 +12931,6 @@ renderPresets();
 
 // ---- start ---------------------------------------------------------------------------------------------------------
 fillModes(); syncUi(); renderEx(); renderFx(); firShow(); tapsNote(); try { p21Msgs(buildParams().prm); } catch (e) { /* ignore */ }
-$('foot').textContent = 'ExoSpace の Bauer クロスフィード v3 と Pro 10〜14・Pro 20・AIR 8・Pro 21・ROOM・Pro 22 の空間モード、EXエキサイター、EQ・HRTFの読み込みを、PC版のコードから移植したものです。最終判断は自分の耳で。';
 try { benchmark(48000); } catch (e) { /* ignore */ }
 updateStatus();
 requestAnimationFrame(drawScope);
