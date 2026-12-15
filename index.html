@@ -6889,7 +6889,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   }
   Limiter.TPH = 6;   // half the taps of one phase (12 taps per phase)
   // ======================================================================================================================
-  // FIELD (試験中): a light room built from the ROOM room description (proposed and tuned with Gemini, measured here).
+  // FIELD (試験中): a light room built from the ROOM room description (proposed, tuned and measured here).
   //  1. direct sound: rigid-sphere crossfeed on the side signal only (mid untouched, no latency)
   //  2. early reflections: ROOM's image sources + early scattered part, 3-8 ms Haas onset, up to tMix + 15 ms (short FIR)
   //  3. late field: 8-line Householder FDN with 3-band RT60 from Eyring, level matched to the room theory, sphere coherence
@@ -7352,7 +7352,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   
     // Layer 3: Eyring 3帯域 RT60 とエネルギー整合 (mixGain^2 に 1/2 を含めて直接音 1.0 と整合)
     const rtLo = 0.5 * (tOct[1] + tOct[2]), rtMid = (tOct[3] + tOct[4] + tOct[5]) / 3, rtHi = 0.5 * (tOct[6] + tOct[7]);
-    // ---- (completed here: Gemini's v2 text stopped at this point; same steps as v1 Part 1 with the 8-line FDN) ----
+    // ---- (completed here: the earlier draft stopped at this point; same steps as v1 Part 1 with the 8-line FDN) ----
     const qBand = [0.80, 0.36, 0.15], rtBand = [rtLo, rtMid, rtHi];
     const eTarget = rtBand.map((T, b) => (4 * PI * FD_C * rDir * rDir * qBand[b] / V) * (T / 13.8155) * Math.exp(-13.8155 * (tMix + tDir) / T) * mixGain * mixGain);
     const calSpec = { preS: (gap ? Math.max(0.002, tMix - 0.036) : Math.max(0.005, tMix - 0.015)), modMs: 0, rtLo, rtMid, rtHi, bandG: [1, 1, 1], cohM: null, cohS: null };
@@ -7532,7 +7532,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     set(prm) { const c = HIEND_CLASSES[hiendClassOf(prm)], p = Object.assign({}, prm || {}, { room_spk_az: c.az, field_fc: c.fc }); super.set(p); this.tone.set(p); }
     block(a, b, c, d, n) { super.block(a, b, c, d, n); if (this.eng) this.tone.process(c, d, n); }
   }
-  // ===== AIR 9 (試験中): Gemini が設計した「AIR 9 Pure」(距離感は追わず AIR 8 の延長) をそのまま載せたもの =====
+  // ===== AIR 9 (試験中): 「AIR 9 Pure」(距離感は追わず AIR 8 の延長) の設計をそのまま載せたもの =====
   // AIR 8 からの変更: 初期反射を左右 2x2 の FIR に事前計算 (横に振れた楽器も音源側の壁から返る)・ぼかしを頭の処理の前に・
   // 抜けの処理 (アンマスキング) を左右両方で検出・低域の広がり (lf_decor)・響きの多い曲だけ自動で控える (Auto-DRR)。
   const Air9Mode = (() => {
@@ -8247,7 +8247,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     return { Air9Alt, air9PureBuild, Air9Pure, A9P_DEFAULTS, air9Config, air9Plan };
   })();
   const Air9Alt = Air9Mode.Air9Alt, air9Plan = Air9Mode.air9Plan, air9Config = Air9Mode.air9Config;
-  // ===== AIR Lite (試験中): Gemini が設計した軽量版 AIR (FFT・分数補間なし。初期反射 10 本・残響 8 本) をそのまま載せたもの =====
+  // ===== AIR Lite (試験中): 軽量版 AIR (FFT・分数補間なし。初期反射 10 本・残響 8 本) の設計をそのまま載せたもの =====
   const AirLiteMode = (() => {
     const DSP = { headRadiusOf };
     const performance = { now: () => Date.now() };
