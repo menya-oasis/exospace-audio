@@ -192,7 +192,7 @@ input[type=range] { width: 100%; min-width: 0; accent-color: var(--wall); height
 #jumpNav { display: none; }
 .app.two #jumpNav { display: flex; }
 /* player mode (phones): the library is the page, a small player stays at the bottom, the sound settings are one tap away */
-.pmSeg { display: inline-grid; grid-template-columns: repeat(4, auto); border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+.pmSeg { display: inline-grid; grid-template-columns: repeat(5, auto); border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
 .pmSeg button { border: 0; background: transparent; color: inherit; padding: 5px 9px; min-height: 34px; font: inherit; font-size: 13px; white-space: nowrap; }
 .pmSeg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
 @media (max-width: 470px) { .pmSeg .ic { display: none; } #pmPre { white-space: normal; word-break: keep-all; line-height: 1.1; padding: 2px 2px; } }   /* プリセット・/背景 on two lines, so プレイヤー・音の設定 get the room */
@@ -243,7 +243,8 @@ body.pm #libSec.is-empty #libImport { display: flex; margin: 10px 0 4px; }
   body.pm-set:not(.pm-pre) #presetSec { display: none; } body.pm-pre .app > section:not(.player):not(#presetSec):not(#colorSec) { display: none; }
   body.pm-set:not(.pm-pre) #colorSec { display: none; }
   body.pm-set .app > section.player { display: none; } body.pm-set { padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }   /* phones: the bar at the bottom plays on every tab */
-  .pmSeg { display: grid; width: 100%; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.4fr) minmax(0, 1.25fr) minmax(0, 1fr); } .pmSeg button { padding: 5px 4px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; } }
+  body.pm-set:not(.pm-play) #playCfgSec { display: none; } body.pm-play .app > section:not(.player):not(#playCfgSec) { display: none; }
+  .pmSeg { display: grid; width: 100%; grid-template-columns: auto auto auto auto min-content; }   /* each tab as wide as its words, the rest shared out evenly; プリセット・/背景 on two lines (the least used one, the narrowest) */ .pmSeg button { padding: 5px 4px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; } }
 #pmDemoRow { margin-top: -4px; }
 @media (max-width: 420px) { .pmSeg button { font-size: 11px; letter-spacing: -0.03em; } }
 @media (max-width: 380px) { .pmSeg button { font-size: 10px; letter-spacing: -0.04em; } }
@@ -358,7 +359,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
 <div class="app">
   <header>
     <h1>ExoSpace Mobile</h1>
-    <div class="pmSeg" id="pmSeg" role="group" aria-label="画面"><button type="button" id="pmPlayer" aria-pressed="false"><span class="ic">♪ </span>プレイヤー</button><button type="button" id="pmSettings" aria-pressed="true"><span class="ic">⚙ </span>音の設定</button><button type="button" id="pmFx" aria-pressed="false"><span class="ic">✨ </span><span id="pmFxT">エフェクト</span></button><button type="button" id="pmPre" aria-pressed="false"><span class="ic">★ </span><span id="pmPreT">プリセット・​背景</span></button></div>
+    <div class="pmSeg" id="pmSeg" role="group" aria-label="画面"><button type="button" id="pmPlayer" aria-pressed="false"><span class="ic">♪ </span>プレイヤー</button><button type="button" id="pmPlay" aria-pressed="false"><span class="ic">▶ </span>再生設定</button><button type="button" id="pmSettings" aria-pressed="true"><span class="ic">⚙ </span>音の設定</button><button type="button" id="pmFx" aria-pressed="false"><span class="ic">✨ </span><span id="pmFxT">エフェクト</span></button><button type="button" id="pmPre" aria-pressed="false"><span class="ic">★ </span><span id="pmPreT">プリセット・​背景</span></button></div>
     <div class="hdr-r"><div class="status num" id="status">未起動</div><a class="applink" id="asmrLink" href="./asmr.html">ExoSpace ASMR へ →</a></div>
   </header>
 
@@ -492,6 +493,32 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   </div>
   <div class="sheet" id="sheet" hidden><div class="sheetIn" id="sheetIn" role="dialog" aria-modal="true"></div></div>
 
+
+  <section class="group" aria-label="再生設定" id="playCfgSec">
+    <h2>再生設定</h2>
+    <div class="sw">
+      <div class="t"><b>ギャップレス再生 (試験中)</b><span id="gaplessTxt"></span></div>
+      <button class="tog" id="gaplessOn" aria-pressed="false" aria-label="ギャップレス再生"></button>
+    </div>
+    <div class="sw">
+      <div class="t"><b>シャッフルで同じ曲を繰り返さない</b><span id="shufBagTxt"></span></div>
+      <button class="tog" id="shufBagOn" aria-pressed="true" aria-label="シャッフルで同じ曲を繰り返さない"></button>
+    </div>
+    <div class="ctl"><label for="prevRestartSec">「前の曲」ボタン</label><span></span>
+      <select id="prevRestartSec">
+        <option value="0">いつも前の曲へ戻る</option>
+        <option value="3">3 秒より後なら、いまの曲の頭へ (初期)</option>
+        <option value="5">5 秒より後なら、いまの曲の頭へ</option>
+      </select></div>
+    <div class="sw">
+      <div class="t"><b>前回の続きから</b><span>アプリを開き直したとき、最後に聴いていた曲・再生待ち・位置を引き継ぎます (▶ で続きから)。オフにすると、曲が選ばれていない状態から始まります。</span></div>
+      <button class="tog" id="resumePosOn" aria-pressed="true" aria-label="前回の続きから"></button>
+    </div>
+    <div class="sw">
+      <div class="t"><b>画面を消すと止まる場合はオン (試験中)</b><span id="bgTxt"></span></div>
+      <button class="tog" id="bgOn" aria-pressed="false" aria-label="画面を消しても止まらない再生"></button>
+    </div>
+  </section>
 
   <section class="group" aria-label="マイプリセット" id="presetSec">
     <h2>マイプリセット</h2>
@@ -848,10 +875,6 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       音の遅れが約 0.01 秒増え、処理の負荷が上がります (8 倍で、パソコンの CPU 1 コアの 2〜4 割ほど)。PC版の SoX (VHQ) とは別の実装ですが、目標の性能は同じくらいにしています。</div>
     </details>
     <div class="row" id="upReloadRow" hidden><button class="btn small" id="upReload" type="button">今すぐ反映する (ページを読み込み直す)</button></div>
-    <div class="sw">
-      <div class="t"><b>画面を消すと止まる場合はオン (試験中)</b><span id="bgTxt"></span></div>
-      <button class="tog" id="bgOn" aria-pressed="false" aria-label="画面を消しても止まらない再生"></button>
-    </div>
     <div class="ctl"><label for="outBuf">音の途切れにくさ (出力のゆとり)</label><span></span>
       <select id="outBuf">
         <option value="0">自動 (曲は約 0.1 秒・パソコン全体の音は約 0.02 秒)</option>
@@ -6919,9 +6942,9 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   
   // --- 動的ウェットセンド制御（120 Hz HPF ＋ 4x 間引き Auto-DRR ＋ 完全加算 1次3帯域アタック保護）---
   class FieldSend {
-    constructor(fs) {
+    constructor(fs, hpHz) {                          // hpHz: the lowest the room gets (FIELD 120 Hz; HI-END by the speaker's size)
       this.fs = fs;
-      const hpC = fdHP2(120, Math.SQRT1_2, fs);
+      const hpC = fdHP2(clip(Number(hpHz) || 120, 30, 250), Math.SQRT1_2, fs);
       this.hpL = new FdBiq(hpC); this.hpR = new FdBiq(hpC);
       const bp = fdBP2(300, Math.min(4000, 0.45 * fs), fs);
       this.bpL = bp.map((c) => new FdBiq(c)); this.bpR = bp.map((c) => new FdBiq(c));
@@ -7313,13 +7336,14 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     const cohS = minPhaseFirDb((f) => 10 * Math.log10(Math.max(1 - cohOf(f), 1e-6)), fs, nTaps, nfft);
     const erPow = 0.5 * [0, 1].reduce((t, s) => t + [0, 1].reduce((u, e) => u + erH[s][e].reduce((a, v) => a + v * v, 0), 0), 0);
     const outGain = 1 / Math.sqrt(1 + erPow + eTarget[1]);
-    return { erPlan, fdnSpec: { preS: (gap ? Math.max(0.002, tMix - 0.036) : Math.max(0.005, tMix - 0.015)), modMs: 0.25, rtLo, rtMid, rtHi, bandG, cohM, cohS }, outGain, tMix, rtBand, eTarget, buildMs: Date.now() - t0, headA, dims, nImg: ip.nImg, t1 };
+    const sendHpHz = clip(Number(cfg.field_send_hp) || 120, 30, 250);   // (FIELD: not set -> 120 Hz as before)
+    return { erPlan, fdnSpec: { preS: (gap ? Math.max(0.002, tMix - 0.036) : Math.max(0.005, tMix - 0.015)), modMs: 0.25, rtLo, rtMid, rtHi, bandG, cohM, cohS }, outGain, tMix, rtBand, eTarget, buildMs: Date.now() - t0, headA, dims, nImg: ip.nImg, t1, sendHpHz };
   }
   class FieldEngine {
     constructor(fs, cfg, built) {
       this.fs = fs; this.built = built || fieldBuild(cfg, fs);
       this.dkey = ''; this.setLive(cfg);
-      this.send = new FieldSend(fs); this.er = new RoomConv(this.built.erPlan); this.fdn = new FieldFdn8(fs, this.built.fdnSpec);
+      this.send = new FieldSend(fs, this.built.sendHpHz || 120); this.er = new RoomConv(this.built.erPlan); this.fdn = new FieldFdn8(fs, this.built.fdnSpec);
       this.sL = new Float64Array(128); this.sR = new Float64Array(128); this.eL = new Float64Array(128); this.eR = new Float64Array(128); this.fL = new Float64Array(128); this.fR = new Float64Array(128);
     }
     setLive(cfg) {                                   // settings that need no rebuild
@@ -7346,7 +7370,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   /** worker / main thread: the plan for the engine (the early FIR's partitions + what the late part needs) and a status */
   function fieldPlan(S, fs, notch) {
     const b = fieldBuild(S, fs, notch), plan = b.erPlan;
-    plan.field = { fdnSpec: b.fdnSpec, outGain: b.outGain, headA: b.headA };
+    plan.field = { fdnSpec: b.fdnSpec, outGain: b.outGain, headA: b.headA, sendHpHz: b.sendHpHz };
     return { plan, info: { field: true, taps: plan.nTaps, fs, t500: b.rtBand[1], rt: b.rtBand, t_mix_ms: 1000 * b.tMix, dims: b.dims, first_ms: 1000 * b.t1,
       build_ms: b.buildMs, gain_db: 20 * Math.log10(b.outGain), n_images: b.nImg, truncated: false, absorb_extra: 0, center: null, gap: !!S.field_gapfix } };
   }
@@ -7359,7 +7383,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     }
     setPlan(p) {
       if (!p || !p.field) return;
-      const e = new FieldEngine(this.fs, this.prm, { erPlan: p, fdnSpec: p.field.fdnSpec, outGain: p.field.outGain, headA: p.field.headA });
+      const e = new FieldEngine(this.fs, this.prm, { erPlan: p, fdnSpec: p.field.fdnSpec, outGain: p.field.outGain, headA: p.field.headA, sendHpHz: p.field.sendHpHz });
       if (this.eng) { this.old = this.eng; this.fade = 0; }
       this.eng = e; this.rm.conv = true;
     }
@@ -7384,10 +7408,14 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   // the whole output the speaker's own bass limit (4th-order Butterworth high-pass) and the in-room balance of a good
   // speaker (hiend_tone: a little more low end, a gentle fall in the top; Toole / Olive in-room curves).
   // 幅はスピーカーから左右の壁まで約 1 m 以上 (ITU-R BS.1116-3: 反射面から 1 m 以上) になるように: W ≈ 距離 + 2.2 m
+  // the speaker's own character by size (the height stays at the ear, 1.2 m, so nothing moves up): dir = how narrow its
+  // radiation is (room_dir: 0.75 a small two-way's wide spread .. 1.3 a big baffle's controlled one), az = the angle of
+  // each speaker (a small one's tight image .. a big one's wide stage), sendHp = the lowest the room gets (a big speaker
+  // moves the room's air further down), fc = the direct path's head-shadow crossover (a small one sits more to the middle)
   const HIEND_CLASSES = {
-    shelf: { w: 4.0, f: 3.2, b: 1.8, h: 2.4, dist: 2.2, lf: 45, ab: 0.83, ab2: 0.766 },
-    tower: { w: 4.6, f: 3.6, b: 2.1, h: 2.6, dist: 2.6, lf: 35, ab: 0.82, ab2: 0.753 },
-    floor: { w: 5.2, f: 4.3, b: 2.4, h: 3.0, dist: 3.0, lf: 25, ab: 0.82, ab2: 0.75 },
+    shelf: { w: 4.0, f: 3.2, b: 1.8, h: 2.4, dist: 2.2, lf: 45, ab: 0.83, ab2: 0.766, dir: 0.75, az: 28, sendHp: 110, fc: 700 },
+    tower: { w: 4.6, f: 3.6, b: 2.1, h: 2.6, dist: 2.6, lf: 35, ab: 0.82, ab2: 0.753, dir: 1.0, az: 30, sendHp: 80, fc: 650 },
+    floor: { w: 5.2, f: 4.3, b: 2.4, h: 3.0, dist: 3.0, lf: 25, ab: 0.82, ab2: 0.75, dir: 1.3, az: 33, sendHp: 55, fc: 580 },
   };
   function hiendClassOf(S) { return S && HIEND_CLASSES[S.hiend_class] ? S.hiend_class : 'floor'; }
   const hiFace = (lo, mid, hi, sc) => ({ material: 'listening_room', absorb: [lo, mid, hi], scattering: sc });
@@ -7410,7 +7438,8 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     return Object.assign({}, S, {
       room_version: 4, p21_room_width: c.w, p21_room_front: c.f, p21_room_back: c.b, p21_room_height: c.h,
       room_width: null, room_front: null, room_back: null, room_height: null,
-      r_distance: dist, room_spk_dist: dist, room_spk_az: 30, room_spk_z: 1.2, room_listener_z: 1.2, room_offset_m: 0.1, room_toe_in: 1, room_dir: 1,
+      r_distance: dist, room_spk_dist: dist, room_spk_az: c.az, room_spk_z: 1.2, room_listener_z: 1.2, room_offset_m: 0.1, room_toe_in: 1, room_dir: c.dir,
+      field_send_hp: c.sendHp, field_fc: c.fc,
       room_material: 'listening_room', wall_faces_6d: hiendFaces2On(S) ? hiendFaces(c.ab2, S && S.hiend_ceil, HIEND_FACES2) : hiendFaces(c.ab, S && S.hiend_ceil), audience_absorb_low: 0, room_bass_trap: 0.45, room_mid_abs: 0,
       room_ceiling_scatter: null, room_ceiling_abs: 0, room_scatter: null, room_order: 3, room_pinna: 0.5, room_torso: 0.5,
       room_mix_db: clip(hiendNum(S && S.hiend_room_db, -10), -30, 0),
@@ -7434,9 +7463,9 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       const k = lf + '|' + t.toFixed(3) + '|' + bd.toFixed(3) + '|' + ht.toFixed(3); if (k === this.key) return; this.key = k;
       const hp = (q) => { const K = Math.tan(PI * lf / fs), n = 1 / (1 + K / q + K * K); return [n, -2 * n, n, 1, 2 * (K * K - 1) * n, (1 - K / q + K * K) * n]; };
       this.sos = [hp(0.5411961), hp(1.3065630),
-        t > 0 ? shelf('low', 120, 3.0 * t, fs) : HT_ID, t > 0 ? shelf('high', 5000, -3.0 * t, fs) : HT_ID,
+        t > 0 ? shelf('low', 100, 1.5 * t, fs) : HT_ID, t > 0 ? shelf('high', 5000, -3.0 * t, fs) : HT_ID,   // (the lowest octaves now come from the room, sendHp)
         ht > 0 ? peaking(8000, -3.5 * ht, 1.4, fs) : HT_ID, ht > 0 ? peaking(4500, 2.0 * ht, 1.0, fs) : HT_ID,
-        bd > 0 ? shelf('low', 200, 4.0 * bd, fs) : HT_ID];   // (the last: 低音〜中低音の厚み, 夜モードの +3 dB 相当を、中域に谷を作らずに)
+        bd > 0 ? peaking(160, 3.0 * bd, 0.65, fs) : HT_ID];   // (the last: 中低音の厚み, 100-250 Hz の胴鳴りだけ。60 Hz 以下はほとんど上げない)
     }
     process(l, r, n) {
       const sos = this.sos;
@@ -7454,7 +7483,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   /** audio thread: FIELD's engine with the class's room (fixed speaker angle) and the speaker's voice on top */
   class HiendAlt extends FieldAlt {
     constructor(fs) { super(fs); this.tone = new HiendTone(fs); }
-    set(prm) { const p = Object.assign({}, prm || {}, { room_spk_az: 30 }); super.set(p); this.tone.set(p); }
+    set(prm) { const c = HIEND_CLASSES[hiendClassOf(prm)], p = Object.assign({}, prm || {}, { room_spk_az: c.az, field_fc: c.fc }); super.set(p); this.tone.set(p); }
     block(a, b, c, d, n) { super.block(a, b, c, d, n); if (this.eng) this.tone.process(c, d, n); }
   }
   // ===== AIR 9 (試験中): Gemini が設計した「AIR 9 Pure」(距離感は追わず AIR 8 の延長) をそのまま載せたもの =====
@@ -9075,7 +9104,7 @@ const SPEC = {
   hiend_room_db: ['部屋の響きの量 (HI-END)', -20, 0, 0.5, -10, ' dB', 1],
   hiend_tone: ['部屋で聴く音色 (HI-END)', 0, 1, 0.01, 0.5, '', 2],
   hiend_dist: ['スピーカーまでの距離 (HI-END)', 1.2, 3.2, 0.05, 3.0, ' m', 2],
-  hiend_body: ['低音の厚み (HI-END)', 0, 1, 0.01, 0.5, '', 2],
+  hiend_body: ['中低音の厚み (HI-END)', 0, 1, 0.01, 0.5, '', 2],
   hiend_ceil: ['天井の反射を抑える (HI-END)', 0, 1, 0.01, 0, '', 2],
   hiend_height: ['音像の高さ (HI-END)', 0, 1, 0.01, 0, '', 2],
   field_adapt: ['響きの自動調整 (響きの多い曲で控える)', 0, 1, 0.01, 0.6, '', 2],
@@ -9178,10 +9207,10 @@ const MODES = {
       'p21_head_radius', 'p21_head_shadow', 'p21_elevation_strength',
       'late_db', 'rt_low', 'rt_high', 'coh_lf', 'coh_hf'] },
   hiend: { name: 'HI-END (試験中)', replace: true, extra: 'hiend',
-    note: '良いスピーカーを、吸音した専用の試聴室で聴く音を目指す試験中のモードです。部屋ではなくスピーカーが主役で、直接音は FIELD と同じ (左右の差の部分だけに頭の回り込み)、部屋の反射と残響は控えめ (初期 −10 dB、残響 約 0.19〜0.25 秒 (国際規格の目安 0.25×(容積÷100)^(1/3) 秒に、部屋の広さごとに合わせています)、吸音は低音から高音まで平ら) です。スピーカーの大きさで、部屋の広さ・距離・低音の下限 (45 / 35 / 25 Hz) が変わります。「部屋で聴く音色」は、部屋で良いスピーカーを聴いたときの特性 (低音が少し厚く、高音がなだらかに下がる) を足します。ROOM・FIELD の部屋の設定は使いません。遅れはありません。',
+    note: '良いスピーカーを、吸音した専用の試聴室で聴く音を目指す試験中のモードです。部屋ではなくスピーカーが主役で、直接音は FIELD と同じ (左右の差の部分だけに頭の回り込み)、部屋の反射と残響は控えめ (初期 −10 dB、残響 約 0.19〜0.25 秒 (国際規格の目安 0.25×(容積÷100)^(1/3) 秒に、部屋の広さごとに合わせています)、吸音は低音から高音まで平ら) です。スピーカーの大きさで、部屋の広さ・距離・低音の下限 (45 / 35 / 25 Hz) に加えて、スピーカーの性格 (音の広がり方 = 指向性・左右の開き・部屋に届く低音の下限 110 / 80 / 55 Hz) が変わります。小さいほど音が広く放射されて音像がまとまり、大きいほど軸外が抑えられて見通しよく、左右に広く、低い音まで部屋の空気が動きます。音の高さ (耳と同じ 1.2 m) は変えていません。「部屋で聴く音色」は、部屋で良いスピーカーを聴いたときの特性 (低音が少し厚く、高音がなだらかに下がる) を足します。ROOM・FIELD の部屋の設定は使いません。遅れはありません。',
     easy: [['hiend_room_db', '部屋の響きの量', '0 dB で部屋の計算どおり。初期値 −10 dB はスピーカーの音が主役になる量です。上げると部屋らしさが増え、音色の凸凹も増えます。'],
-      ['hiend_tone', '部屋で聴く音色', '0 = 足さない。0.5 = 低音 +1.5 dB (120 Hz 以下)・高音 −1.5 dB (5 kHz 以上)。1 = ±3 dB。'],
-      ['hiend_body', '低音の厚み', '「響きを足す」が入っているときの設定。0 = 足さない。0.5 = 200 Hz 以下を +2 dB。1 = +4 dB。ドライで痩せて聞こえるときに上げます。'],
+      ['hiend_tone', '部屋で聴く音色', '0 = 足さない。0.5 = 低音 +0.75 dB (100 Hz 以下)・高音 −1.5 dB (5 kHz 以上)。1 = 低音 +1.5 dB・高音 −3 dB。いちばん低い音は部屋の響き (スピーカーの大きさで変わります) が受け持ちます。'],
+      ['hiend_body', '中低音の厚み', '「響きを足す」が入っているときの設定。0 = 足さない。0.5 = 160 Hz 付近を +1.5 dB。1 = +3 dB。超低音は膨らませず、チェロ・男性ボーカル・キックの胴鳴り (100〜250 Hz) だけを足します。ドライで痩せて聞こえるときに上げます。'],
       ['hiend_dist', 'スピーカーまでの距離', 'スピーカーの大きさを選ぶと、その部屋の標準の距離になります。'],
       ['hiend_height', '音像の高さ (下げる)', '音が頭の上・おでこに来るときに上げます。0 = 今のまま。1 = 8 kHz 付近を −3.5 dB、4.5 kHz 付近を +2 dB。上に聞こえる帯域を抑え、前に聞こえる帯域を足して、耳の高さ・正面へ寄せます。上げすぎると音がこもります。'],
       ['hiend_ceil', '天井の反射を抑える', '頭の上から音が来る (デコに来る) ときに上げます。0 = 今のまま。1 = 天井を吸音に寄せます (響きは少し減ります)。']],
@@ -9581,7 +9610,7 @@ const Alac = (() => {
 
 class ExoPlayer {
   constructor(el) {
-    this.el = el; this.mode = 'el'; this.ls = {}; this.url = ''; this.seq = 0; this.t = null; this.loading = null; this.want = false;
+    this.el = el; this.mode = 'el'; this.ls = {}; this.url = ''; this.seq = 0; this.t = null; this.loading = null; this.want = false; this.pre = null;
     this.bind(el);
   }
   bind(el) { for (const ty of ['play', 'pause', 'ended', 'error']) el.addEventListener(ty, () => { if (this.mode === 'el' && this.el === el) this.emit(ty); }); }
@@ -9599,7 +9628,7 @@ class ExoPlayer {
     if (el.readyState >= 1) apply(); else el.addEventListener('loadedmetadata', apply, { once: true });
   }
   addEventListener(ty, f) { (this.ls[ty] = this.ls[ty] || []).push(f); }
-  emit(ty) { for (const f of this.ls[ty] || []) { try { f(); } catch (e) { console.error(e); } } }
+  emit(ty, ...a) { for (const f of this.ls[ty] || []) { try { f(...a); } catch (e) { console.error(e); } } }
   get direct() { return this.mode === 'direct'; }
   get src() { return this.url; }
   set src(u) { this.release(); this.url = u; this.el.src = u; }
@@ -9617,6 +9646,7 @@ class ExoPlayer {
   get playbackRate() { return this.direct ? 1 : this.el.playbackRate; }
   ctl(o) { if (node && this.t) node.port.postMessage(Object.assign({ type: 'tctl', id: this.t.id }, o)); }
   release() {                                      // a new song: leave direct playback, the worklet drops the old one
+    this.clearNext();
     this.seq++; this.loading = null; this.seekPending = 0;   // a place kept for the old song must not carry over to the next
     if (this.direct) { const was = this.t.play; this.t = null; this.mode = 'el'; if (node) node.port.postMessage({ type: 'trk', id: -1 }); if (was) this.emit('pause'); }
   }
@@ -9637,7 +9667,7 @@ class ExoPlayer {
   }
   async tryDirect() {
     const up = UPN >= 2;
-    if (!node || !ctx || !this.url || (!up && !bgDirect())) return false;   // (checked first: no waiting at all when not used)
+    if (!node || !ctx || !this.url || (!up && !bgDirect() && !S.gapless)) return false;   // (checked first: no waiting at all when not used)
     if (capsWait) await capsWait;
     if (!directOk || !node) return false;
     if (!this.loading) {
@@ -9668,8 +9698,56 @@ class ExoPlayer {
     this.loading = null; updateStatus();
     return true;
   }
+  // ---- gapless: the next song, decoded ahead and handed to the worklet, which goes on into it at the end of this one ----
+  get nextKey() { return this.pre ? this.pre.key : null; }
+  clearNext() {
+    const p = this.pre; if (!p) return; this.pre = null;
+    if (p.id && node) node.port.postMessage({ type: 'trkNext', id: -1 });
+    if (p.url && !p.used) URL.revokeObjectURL(p.url);
+  }
+  prepareNext(key, getBlob) {                      // (only while a song plays directly: the same way as tryDirect, the same limits)
+    this.clearNext(); if (!this.direct || !node || !ctx) return;
+    const p = this.pre = { key, id: 0, url: '', ready: false }, up = UPN >= 2, B = ctx.sampleRate / UPN;
+    (async () => {
+      try {
+        const blob = await getBlob(); if (this.pre !== p || !blob) return;
+        const buf = await blob.arrayBuffer(); if (this.pre !== p) return;
+        if (up && ExoPlayer.rateOf(new Uint8Array(buf)) !== B) { dl('ギャップレス: 次の曲は周波数が違うので、ふつうに切り替える'); return; }
+        if (!up && buf.byteLength > 300e6) return;
+        const ab = await new OfflineAudioContext(2, 1, B).decodeAudioData(buf);
+        if (this.pre !== p || !ab.length || ab.length > 20 * 60 * B || !node) return;
+        const L = ab.getChannelData(0).slice(), R = (ab.numberOfChannels > 1 ? ab.getChannelData(1) : ab.getChannelData(0)).slice();
+        p.id = ++ExoPlayer.nid; p.url = URL.createObjectURL(blob); p.fs = B; p.len = L.length;
+        node.port.postMessage({ type: 'trkNext', id: p.id, L, R }, [L.buffer, R.buffer]);
+        p.ready = true;
+      } catch (e) { /* the normal way at the end of the song */ }
+    })();
+  }
+  useNext(key) {                                   // a tap on the song already read ahead: straight into it, nothing to load
+    const p = this.pre; if (!p || p.key !== key || !p.ready || !node) return '';
+    const was = this.direct && this.t.play;
+    this.pre = null; this.seq++; this.loading = null; this.seekPending = 0;
+    if (!this.direct) this.el.pause();
+    this.mode = 'direct'; this.url = p.url; p.used = true;
+    this.t = { id: p.id, fs: p.fs, len: p.len, pos: 0, play: false };
+    node.port.postMessage({ type: 'tnextGo', id: p.id });
+    if (was) this.emit('pause');
+    updateStatus(); return p.url;
+  }
+  setLoop(on) { const t = this.t; if (this.direct && t && !!t.loop !== on) { t.loop = on; this.ctl({ loop: on }); } }   // 1 曲リピート inside the worklet (no gap)
   fromWorklet(m) {                                 // where the worklet is in the song, and the end of it
-    const t = this.t; if (!t || m.id !== t.id) return;
+    const t = this.t; if (!t) return;
+    if (m.type === 'tswap') {                      // it went on into the next song by itself
+      if (m.oldId !== t.id) return;
+      const p = this.pre && this.pre.id === m.id ? this.pre : null;
+      if (p) this.pre = null; else { this.clearNext(); if (node) node.port.postMessage({ type: 'trkNext', id: -1 }); }   // (a song the page had already let go: nothing stale left behind)
+      this.seq++;
+      this.t = { id: m.id, fs: t.fs, len: m.len, pos: m.pos || 0, play: true };
+      if (p) { this.url = p.url; p.used = true; }
+      this.emit('swap', p ? p.key : null, p ? p.url : '');
+      return;
+    }
+    if (m.id !== t.id) return;
     t.pos = m.pos;
     if (m.type === 'tend') { t.play = false; if (this.loop) { t.pos = 0; this.play(); return; } this.emit('pause'); this.emit('ended'); }
   }
@@ -9714,6 +9792,7 @@ class ExoPlayer {
     return 0;
   }
 }
+ExoPlayer.nid = 1e6;                               // the read-ahead songs' ids (apart from the ones tryDirect gives)
 let audioEl = $('audio'); const audio = new ExoPlayer(audioEl);
 let ctx = null, node = null, fallback = null, engineMain = null, mode = '', inGain = null;
 let capStream = null, capSrc = null, capKind = 'tab';   // tab capture / the whole PC through VB-CABLE (below)
@@ -9931,6 +10010,35 @@ ExoHead.onChange(() => { headUi(); pushParams(); });
 $('headOn').addEventListener('click', () => { S.headOn = !S.headOn; save(); headUi(); pushParams(); });
 // upsampling: decided when the audio starts (the context is made at the DAC's rate), so a change needs a reload
 function bgDirect() { return !!S.bgPlay; }   // off unless turned on (it delays the start of each song)
+// gapless (再生設定): in the last 30 s of a song played directly, the song after it is decoded and handed to the worklet;
+// any change (the queue, shuffle, repeat, the switch) is picked up here within 0.25 s (also called right after one)
+function gaplessSync() {
+  if (!audio.direct || !audio.t) { audio.clearNext(); return; }
+  audio.setLoop(!!S.gapless && repeatMode === 2);
+  const n = S.gapless && repeatMode !== 2 && cur >= 0 ? peekNext() : -1, q = n >= 0 && n !== cur ? queue[n] : null;
+  const want = q && q.id !== undefined ? q._qid : null;
+  if (audio.nextKey === want) return;
+  if (want == null) { audio.clearNext(); return; }
+  const t = audio.t; if ((t.len - t.pos) / t.fs > 30 && audio.nextKey == null) return;   // (two whole songs in memory only near the end)
+  audio.prepareNext(want, async () => { let b = await DB.getBlob(q.id); if (b && await Alac.is(b)) b = await Alac.wav('id' + q.id, b); return b; });
+}
+// ---- 再生設定: gapless, the shuffle, 「前の曲」, going on where it was ----------------------------------------------------------
+function playCfgUi() {
+  $('gaplessOn').setAttribute('aria-pressed', String(!!S.gapless));
+  $('gaplessTxt').textContent = S.gapless
+    ? 'オン: 次の曲を先に読み込んでおき、曲と曲のあいだを無音なしでつなぎます (ライブ盤・組曲向け)。空間処理の響きも途切れません。1 曲リピートも継ぎ目なしになります。曲は空間処理の中で直接鳴らすので、画面を消しても止まりません。※曲を手で選んだときは始まりが遅れます (読み込みに数秒)。MP3・AAC は曲の作り方によって継ぎ目に短い無音が残ることがあります。ロック画面の操作ボタンが出ないことがあります。次の曲から効きます。'
+    : 'オフ (今まで通り): 曲が変わるときに短い無音が入ります。';
+  const nr = S.shufNoRepeat !== false; $('shufBagOn').setAttribute('aria-pressed', String(nr));
+  $('shufBagTxt').textContent = (nr ? 'オン: 再生待ちの全曲を一周するまで同じ曲が出ません。一周したら止まります (全曲リピート中は並べ直して続けます)。'
+    : 'オフ (前の動き): 毎回ランダムに選びます。少し前に聴いた曲がまた出ることがあり、止まりません。') + ' どちらでも、シャッフル中に「前の曲」を押すと聴いた順に戻れます。';
+  $('prevRestartSec').value = String(Number(S.prevRestartSec ?? 3));
+  $('resumePosOn').setAttribute('aria-pressed', String(S.resumePos !== false));
+}
+$('gaplessOn').addEventListener('click', () => { S.gapless = !S.gapless; save(); playCfgUi(); gaplessSync(); dl('ギャップレス再生: ' + (S.gapless ? 'オン' : 'オフ')); });
+$('shufBagOn').addEventListener('click', () => { S.shufNoRepeat = S.shufNoRepeat === false; save(); shufBag = null; playCfgUi(); gaplessSync(); if (!$('np').hidden) npQueue(); });
+$('prevRestartSec').addEventListener('change', () => { S.prevRestartSec = Number($('prevRestartSec').value); save(); });
+$('resumePosOn').addEventListener('click', () => { S.resumePos = S.resumePos === false; save(); playCfgUi(); });
+playCfgUi();
 function bgUi() {
   const on = bgDirect(); $('bgOn').setAttribute('aria-pressed', String(on));
   $('bgTxt').textContent = on
@@ -10214,11 +10322,34 @@ class ExoProc extends AudioWorkletProcessor {
     }
     // a song sent straight here at B (the page's direct playback): no conversion to R by the browser and back down
     this.trk = null; this.tid = -1; this.tpos = 0; this.tplay = false; this.tnext = 0;
+    this.nxt = null; this.tloop = false;           // gapless: the next song (handed over ahead); 1 曲リピート without a gap
     this.z = new Float32Array(128); this.busy = 0; this.frames = 0;
     this.port.onmessage = (ev) => { const m = ev.data; if (m.type === 'params') this.e.setParams(m.params, m.geo, m.cal); else if (m.type === 'post') this.e.setPost(m.spec); else if (m.type === 'room') this.e.setRoom(m.mode, m.plan); else if (m.type === 'eqfir') this.e.setEqFir(m.plan, m.delay); else if (m.type === 'atmos') this.e.setAtmos(m.plan); else if (m.type === 'roomRemote') this.e.setRoomRemote(m.port, m.C, m.D);
-      else if (m.type === 'trk') { this.trk = m.L ? { L: m.L, R: m.R, len: m.L.length } : null; this.tid = m.id; this.tpos = 0; this.tplay = false; }
-      else if (m.type === 'tctl' && m.id === this.tid) { if (m.pos != null) this.tpos = Math.max(0, Math.min(m.pos, this.trk ? this.trk.len : 0)); if (m.play != null) this.tplay = !!m.play && !!this.trk; this.tnext = 0; } };
+      else if (m.type === 'trk') { this.trk = m.L ? { L: m.L, R: m.R, len: m.L.length } : null; this.tid = m.id; this.tpos = 0; this.tplay = false; this.nxt = null; this.tloop = false; }
+      else if (m.type === 'trkNext') this.nxt = m.L ? { id: m.id, L: m.L, R: m.R, len: m.L.length } : null;
+      else if (m.type === 'tnextGo') {
+        if (this.nxt && this.nxt.id === m.id) { this.trk = this.nxt; this.tid = m.id; this.nxt = null; this.tpos = 0; this.tplay = false; this.tloop = false; }
+        else this.port.postMessage({ type: 'tend', id: m.id, pos: 0 });   // (not here after all: the page moves on)
+      }
+      else if (m.type === 'tctl' && m.id === this.tid) { if (m.pos != null) this.tpos = Math.max(0, Math.min(m.pos, this.trk ? this.trk.len : 0)); if (m.play != null) this.tplay = !!m.play && !!this.trk && this.trk.len > 0; if (m.loop != null) this.tloop = !!m.loop; this.tnext = 0; } };
     this.port.postMessage({ type: 'caps', direct: true, base: this.fsE, latUp: N > 1 ? this.u.latUp : 0 });
+  }
+  fillTrack(a, b, off, need) {                     // the song's samples into a / b; at its end: again (1 曲リピート), on into the next (gapless), or the end
+    let done = 0;
+    while (done < need && this.tplay) {
+      const T = this.trk, p = this.tpos, k = Math.max(0, Math.min(need - done, T.len - p));
+      for (let i = 0; i < k; i++) { a[off + done + i] = T.L[p + i]; b[off + done + i] = T.R[p + i]; }
+      this.tpos = p + k; done += k;
+      if (this.tpos >= T.len) {
+        if (this.tloop && T.len > 0) this.tpos = 0;
+        else if (this.nxt && this.nxt.len > 0) {
+          const old = this.tid; this.trk = this.nxt; this.tid = this.nxt.id; this.nxt = null; this.tpos = 0; this.tnext = 0;
+          this.port.postMessage({ type: 'tswap', oldId: old, id: this.tid, len: this.trk.len, pos: 0 });
+        } else { this.tplay = false; this.port.postMessage({ type: 'tend', id: this.tid, pos: this.tpos }); }
+      }
+    }
+    for (let i = done; i < need; i++) { a[off + i] = 0; b[off + i] = 0; }
+    if (this.tplay && (this.tnext -= need) <= 0) { this.tnext = 2048; this.port.postMessage({ type: 'tpos', id: this.tid, pos: this.tpos }); }
   }
   process(inputs, outputs) {
     const i = inputs[0], o = outputs[0];
@@ -10229,14 +10360,8 @@ class ExoProc extends AudioWorkletProcessor {
     const oL = o[0], oR = o[1] || o[0];
     if (this.N > 1 && n % this.N === 0) {
       const u = this.u, m = n / this.N, Q = this.q, QM = this.QM, bn = this.bn;
-      if (this.tplay) {                        // direct playback: the song's own samples at B, the down steps are skipped
-        const T = this.trk, p = this.tpos, k = Math.max(0, Math.min(m, T.len - p));
-        for (let i = 0; i < k; i++) { this.bi[0][bn + i] = T.L[p + i]; this.bi[1][bn + i] = T.R[p + i]; }
-        for (let i = k; i < m; i++) { this.bi[0][bn + i] = 0; this.bi[1][bn + i] = 0; }
-        this.tpos = p + k;
-        if (this.tpos >= T.len) { this.tplay = false; this.port.postMessage({ type: 'tend', id: this.tid, pos: this.tpos }); }
-        else if ((this.tnext -= m) <= 0) { this.tnext = 2048; this.port.postMessage({ type: 'tpos', id: this.tid, pos: this.tpos }); }
-      } else { u.down(l, 0, this.bi[0], bn); u.down(r, 1, this.bi[1], bn); }
+      if (this.tplay) this.fillTrack(this.bi[0], this.bi[1], bn, m);   // direct playback: the song's own samples at B, the down steps are skipped
+      else { u.down(l, 0, this.bi[0], bn); u.down(r, 1, this.bi[1], bn); }
       this.bn += m;
       if (this.bn >= 128) {                    // a full block at B: the engine, exactly as without upsampling, then up to R
         this.e.process(this.bi[0], this.bi[1], this.bo[0], this.bo[1], 128); this.bn = 0;
@@ -10249,14 +10374,9 @@ class ExoProc extends AudioWorkletProcessor {
       for (let i = 0; i < n; i++) { oL[i] = Q[0][(q0 + i) % QM]; oR[i] = Q[1][(q0 + i) % QM]; }
       this.qr = (q0 + n) % QM;
     } else if (this.tplay) {                   // direct playback at the context's rate (no <audio> element: it keeps going with
-      const T = this.trk, p = this.tpos, k = Math.max(0, Math.min(n, T.len - p));   // the screen off on Android)
-      if (!this.tb || this.tb[0].length < n) this.tb = [new Float32Array(n), new Float32Array(n)];
+      if (!this.tb || this.tb[0].length < n) this.tb = [new Float32Array(n), new Float32Array(n)];   // the screen off on Android)
       const a = this.tb[0], b = this.tb[1];
-      for (let i = 0; i < k; i++) { a[i] = T.L[p + i]; b[i] = T.R[p + i]; }
-      for (let i = k; i < n; i++) { a[i] = 0; b[i] = 0; }
-      this.tpos = p + k;
-      if (this.tpos >= T.len) { this.tplay = false; this.port.postMessage({ type: 'tend', id: this.tid, pos: this.tpos }); }
-      else if ((this.tnext -= n) <= 0) { this.tnext = 2048; this.port.postMessage({ type: 'tpos', id: this.tid, pos: this.tpos }); }
+      this.fillTrack(a, b, 0, n);
       this.e.process(n === a.length ? a : a.subarray(0, n), n === b.length ? b : b.subarray(0, n), oL, oR, n);
     } else this.e.process(l, r, oL, oR, n);
     this.lim.process(oL, oR, oL, oR, n);
@@ -10333,7 +10453,7 @@ async function initAudio(sink, live) {
     inGain.connect(node); node.connect(ctx.destination);
     node.port.onmessage = (ev) => { const m = ev.data; if (m && m.type === 'load') { liveLoad = m.pct; loadNote(m.pct); limDb = 20 * Math.log10(Math.max(1e-6, m.lim)); rtNote(m.rt); updateStatus(); }
       else if (m && m.type === 'caps') { directOk = !!m.direct; if (capsDone) capsDone(); }
-      else if (m && (m.type === 'tpos' || m.type === 'tend')) audio.fromWorklet(m); };
+      else if (m && (m.type === 'tpos' || m.type === 'tend' || m.type === 'tswap')) audio.fromWorklet(m); };
     mode = 'AudioWorklet';
   } catch (err) {
     console.warn('AudioWorklet unavailable, main-thread fallback:', err);
@@ -11071,11 +11191,11 @@ function renderLib() {
   if (libOpen) {                                   // one album / artist / folder / list
     const o = libOpen, all = tracksOfOpen(), v = all.filter((m) => qOk(m, q)); shownList = v;
     if (o.type === 'album') { const m0 = all[0]; if (!m0) { libOpen = null; return renderLib(); }
-      head.innerHTML = headHtml(albumOf(m0), [artistOf(m0), m0.year, all.length + ' 曲'].filter(Boolean).join(' · '), m0.art || all.find((m) => m.art)?.art || '', [['play', '▶ すべて再生'], ['shuf', 'シャッフル'], ['addlist', 'プレイリストに追加'], ['delall', 'アルバムを消す']]); }
+      head.innerHTML = headHtml(albumOf(m0), [artistOf(m0), m0.year, all.length + ' 曲'].filter(Boolean).join(' · '), m0.art || all.find((m) => m.art)?.art || '', [['play', '▶ すべて再生'], ['shuf', 'シャッフル'], ['qnext', '⤴ 次に再生'], ['addlist', 'プレイリストに追加'], ['delall', 'アルバムを消す']]); }
     else if (o.type === 'artist') {                // pick one of the artist's albums (folders) here, or all of them
       const al = artistAlbums(o.key), one = o.sub && al.find((a) => a.key === o.sub), n = al.reduce((t, a) => t + a.tracks.length, 0);
       head.innerHTML = headHtml(o.key, al.length + ' アルバム · ' + n + ' 曲' + (one ? ' ｜ いま: ' + one.name : ''), one ? one.art || '' : null,
-        [['play', one ? '▶ このアルバムを再生' : '▶ すべて再生'], ['shuf', 'シャッフル'], ['addlist', 'プレイリストに追加']].concat(one ? [['openalbum', 'アルバムとして開く']] : []));
+        [['play', one ? '▶ このアルバムを再生' : '▶ すべて再生'], ['shuf', 'シャッフル'], ['qnext', '⤴ 次に再生'], ['addlist', 'プレイリストに追加']].concat(one ? [['openalbum', 'アルバムとして開く']] : []));
       if (al.length > 1) {
         const ch = document.createElement('div'); ch.className = 'chips'; ch.setAttribute('role', 'group'); ch.setAttribute('aria-label', 'アルバムを選ぶ');
         const chip = (key, title, sub, art) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.sub = key; b.setAttribute('aria-pressed', String((o.sub || '') === key));
@@ -11086,10 +11206,10 @@ function renderLib() {
         head.append(ch);
       }
     }
-    else if (o.type === 'folder') head.innerHTML = headHtml(o.key, all.length + ' 曲', null, [['play', '▶ すべて再生'], ['shuf', 'シャッフル'], ['addlist', 'プレイリストに追加'], ['delall', 'フォルダーの曲を消す']]);
-    else if (o.type === 'fav') head.innerHTML = headHtml('★ お気に入り', all.length + ' 曲 (曲の「⋯」から入れたり外したりできます)', null, [['play', '▶ すべて再生'], ['shuf', 'シャッフル']]);
+    else if (o.type === 'folder') head.innerHTML = headHtml(o.key, all.length + ' 曲', null, [['play', '▶ すべて再生'], ['shuf', 'シャッフル'], ['qnext', '⤴ 次に再生'], ['addlist', 'プレイリストに追加'], ['delall', 'フォルダーの曲を消す']]);
+    else if (o.type === 'fav') head.innerHTML = headHtml('★ お気に入り', all.length + ' 曲 (曲の「⋯」から入れたり外したりできます)', null, [['play', '▶ すべて再生'], ['shuf', 'シャッフル'], ['qnext', '⤴ 次に再生']]);
     else { const pl = playlists.find((x) => x.id === o.key); if (!pl) { libOpen = null; return renderLib(); }
-      head.innerHTML = headHtml(pl.name, all.length + ' 曲 (↑ ↓ で並べ替え)', null, [['play', '▶ すべて再生'], ['shuf', 'シャッフル'], ['rename', '名前を変える'], ['dellist', 'プレイリストを消す']]); }
+      head.innerHTML = headHtml(pl.name, all.length + ' 曲 (↑ ↓ で並べ替え)', null, [['play', '▶ すべて再生'], ['shuf', 'シャッフル'], ['qnext', '⤴ 次に再生'], ['rename', '名前を変える'], ['dellist', 'プレイリストを消す']]); }
     fillArt(head);
     if (o.type === 'artist' && !o.sub) {           // all albums: a heading at each one
       let last = null; const al = artistAlbums(o.key);
@@ -11199,6 +11319,8 @@ function songMenu(m, i) {
   const inList = libOpen && libOpen.type === 'list' ? playlists.find((x) => x.id === libOpen.key) : null;
   const items = [
     ['▶ ここから再生', () => startQueue(shownList, i, true)],
+    ['⤴ 次に再生', () => queueInsert([m.id], 'next')],
+    ['＋ 再生待ちの最後に追加', () => queueInsert([m.id], 'end')],
     [m.fav ? '★ お気に入りから外す' : '☆ お気に入りに入れる', () => setFav(m, !m.fav)],
     ['プレイリストに追加', () => { addToList([m.id]); return true; }],
   ];
@@ -11227,6 +11349,7 @@ $('libHead').addEventListener('click', async (ev) => {
   if (a === 'newlist') askName('新しいプレイリスト', '', async (nm) => { await savePl({ name: nm, ids: [], t: Date.now() }); renderLib(); });
   else if (a === 'play' || a === 'shuf') { if (!all.length) return; if (a === 'shuf' && !shuffleOn) $('shuf').onclick(); if (a === 'play' && shuffleOn) $('shuf').onclick(); startQueue(all, a === 'shuf' ? Math.floor(Math.random() * all.length) : 0, true); }
   else if (a === 'addlist') addToList(all.map((m) => m.id));
+  else if (a === 'qnext') queueInsert(all.map((m) => m.id), 'next');
   else if (a === 'openalbum' && o.sub) openView('album', o.sub);
   else if (a === 'delall') confirmRemove(all.map((m) => m.id), o.type === 'album' ? 'アルバム「' + albumOf(all[0]) + '」' : 'フォルダー「' + o.key + '」の曲');
   else if (a === 'rename') { const pl = playlists.find((x) => x.id === o.key); if (pl) askName('名前を変える', pl.name, async (nm) => { pl.name = nm; await savePl(pl); renderLib(); }); }
@@ -11244,22 +11367,91 @@ $('dirIn').onchange = (ev) => { const f = Array.from(ev.target.files || []); ev.
 $('files').onchange = (ev) => { const f = Array.from(ev.target.files || []); ev.target.value = ''; importFiles(f, false); };
 $('libClear').onclick = () => { $('libClearAsk').hidden = false; };
 $('libClearNo').onclick = () => { $('libClearAsk').hidden = true; };
-$('libClearYes').onclick = async () => { $('libClearAsk').hidden = true; audio.pause(); try { await DB.clear(); } catch (e) { /* ignore */ } lib = []; queue = []; cur = -1; libOpen = null;
+$('libClearYes').onclick = async () => { $('libClearAsk').hidden = true; audio.pause(); try { await DB.clear(); } catch (e) { /* ignore */ } lib = []; queue = []; cur = -1; shufReset(); audio.clearNext(); libOpen = null;
   for (const pl of playlists) { pl.ids = []; try { await DB.putPl(pl); } catch (e) { /* ignore */ } } artUrls.clear(); $('trackTitle').textContent = '曲が選ばれていません'; $('trackSub').textContent = ''; renderLib(); updateStore(); npTrack(); };
 
-// the queue: what is shown in the list at the moment you tap a track
-function startQueue(tracks, i, autoplay) { queue = tracks.map((m) => ({ id: m.id })); setTrack(i, autoplay); }
-function pickNext(dir) {
+// the queue: what is shown in the list at the moment you tap a track. Each item has its own number (_qid), so the
+// shuffle's order and history and 「次に再生」 keep pointing at the right song when the queue is edited
+let qidSeq = 0;
+const mkQ = (o) => Object.assign({ _qid: ++qidSeq }, o);
+// shuffle: histBack = what was played (「前の曲」 goes back through it), histFwd = what 「前の曲」 stepped back over (「次の曲」
+// goes forward through it again), shufBag = this round's order, drawn once (null = not drawn yet)
+let histBack = [], histFwd = [], shufBag = null;
+const idxByQid = (qid) => queue.findIndex((x) => x._qid === qid);
+function shufReset() { histBack = []; histFwd = []; shufBag = null; }
+function shufRefill() {
+  const cq = queue[cur] ? queue[cur]._qid : -1, arr = queue.map((x) => x._qid).filter((q) => q !== cq);
+  if (S.shufNoRepeat === false) { shufBag = arr.length ? [arr[Math.floor(Math.random() * arr.length)]] : []; return; }   // (the old way: any song but this one, each time)
+  for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; }
+  shufBag = arr;
+}
+function startQueue(tracks, i, autoplay) { queue = tracks.map((m) => mkQ({ id: m.id })); shufReset(); setTrack(i, autoplay); }
+/** the index that plays next, without moving on (gapless and the ALAC conversion read ahead with it); -1 = none */
+function peekNext() {
   if (!queue.length) return -1;
-  if (shuffleOn && queue.length > 1) { let k; do { k = Math.floor(Math.random() * queue.length); } while (k === cur); return k; }
-  const n = cur + dir; if (n >= 0 && n < queue.length) return n;
-  return repeatMode === 1 ? (n < 0 ? queue.length - 1 : 0) : -1;
+  if (cur >= 0 && cur + 1 < queue.length && queue[cur + 1].upNext) return cur + 1;   // 「次に再生」 first, shuffled or not
+  if (!shuffleOn || queue.length < 2) { const n = cur + 1; return n < queue.length ? n : repeatMode === 1 ? 0 : -1; }
+  while (histFwd.length) { const k = idxByQid(histFwd[histFwd.length - 1]); if (k >= 0 && k !== cur) return k; histFwd.pop(); }
+  if (shufBag === null) shufRefill();
+  for (let t = 0; t < 2; t++) {
+    while (shufBag.length) { const k = idxByQid(shufBag[0]); if (k >= 0 && k !== cur) return k; shufBag.shift(); }
+    if (t || !(S.shufNoRepeat === false || repeatMode === 1)) return -1;   // every song once: the end (as at the end of the list), or a new round
+    shufRefill();
+  }
+  return -1;
+}
+/** the book-keeping of going from the playing song to index k (history, this round's order, 「次に再生」) */
+function stepTo(k, jump) {
+  const q = queue[k]; if (!q) return;
+  if (queue[cur] && k !== cur) { histBack.push(queue[cur]._qid); if (histBack.length > 200) histBack.shift(); }
+  if (jump) histFwd = []; else if (histFwd.length && histFwd[histFwd.length - 1] === q._qid) histFwd.pop();
+  if (shufBag) { const j = shufBag.indexOf(q._qid); if (j >= 0) shufBag.splice(j, 1); }
+  delete q.upNext;
+}
+/** 次 (dir 1) / 前 (dir -1): the index (history and order moved on), -1 = none */
+function advanceTrack(dir) {
+  if (!queue.length) return -1;
+  if (dir < 0) {
+    if (shuffleOn && queue.length > 1) {         // back the way it came
+      while (histBack.length) { const k = idxByQid(histBack.pop()); if (k >= 0 && k !== cur) { if (queue[cur]) histFwd.push(queue[cur]._qid); return k; } }
+      return -1;
+    }
+    const n = cur - 1; return n >= 0 ? n : repeatMode === 1 ? queue.length - 1 : -1;
+  }
+  const n = peekNext(); if (n >= 0) stepTo(n, false);
+  return n;
+}
+function jumpTo(i) { if (i !== cur) stepTo(i, true); setTrack(i, true); }   // a song tapped in the list of what plays next
+/** 「次に再生」 ('next': right after the playing song, after the ones already put there) / 「キューの最後に追加」 ('end') */
+function queueInsert(ids, where) {
+  if (!ids.length) return;
+  const items = ids.map((id) => mkQ(where === 'next' ? { id, upNext: true } : { id }));
+  if (!queue.length || cur < 0) {
+    queue = items.map((x) => { delete x.upNext; return x; }); shufReset(); setTrack(0, false);
+    libMsg(`${ids.length} 曲を再生待ちに入れました (▶ で再生)。`); return;
+  }
+  if (where === 'next') { let pos = cur + 1; while (pos < queue.length && queue[pos].upNext) pos++; queue.splice(pos, 0, ...items); }
+  else {
+    queue.push(...items);
+    if (shufBag && S.shufNoRepeat !== false) for (const it of items) shufBag.splice(Math.floor(Math.random() * (shufBag.length + 1)), 0, it._qid);   // (into this round too)
+  }
+  queueChanged();
+  libMsg(where === 'next' ? `${ids.length} 曲を「次に再生」に入れました。` : `${ids.length} 曲を再生待ちの最後に入れました。`);
+}
+function queueChanged() {                          // the queue was edited: its list, the saved state, what is read ahead
+  npQueue(); savePlayState(); if (cur >= 0) alacAhead(cur); gaplessSync();
+  const q = queue[cur]; if (q) $('trackSub').textContent = $('trackSub').textContent.replace(/  \(\d+ \/ \d+\)$/, '') + (queue.length > 1 ? `  (${cur + 1} / ${queue.length})` : '');
 }
 let trackSeq = 0;
-async function setTrack(i, autoplay) {
+async function setTrack(i, autoplay, playing) {   // playing: the url of a song the worklet already went on into (gapless): the page only follows
   if (i < 0 || i >= queue.length) return;
   cur = i; const q = queue[i], my = ++trackSeq; let name, sub, artist = '';
-  if (q.id !== undefined) {
+  const pre = q.id !== undefined && !playing && S.gapless ? audio.useNext(q._qid) : '';   // already read ahead (gapless): no loading
+  if (q.id !== undefined && (playing || pre)) {
+    const m = metaOf(q.id); if (!m) return;
+    name = titleOf(m); sub = subOf(m); artist = m.artist;
+    const u = playing || pre; if (curUrl && curUrl !== u) URL.revokeObjectURL(curUrl); curUrl = u;
+  } else if (q.id !== undefined) {
     const m = metaOf(q.id); if (!m) return;
     name = titleOf(m); sub = subOf(m); artist = m.artist;
     let blob; try { blob = await DB.getBlob(q.id); } catch (e) { blob = null; }
@@ -11284,12 +11476,12 @@ async function setTrack(i, autoplay) {
   for (const r of $('libList').querySelectorAll('.tr.now')) r.classList.remove('now');
   if (q.id !== undefined) { const r = $('libList').querySelector(`.tr[data-id="${q.id}"]`); if (r) r.classList.add('now'); }
   npTrack(); savePlayState();
-  if (autoplay) play();
-  alacAhead(i);
+  if (autoplay && !playing) play();
+  alacAhead(i); gaplessSync();
 }
 // the next song, if it is ALAC, is turned into WAV while this one plays (no wait between the two)
 async function alacAhead(i) {
-  const n = queue[i + 1]; if (!n || n.id === undefined) return;
+  const n = queue[peekNext()]; if (!n || n.id === undefined || n === queue[i]) return;
   let b; try { b = await DB.getBlob(n.id); } catch (e) { return; }
   if (b && cur === i && await Alac.is(b)) Alac.wav('id' + n.id, b).catch(() => {});
 }
@@ -11306,6 +11498,7 @@ function savePlayState() {
   try { localStorage.setItem(PLAY_KEY, JSON.stringify({ ids, id, t, shuf: shuffleOn, rep: repeatMode })); } catch (e) { /* ignore */ }
 }
 async function restorePlayState() {               // ready to go on where it was: the ▶ tap starts it (no autoplay)
+  if (S.resumePos === false) return;              // 「前回の続きから」 off: a fresh start
   let st; try { st = JSON.parse(localStorage.getItem(PLAY_KEY) || 'null'); } catch (e) { return; }
   if (!st || cur >= 0) return;
   playRestoring = true;
@@ -11315,7 +11508,7 @@ async function restorePlayState() {               // ready to go on where it was
     const have = new Set(lib.map((m) => m.id)), ids = Array.isArray(st.ids) ? st.ids.filter((id) => have.has(id)) : [];
     if (!ids.length) return;
     const i = Math.max(0, ids.indexOf(st.id));
-    queue = ids.map((id) => ({ id }));
+    queue = ids.map((id) => mkQ({ id })); shufReset();
     await setTrack(i, false);
     if (cur === i && ids[i] === st.id && st.t > 0) { audio.seekLater(st.t); $('tCur').textContent = fmtT(st.t); }
   } finally { playRestoring = false; }
@@ -11328,13 +11521,24 @@ async function play() {
   } catch (e) { showErr('再生できませんでした。この形式を端末が読めない可能性があります。' + (e && e.message ? ' (' + e.message + ')' : '')); }
 }
 function toggle() { if (audio.paused) play(); else audio.pause(); }
-$('shuf').onclick = () => { shuffleOn = !shuffleOn; shufRepUi(); savePlayState(); };
-$('rep').onclick = () => { repeatMode = (repeatMode + 1) % 3; shufRepUi(); savePlayState(); };
+$('shuf').onclick = () => { shuffleOn = !shuffleOn; shufReset(); shufRepUi(); savePlayState(); gaplessSync(); };
+$('rep').onclick = () => { repeatMode = (repeatMode + 1) % 3; shufRepUi(); savePlayState(); gaplessSync(); };
 
 $('play').onclick = toggle;
-$('prev').onclick = () => { const n = pickNext(-1); if (audio.currentTime > 3 || n < 0) audio.currentTime = 0; else setTrack(n, true); };
-$('next').onclick = () => { const n = pickNext(1); if (n >= 0) setTrack(n, true); };
-audio.addEventListener('ended', () => { if (repeatMode === 2) { audio.currentTime = 0; play(); return; } const n = pickNext(1); if (n >= 0) setTrack(n, true); });
+// 「前の曲」: past the first few seconds (再生設定, 3 s to start) back to the start of this song, else the song before
+$('prev').onclick = () => {
+  const sec = Number(S.prevRestartSec ?? 3);
+  if (sec > 0 && audio.currentTime > sec) { audio.currentTime = 0; return; }
+  const n = advanceTrack(-1); if (n < 0) audio.currentTime = 0; else setTrack(n, true);
+};
+$('next').onclick = () => { const n = advanceTrack(1); if (n >= 0) setTrack(n, true); };
+audio.addEventListener('ended', () => { if (repeatMode === 2) { audio.currentTime = 0; play(); return; } const n = advanceTrack(1); if (n >= 0) setTrack(n, true); });
+// gapless: the worklet went on into the next song by itself; the page follows (names, cover, the history), no reloading
+audio.addEventListener('swap', (key, url) => {
+  const k = key != null ? idxByQid(key) : -1;
+  if (k < 0) { audio.pause(); const n = advanceTrack(1); if (n >= 0) setTrack(n, true); return; }   // (the queue changed at that very moment)
+  stepTo(k, false); setTrack(k, false, url);
+});
 let wake = null;
 audio.addEventListener('play', async () => { setIco($('play'), 'pause'); if ($('jumpPlay')) { setIco($('jumpPlay'), 'pause'); $('jumpPlay').setAttribute('aria-label', '一時停止'); } $('play').setAttribute('aria-label', '一時停止'); try { if (navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch (e) { /* ignore */ } });
 audio.addEventListener('pause', () => { savePlayState(); setIco($('play'), 'play'); if ($('jumpPlay')) { setIco($('jumpPlay'), 'play'); $('jumpPlay').setAttribute('aria-label', '再生'); } $('play').setAttribute('aria-label', '再生'); try { if (wake) wake.release(); } catch (e) { /* ignore */ } wake = null; });
@@ -11350,7 +11554,11 @@ setInterval(() => {
   if (!seeking && audio.duration) { $('seek').value = Math.round(audio.currentTime / audio.duration * 1000); $('tCur').textContent = fmtT(audio.currentTime); }
   $('tDur').textContent = fmtT(audio.duration);
   const d = audio.duration; $('miniBar').style.width = (d && isFinite(d) ? Math.min(100, audio.currentTime / d * 100) : 0) + '%';   // the thin progress line on the bottom bar
+  if (++posTick >= 4) { posTick = 0;                // the place on the lock screen (once a second)
+    if ('mediaSession' in navigator && navigator.mediaSession.setPositionState && d && isFinite(d)) { try { navigator.mediaSession.setPositionState({ duration: d, playbackRate: 1, position: Math.min(d, Math.max(0, audio.currentTime)) }); } catch (e) { /* ignore */ } } }
+  gaplessSync();
 }, 250);
+let posTick = 0;
 if ('mediaSession' in navigator) {
   try {
     navigator.mediaSession.setActionHandler('play', () => { dl('通知/ロック画面から再生'); play(); });
@@ -11358,6 +11566,11 @@ if ('mediaSession' in navigator) {
     navigator.mediaSession.setActionHandler('previoustrack', () => $('prev').onclick());
     navigator.mediaSession.setActionHandler('nexttrack', () => $('next').onclick());
   } catch (e) { /* ignore */ }
+  for (const [a, f] of [['seekto', (d) => { if (d && isFinite(d.seekTime)) audio.currentTime = d.seekTime; }],   // the lock screen's seek bar and ±10 s
+    ['seekbackward', (d) => { audio.currentTime = Math.max(0, audio.currentTime - ((d && d.seekOffset) || 10)); }],
+    ['seekforward', (d) => { const D = audio.duration; audio.currentTime = Math.min(isFinite(D) ? D : 1e9, audio.currentTime + ((d && d.seekOffset) || 10)); }]]) {
+    try { navigator.mediaSession.setActionHandler(a, f); } catch (e) { /* not on this browser */ }
+  }
 }
 
 // ---- 再生中: the full-screen player (big cover, the space mode, what plays next) -------------------------------------------
@@ -11381,14 +11594,15 @@ function npQueue() {
   const box = $('npQ'); box.innerHTML = '';
   const n = queue.length, rest = cur >= 0 ? n - cur - 1 : n;
   $('npQn').textContent = rest > 0 ? rest + ' 曲' : '';
-  $('npQHint').textContent = shuffleOn ? 'シャッフル中: 次の曲はこの中からランダムに選ばれます。' : rest > 0 ? 'タップでその曲へ。↑ ↓ で順番を変え、× で外せます。' : 'この後に再生する曲はありません。';
+  const nx = shuffleOn ? queue[peekNext()] : null, nm = nx ? (nx.id !== undefined && metaOf(nx.id) ? titleOf(metaOf(nx.id)) : nx.name || '') : '';
+  $('npQHint').textContent = shuffleOn ? (nm ? `シャッフル中: 次は「${nm}」。一覧は元の順番です。` : 'シャッフル中: 全曲を一周しました。この後に再生する曲はありません。') : rest > 0 ? 'タップでその曲へ。↑ ↓ で順番を変え、× で外せます。' : 'この後に再生する曲はありません。';
   const frag = document.createDocumentFragment(), from = Math.max(0, cur), to = Math.min(n, from + 300);
   for (let i = from; i < to; i++) {
     const it = queue[i], m = it.id !== undefined ? metaOf(it.id) : null;
     const row = document.createElement('div'); row.className = 'tr' + (i === cur ? ' now' : ''); row.setAttribute('role', 'listitem');
     const go = document.createElement('button'); go.className = 'go'; go.dataset.qi = i;
     const tt = document.createElement('span'); tt.className = 'tt'; const no = document.createElement('span'); no.className = 'qn'; no.textContent = i === cur ? '▶' : String(i - cur);
-    tt.append(no, m ? titleOf(m) : it.name || ''); const ts = document.createElement('span'); ts.className = 'ts'; ts.textContent = m ? [m.artist, m.album].filter(Boolean).join(' · ') : '';
+    tt.append(no, (it.upNext && i !== cur ? '⤴ ' : '') + (m ? titleOf(m) : it.name || '')); const ts = document.createElement('span'); ts.className = 'ts'; ts.textContent = m ? [m.artist, m.album].filter(Boolean).join(' · ') : '';
     go.append(tt, ts); const acts = document.createElement('span'); acts.className = 'acts';
     if (i !== cur) {
       for (const [d, t] of [[-1, '↑'], [1, '↓']]) { const b = document.createElement('button'); b.className = 'mv'; b.dataset.qmv = d; b.dataset.qi = i; b.textContent = t; b.setAttribute('aria-label', (m ? titleOf(m) : '') + (d < 0 ? ' を前へ' : ' を後へ')); acts.append(b); }
@@ -11403,9 +11617,9 @@ $('npQ').addEventListener('click', (ev) => {
   const mv = ev.target.closest('[data-qmv]'), dl = ev.target.closest('[data-qdel]'), go = ev.target.closest('button.go');
   if (mv) {
     const i = +mv.dataset.qi, j = i + Number(mv.dataset.qmv); if (j <= cur || j >= queue.length) return;   // (not above the playing one)
-    [queue[i], queue[j]] = [queue[j], queue[i]]; npQueue(); const b = $('npQ').querySelector(`[data-qmv="${mv.dataset.qmv}"][data-qi="${j}"]`); if (b) b.focus();
-  } else if (dl) { const i = +dl.dataset.qdel; if (i === cur) return; queue.splice(i, 1); if (i < cur) cur--; npQueue(); }
-  else if (go) setTrack(+go.dataset.qi, true);
+    [queue[i], queue[j]] = [queue[j], queue[i]]; queueChanged(); const b = $('npQ').querySelector(`[data-qmv="${mv.dataset.qmv}"][data-qi="${j}"]`); if (b) b.focus();
+  } else if (dl) { const i = +dl.dataset.qdel; if (i === cur) return; queue.splice(i, 1); if (i < cur) cur--; queueChanged(); }
+  else if (go) jumpTo(+go.dataset.qi);
 });
 function npSync() {                                // play / pause, place, shuffle / repeat, mode, 原音 / ExoSpace
   if ($('np').hidden) return;
@@ -11450,10 +11664,11 @@ const PM_MQ = window.matchMedia('(max-width: 999px)');
 if (S.playerMode === undefined) { S.playerMode = !CAN_SHARE; save(); }   // a phone starts as a player
 function pmOn() { return !!S.playerMode && PM_MQ.matches; }
 function pmApply() {
-  const on = pmOn(), pre = !on && PM_MQ.matches && !!S.pmPre, fx = !on && PM_MQ.matches && !!S.pmFx && !pre;
+  const on = pmOn(), play = !on && PM_MQ.matches && !!S.pmPlay, pre = !on && PM_MQ.matches && !!S.pmPre && !play, fx = !on && PM_MQ.matches && !!S.pmFx && !pre && !play;
   document.body.classList.toggle('pm', on); document.body.classList.toggle('pm-set', !on && PM_MQ.matches);
-  document.body.classList.toggle('pm-fx', fx); document.body.classList.toggle('pm-pre', pre);
-  $('pmPlayer').setAttribute('aria-pressed', String(on)); $('pmSettings').setAttribute('aria-pressed', String(!on && !fx && !pre));
+  document.body.classList.toggle('pm-fx', fx); document.body.classList.toggle('pm-pre', pre); document.body.classList.toggle('pm-play', play);
+  $('pmPlay').setAttribute('aria-pressed', String(play));
+  $('pmPlayer').setAttribute('aria-pressed', String(on)); $('pmSettings').setAttribute('aria-pressed', String(!on && !fx && !pre && !play));
   $('pmFx').setAttribute('aria-pressed', String(fx)); $('pmPre').setAttribute('aria-pressed', String(pre));
   if (on) $('libDet').open = true; else $('libDet').open = !S.libClosed;
   $('mini').hidden = !PM_MQ.matches; miniSync(); miniTrack(); pmDemoUi();
@@ -11470,10 +11685,9 @@ function miniSync() {
   const sub = $('miniSub'); sub.classList.toggle('warn', !!w);
   sub.textContent = w ? '⚠ ' + (w.id === 'err' ? w.textContent : w.id === 'overload' ? '処理が重すぎます (画面の上に詳しく出ています)' : '再生速度がずれています (画面の上で直せます)') : $('trackSub').textContent;
 }
-$('pmPlayer').onclick = () => { S.playerMode = true; S.pmFx = false; S.pmPre = false; save(); pmApply(); window.scrollTo(0, 0); };
-$('pmSettings').onclick = () => { S.playerMode = false; S.pmFx = false; S.pmPre = false; save(); pmApply(); window.scrollTo(0, 0); };
-$('pmFx').onclick = () => { S.playerMode = false; S.pmFx = true; S.pmPre = false; save(); pmApply(); window.scrollTo(0, 0); };
-$('pmPre').onclick = () => { S.playerMode = false; S.pmFx = false; S.pmPre = true; save(); pmApply(); window.scrollTo(0, 0); };
+const pmTab = (t) => { S.playerMode = t === 'player'; S.pmPlay = t === 'play'; S.pmFx = t === 'fx'; S.pmPre = t === 'pre'; save(); pmApply(); window.scrollTo(0, 0); };
+$('pmPlayer').onclick = () => pmTab('player'); $('pmPlay').onclick = () => pmTab('play'); $('pmSettings').onclick = () => pmTab('set');
+$('pmFx').onclick = () => pmTab('fx'); $('pmPre').onclick = () => pmTab('pre');
 $('miniOpen').onclick = npOpen; $('miniPlay').onclick = () => toggle(); $('miniNext').onclick = () => $('next').onclick();
 $('pmAdd').onclick = () => sheet('曲を追加', '', [['フォルダーを取り込む', () => $('addDir').click()], ['ファイルを追加', () => $('files').click()], ['デモ音', () => $('demo').onclick()]]);
 (PM_MQ.addEventListener ? PM_MQ.addEventListener('change', pmApply) : PM_MQ.addListener(pmApply));
@@ -11517,7 +11731,7 @@ pmApply();
   window.addEventListener('resize', () => { if (app.classList.contains('two') && app.style.getPropertyValue('--colLw')) restore(); });
   // jump bar for the right column (a long page on a computer): click a section name to go straight there
   const nav = document.createElement('nav'); nav.id = 'jumpNav'; nav.setAttribute('aria-label', '設定の項目へ移動');
-  const JUMPS = [['再生', 'section.player'], ['プリセット', '#presetSec'], ['背景', '#colorSec'], ['モード', 'section[aria-label="モード"]'], ['空間', '#spaceSec'], ['クロスフィード', '#bauerSec'], ['EQ・HRTF', '#postSec'],
+  const JUMPS = [['再生', 'section.player'], ['再生設定', '#playCfgSec'], ['プリセット', '#presetSec'], ['背景', '#colorSec'], ['モード', 'section[aria-label="モード"]'], ['空間', '#spaceSec'], ['クロスフィード', '#bauerSec'], ['EQ・HRTF', '#postSec'],
     ['エフェクト', '#fxSec'], ['頭の大きさ', '#headSec'], ['出力', 'section[aria-label="出力"]'], ['詳細', 'section[aria-label="詳細"]']];
   const jumpEls = []; let jumpHold = 0;
   { const jp = document.createElement('button'); jp.type = 'button'; jp.id = 'jumpPlay'; jp.className = 'jp'; jp.title = '再生 / 一時停止';   // play / pause without scrolling back up
@@ -11575,7 +11789,7 @@ function makeDemoWav() {
   }
   return URL.createObjectURL(new Blob([out.buffer], { type: 'audio/wav' }));
 }
-$('demo').onclick = () => { queue = [{ name: 'デモ音 (左右に振った撥弦)', url: makeDemoWav() }]; audio.loop = false; setTrack(0, true); };
+$('demo').onclick = () => { queue = [mkQ({ name: 'デモ音 (左右に振った撥弦)', url: makeDemoWav() })]; shufReset(); audio.loop = false; setTrack(0, true); };
 
 // ---- controls -------------------------------------------------------------------------------------------------------
 const SLIDERS = ['p_front', 'p_height', 'mat_dir_strength', 'er_db', 'late_db', 'rt_low', 'rt_high', 'vert', 'gain_db', 'itd_ms', 'coh_lf', 'coh_hf', 'p_envelop', 'p_live', 'p_intimate', 'ceiling_m', 'ear_m', 'elev'];
@@ -11700,7 +11914,7 @@ function renderMode() {
     if (M.extra === 'hiend') {
       const easy = (html) => $('modeEasy').insertAdjacentHTML('beforeend', html);
       easy('<div class="msg" id="roomInfo">再生を始めると、部屋の応答を作ります。</div>');
-      easy('<div class="ctl"><label for="hiendClass">スピーカーの大きさ</label><span></span><select id="hiendClass"><option value="shelf">ブックシェルフ — 約 12 畳・距離 2.2 m・低音 45 Hz まで</option><option value="tower">トールボーイ — 約 16 畳・距離 2.6 m・低音 35 Hz まで</option><option value="floor">大型フロア — 約 21 畳・距離 3.0 m・低音 25 Hz まで</option></select></div>');
+      easy('<div class="ctl"><label for="hiendClass">スピーカーの大きさ</label><span></span><select id="hiendClass"><option value="shelf">ブックシェルフ — 約 12 畳・距離 2.2 m・低音 45 Hz まで・広く放射して音像がまとまる</option><option value="tower">トールボーイ — 約 16 畳・距離 2.6 m・低音 35 Hz まで・標準のバランス</option><option value="floor">大型フロア — 約 21 畳・距離 3.0 m・低音 25 Hz まで・指向性が強く見通しが良い・広い</option></select></div>');
       easy('<div class="sw"><div class="t"><b>試聴室の吸音の配分 (試験中)</b><span>入: 床にラグ・天井に吸音材を置いた配分。頭の上と下からの早い反射を約 6 割減らし、左右の壁の反射を少し増やします (横の広がり)。残響の長さは同じ。切ると前の HI-END の配分です。</span></div><button class="tog" id="hiendF2" aria-pressed="true" aria-label="試聴室の吸音の配分"></button></div>');
     }
     const easyKeys = (M.easy || []).map((e) => e[0]);
@@ -12610,7 +12824,7 @@ $('pcFile').onchange = async (ev) => {
 // Kept under LS + '-presets', so the settings file takes them along. The HRTF file and the head size are the listener's
 // own and stay shared; what belongs to this screen or this device (layout, PC devices, upsampling) is never switched.
 const LS_PRESETS = LS + '-presets';
-const PRESET_SKIP = new Set(['playerMode', 'pmFx', 'pmPre', 'themeBg', 'allOff', 'libClosed', 'easyClosed', 'lockFx', 'bypass', 'upsample', 'outBuf', 'pc_in', 'pc_out', 'protoOk', 'room_rt',
+const PRESET_SKIP = new Set(['playerMode', 'pmFx', 'pmPre', 'pmPlay', 'gapless', 'shufNoRepeat', 'prevRestartSec', 'resumePos', 'bgPlay', 'themeBg', 'allOff', 'libClosed', 'easyClosed', 'lockFx', 'bypass', 'upsample', 'outBuf', 'pc_in', 'pc_out', 'protoOk', 'room_rt',
   'cer15', 'roomPc4', 'hrName', 'head_a', 'headOn', '_hrEars']);
 let presets = { active: '', items: [] };
 try { const p = JSON.parse(localStorage.getItem(LS_PRESETS) || 'null'); if (p && Array.isArray(p.items)) presets = { active: p.active || '', items: p.items.filter((x) => x && x.id && x.s) }; } catch (e) { /* none */ }
