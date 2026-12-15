@@ -222,6 +222,7 @@ input[type=range] { width: 100%; min-width: 0; accent-color: var(--wall); height
 .artNone .ico { width: 44%; height: 44%; }
 .np .npChips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; margin: 0; }
 .np .npChips button { flex: none; min-height: 36px; }
+#npCfg .ico { transition: transform .15s; } #npCfg.open .ico { transform: rotate(180deg); }
 #npAllOff { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 body.pm { padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
 body.pm .app > section:not(#libSec) { display: none; }
@@ -474,7 +475,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
           <button class="btn play" id="npPlay" type="button" aria-label="再生" data-ico="play"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 5.5v13l11-6.5z"/></svg></button>
           <button class="btn round" id="npNext" type="button" aria-label="次の曲"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></button>
         </div>
-        <div class="row"><button class="btn ib" id="npShuf" type="button"></button><button class="btn ib" id="npRep" type="button"></button><button class="btn ib" id="npCfg" type="button" aria-expanded="false" aria-controls="npCfgBox">⚙ 再生設定</button></div>
+        <div class="row"><button class="btn ib" id="npShuf" type="button"></button><button class="btn ib" id="npRep" type="button"></button><button class="btn ib" id="npCfg" type="button" aria-expanded="false" aria-controls="npCfgBox">⚙ 再生設定を開く<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6"/></svg></button></div>
         <div id="npCfgBox" hidden></div>
         <div class="npMode">
           <div id="npPreBox" hidden><div class="npLab">マイプリセット</div><div class="chips npChips" id="npPreChips" role="group" aria-label="保存したプリセット"></div></div>
@@ -11653,11 +11654,13 @@ $('npPlay').onclick = () => toggle(); $('npPrev').onclick = () => $('prev').oncl
 $('npShuf').onclick = () => { $('shuf').onclick(); npSync(); npQueue(); };
 // ⚙ 再生設定: the same section (one set of switches), lent to this screen while it is open, then put back where it was
 let npCfgHome = null;
+const NP_CHEV = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6"/></svg>';   // ﹀ (turned over when open)
 function npCfgShow(open) {
   const box = $('npCfgBox'), sec = $('playCfgSec');
   if (open && !npCfgHome) { npCfgHome = document.createComment('playCfgSec'); sec.before(npCfgHome); box.append(sec); }
   if (!open && npCfgHome) { if (box.contains(sec)) npCfgHome.replaceWith(sec); else npCfgHome.remove(); npCfgHome = null; }
   box.hidden = !open; $('npCfg').setAttribute('aria-expanded', String(open));
+  $('npCfg').innerHTML = (open ? '⚙ 再生設定を閉じる' : '⚙ 再生設定を開く') + NP_CHEV; $('npCfg').classList.toggle('open', open);
   if (open) { playCfgUi(); box.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
 }
 $('npCfg').onclick = () => npCfgShow($('npCfgBox').hidden); $('npRep').onclick = () => { $('rep').onclick(); npSync(); };
