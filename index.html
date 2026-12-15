@@ -31,7 +31,7 @@
   function contrast(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
   function meta(c) { var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', c); }
   function apply(id) {
-    var r = document.documentElement, st = r.style, keys = ['--bg', '--surface', '--ink', '--muted', '--line', '--on', '--on-ink', '--wall'], t = null;
+    var r = document.documentElement, st = r.style, keys = ['--bg', '--surface', '--ink', '--muted', '--line', '--on', '--on-ink', '--wall', '--danger'], t = null;
     if (id && id !== 'auto') { if (P[id]) t = P[id].slice(1); else if (/^#[0-9a-f]{6}$/i.test(id)) t = derive(id); }
     if (!t) {
       keys.forEach(function (k) { st.removeProperty(k); });
@@ -41,7 +41,8 @@
     }
     st.setProperty('--bg', t[0]); st.setProperty('--surface', t[1]); st.setProperty('--ink', t[2]); st.setProperty('--muted', t[3]); st.setProperty('--line', t[4]);
     st.setProperty('--on', t[2]); st.setProperty('--on-ink', t[0]);
-    st.removeProperty('--wall');
+    st.removeProperty('--wall'); st.removeProperty('--danger');
+    if (contrast(t[5] ? '#ff8a80' : '#b3261e', t[0]) < 3) st.setProperty('--danger', t[2]);   // error text on a red / warm background
     if (contrast(t[5] ? '#5cb9d6' : '#1d6a86', t[0]) < 3) st.setProperty('--wall', t[2]);   // the accent (toggles, the playing title, the seek bar) must not sink into the chosen background
     r.setAttribute('data-theme', t[5] ? 'dark' : 'light'); meta(t[0]);
   }
@@ -184,6 +185,7 @@ input[type=range] { width: 100%; min-width: 0; accent-color: var(--wall); height
   .app.two #jumpNav { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
   .app.two #jumpNav button { border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 999px; padding: 4px 12px; min-height: 30px; font: inherit; font-size: 13px; cursor: pointer; }
   .app.two #jumpNav button:hover { border-color: var(--ink); }
+  .app.two #jumpNav button.jp { display: inline-grid; place-items: center; padding: 0 12px; background: var(--on); color: var(--on-ink); border-color: var(--on); }
   .app.two #jumpNav button[aria-current="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
   .app.two #colR > section { scroll-margin-top: 100px; }
 }
@@ -231,7 +233,7 @@ body.pm #libTabs .pmOnly { display: inline-block; font-size: 17px; padding: 4px 
 body.pm #libTabs { flex-wrap: wrap; overflow: visible; }
 body.pm #libTabs button { padding: 5px 11px; min-height: 38px; }
 body.pm #asmrLink { display: none; }
-body.pm .lib .fh { top: calc(96px + env(safe-area-inset-top, 0px)); background: var(--bg); }
+body.pm .lib .fh { top: calc(var(--pmTabsH, 96px) + env(safe-area-inset-top, 0px)); background: var(--bg); }
 @media (min-width: 1000px) { .pmSeg { display: none; } }
 /* no songs yet: the import buttons stay on screen (also in player mode, where they are otherwise behind ＋), search / sort go */
 body.pm #libSec.is-empty #libImport { display: flex; margin: 10px 0 4px; }
@@ -326,7 +328,7 @@ details.more > summary { font-weight: 700; padding: 10px 0 6px; }
 select { width: 100%; min-height: 44px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 0 10px; }
 .notice { background: var(--warn-bg); color: var(--warn-ink); border-radius: 12px; padding: 12px 14px; font-size: 13px; display: grid; gap: 8px; }
 .notice button { justify-self: start; }
-.err { color: var(--floor); font-size: 13px; }
+.err { color: var(--danger); font-size: 13px; }
 .foot { color: var(--muted); font-size: 12px; }
 .nbw { display: inline-flex; align-items: baseline; gap: 4px; }
 .nb { width: 96px; min-height: 36px; text-align: right; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 2px 8px; font-family: var(--font-num); font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -343,7 +345,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
 .walls .h { color: var(--muted); text-align: center; }
 .walls .nb { width: 100%; min-width: 0; padding: 2px 4px; }
 .msg { font-size: 13px; overflow-wrap: anywhere; }
-.msg.err { color: var(--floor); }
+.msg.err { color: var(--danger); }
 .ctl.dim { opacity: .55; }
 .btn.small { min-height: 36px; padding: 5px 12px; font-size: 13px; }
 .seg3 { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin: 6px 0; }
@@ -490,17 +492,6 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   </div>
   <div class="sheet" id="sheet" hidden><div class="sheetIn" id="sheetIn" role="dialog" aria-modal="true"></div></div>
 
-  <section aria-label="処理" class="group">
-    <h2>聴き比べ</h2>
-    <div class="sw">
-      <div class="t"><b>空間処理を必ず通す</b><span>入れておくと、原音に切り替えられません。聴き比べたいときは切ってください。</span></div>
-      <button class="tog" id="lockFx" aria-pressed="true" aria-label="空間処理を必ず通す"></button>
-    </div>
-    <div class="seg" role="group" aria-label="原音とExoSpace" id="segBox">
-      <button id="segDry" aria-pressed="false">原音</button>
-      <button id="segFx" aria-pressed="true">ExoSpace</button>
-    </div>
-  </section>
 
   <section class="group" aria-label="マイプリセット" id="presetSec">
     <h2>マイプリセット</h2>
@@ -644,6 +635,18 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
         <input type="range" id="mat_dir_strength" min="0" max="1.5" step="0.05"></div>
     </div>
     </details>
+  </section>
+
+  <section aria-label="処理" class="group">
+    <h2>聴き比べ</h2>
+    <div class="sw">
+      <div class="t"><b>空間処理を必ず通す</b><span>入れておくと、原音に切り替えられません。聴き比べたいときは切ってください。</span></div>
+      <button class="tog" id="lockFx" aria-pressed="true" aria-label="空間処理を必ず通す"></button>
+    </div>
+    <div class="seg" role="group" aria-label="原音とExoSpace" id="segBox">
+      <button id="segDry" aria-pressed="false">原音</button>
+      <button id="segFx" aria-pressed="true">ExoSpace</button>
+    </div>
   </section>
 
   <section class="group" aria-label="クロスフィード" id="bauerSec">
@@ -6781,7 +6784,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   Engine.prototype.rtStats = function () { const a = this.altCache.room; return a && a.remote ? a.stats() : null; };
   /** the response a ROOM / Pro22 build made on the main thread (roomConvPlan) */
   Engine.prototype.setRoom = function (mode, plan) {
-    if (!this.altCache[mode]) this.altCache[mode] = new (mode === 'pro22' ? Pro22Alt : mode === 'field' ? FieldAlt : mode === 'hiend' ? HiendAlt : RoomAlt)(this.fs);
+    if (!this.altCache[mode]) this.altCache[mode] = new (mode === 'pro22' ? Pro22Alt : mode === 'field' ? FieldAlt : mode === 'hiend' ? HiendAlt : mode === 'air9' ? Air9Alt : RoomAlt)(this.fs);
     this.altCache[mode].rm.setPlan(plan);
   };
   Engine.prototype.roomReady = function (mode) { const a = this.altCache[mode]; return !!(a && a.rm && a.rm.conv); };
@@ -7420,27 +7423,28 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     return r;
   }
   /** the speaker's voice on the output: bass limit + in-room balance; set() needs no rebuild */
+  const HT_ID = [1, 0, 0, 1, 0, 0];
   class HiendTone {
-    constructor(fs) { this.fs = fs; this.key = ''; this.sos = []; this.z = [[], []]; }
+    // always 7 stages (a stage that is off passes straight through): a slider crossing 0 does not reset the filters (no click)
+    constructor(fs) { this.fs = fs; this.key = ''; this.sos = Array.from({ length: 7 }, () => HT_ID); this.z = [this.sos.map(() => [0, 0]), this.sos.map(() => [0, 0])]; }
     set(prm) {
       const lf = HIEND_CLASSES[hiendClassOf(prm)].lf, t = clip(hiendNum(prm && prm.hiend_tone, 0.5), 0, 1), fs = this.fs;
       const bd = hiendLive(prm) ? clip(hiendNum(prm && prm.hiend_body, 0.5), 0, 1) : 0;
       const ht = clip(hiendNum(prm && prm.hiend_height, 0), 0, 1);   // 音像の高さ: 8 kHz 付近を下げ (上に聞こえる帯域)、4〜5 kHz を足して (前に聞こえる帯域) 音を耳の高さ・正面へ
       const k = lf + '|' + t.toFixed(3) + '|' + bd.toFixed(3) + '|' + ht.toFixed(3); if (k === this.key) return; this.key = k;
       const hp = (q) => { const K = Math.tan(PI * lf / fs), n = 1 / (1 + K / q + K * K); return [n, -2 * n, n, 1, 2 * (K * K - 1) * n, (1 - K / q + K * K) * n]; };
-      const sos = [hp(0.5411961), hp(1.3065630)];
-      if (t > 0) sos.push(shelf('low', 120, 3.0 * t, fs), shelf('high', 5000, -3.0 * t, fs));
-      if (ht > 0) sos.push(peaking(8000, -3.5 * ht, 1.4, fs), peaking(4500, 2.0 * ht, 1.0, fs));
-      if (bd > 0) sos.push(shelf('low', 200, 4.0 * bd, fs));   // 低音〜中低音の厚み (夜モードの +3 dB 相当を、中域に谷を作らずに)
-      if (sos.length !== this.sos.length) this.z = [sos.map(() => [0, 0]), sos.map(() => [0, 0])];
-      this.sos = sos;
+      this.sos = [hp(0.5411961), hp(1.3065630),
+        t > 0 ? shelf('low', 120, 3.0 * t, fs) : HT_ID, t > 0 ? shelf('high', 5000, -3.0 * t, fs) : HT_ID,
+        ht > 0 ? peaking(8000, -3.5 * ht, 1.4, fs) : HT_ID, ht > 0 ? peaking(4500, 2.0 * ht, 1.0, fs) : HT_ID,
+        bd > 0 ? shelf('low', 200, 4.0 * bd, fs) : HT_ID];   // (the last: 低音〜中低音の厚み, 夜モードの +3 dB 相当を、中域に谷を作らずに)
     }
     process(l, r, n) {
       const sos = this.sos;
       for (let c = 0; c < 2; c++) {
         const x = c ? r : l, Z = this.z[c];
         for (let s = 0; s < sos.length; s++) {
-          const q = sos[s], z = Z[s]; let z1 = z[0], z2 = z[1];
+          const q = sos[s]; if (q === HT_ID) continue;   // (off: a straight pass, its state stays 0)
+          const z = Z[s]; let z1 = z[0], z2 = z[1];
           for (let i = 0; i < n; i++) { const v = x[i], y = q[0] * v + z1; z1 = q[1] * v - q[4] * y + z2; z2 = q[2] * v - q[5] * y; x[i] = y; }
           z[0] = Math.abs(z1) < 1e-25 ? 0 : z1; z[1] = Math.abs(z2) < 1e-25 ? 0 : z2;
         }
@@ -8095,11 +8099,20 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
 
         // 2x2 ER 分割畳み込み + 1-FFT 拡散場相関フィルタ
         this.erConv.process(wL, wR, eL, eR, 128);
-        if (this.coh) {
-          this.coh.run(mIn, sIn, cL, cR);
-          for (let i = 0; i < 128; i++) { outL[i] += eL[i] + cL[i]; outR[i] += eR[i] + cR[i]; }
+        if (this.coh) this.coh.run(mIn, sIn, cL, cR);
+        else for (let i = 0; i < 128; i++) { cL[i] = mIn[i] + sIn[i]; cR[i] = mIn[i] - sIn[i]; }
+        if (this.erOld) {                                // a new build: the old part fades out (rebuildFade)
+          const oL = this.oL, oR = this.oR, ocL = this.ocL, ocR = this.ocR;
+          this.erOld.process(wL, wR, oL, oR, 128);
+          if (this.cohOld) this.cohOld.run(mIn, sIn, ocL, ocR);
+          else for (let i = 0; i < 128; i++) { ocL[i] = mIn[i] + sIn[i]; ocR[i] = mIn[i] - sIn[i]; }
+          for (let i = 0; i < 128; i++) {
+            const w = Math.min(1, (this.xf + i + 1) / this.xfN);
+            outL[i] += w * (eL[i] + cL[i]) + (1 - w) * (oL[i] + ocL[i]); outR[i] += w * (eR[i] + cR[i]) + (1 - w) * (oR[i] + ocR[i]);
+          }
+          this.xf += 128; if (this.xf >= this.xfN) { this.erOld = null; this.cohOld = null; }
         } else {
-          for (let i = 0; i < 128; i++) { outL[i] += eL[i] + mIn[i] + sIn[i]; outR[i] += eR[i] + mIn[i] - sIn[i]; }
+          for (let i = 0; i < 128; i++) { outL[i] += eL[i] + cL[i]; outR[i] += eR[i] + cR[i]; }
         }
       }
     }
@@ -8109,35 +8122,56 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       this.erConv = new DSP.RoomConv(b.erPlan);
       this.coh = b.cohHm ? new A9PPackedCoh(b.cohHm, b.cohHs) : null;
     };
+    // the same, but the old reflections / coherence part keeps running and fades out over 4096 samples (no click)
+    Air9Pure.prototype.rebuildFade = function (b) {
+      this.erOld = this.erConv; this.cohOld = this.coh; this.xf = 0; this.xfN = 4096;
+      if (!this.oL) { this.oL = new Float64Array(128); this.oR = new Float64Array(128); this.ocL = new Float64Array(128); this.ocR = new Float64Array(128); }
+      this.rebuild(b);
+    };
+    // the settings the build depends on (air9_adapt is live, it needs no build)
+    function air9Config(prm) {
+      const num = (k, d) => { const v = Number(prm && prm[k]); return prm && prm[k] != null && v === v ? v : d; };
+      const c = {
+        space_density: clip(num('air9_space', 0.45), 0, 1), airiness: clip(num('air9_airiness', 0.55), 0, 1),
+        air9_adapt: clip(num('air9_adapt', 0.5), 0, 1), air9_lf_decor: clip(num('air9_lf_decor', 0.3), 0, 1),
+        air9_cubic_fdn: !!(prm && prm.air9_cubic), notch_hz: num('air4_notch_hz', 0),
+        distance: clip(num('air9_distance', 1.2), 0.5, 4),
+      };
+      if (prm && prm.head_a != null) c.head_a = prm.head_a;
+      if (prm && prm._hrEars) c._hrEars = prm._hrEars;
+      return c;
+    }
+    // the build, for the room worker (20-60 ms: too long for the audio thread). The plan is the ER convolution's plan,
+    // with the rest of the build on it as plan.air9 (the same shape as fieldPlan's plan.field)
+    function air9Plan(S, fs, notch) {
+      const prm = notch > 0 ? Object.assign({}, S, { air4_notch_hz: notch }) : S;
+      const c = air9Config(prm), b = air9PureBuild(c, fs), plan = b.erPlan, data = Object.assign({}, b);
+      delete data.erPlan; plan.air9 = data;
+      return { plan, info: { air9: true, fs } };
+    }
     class Air9Alt {
-      constructor(fs) { this.fs = fs; this.replaces = true; this.sig = ''; this.core = null; }
-      config(prm) {
-        const num = (k, d) => { const v = Number(prm && prm[k]); return prm && prm[k] != null && v === v ? v : d; };
-        const c = {
-          space_density: clip(num('air9_space', 0.45), 0, 1), airiness: clip(num('air9_airiness', 0.55), 0, 1),
-          air9_adapt: clip(num('air9_adapt', 0.5), 0, 1), air9_lf_decor: clip(num('air9_lf_decor', 0.3), 0, 1),
-          air9_cubic_fdn: !!(prm && prm.air9_cubic), notch_hz: num('air4_notch_hz', 0),
-          distance: clip(num('air9_distance', 1.2), 0.5, 4),
-        };
-        if (prm && prm.head_a != null) c.head_a = prm.head_a;
-        if (prm && prm._hrEars) c._hrEars = prm._hrEars;
-        return c;
+      constructor(fs) { this.fs = fs; this.replaces = true; this.core = null; this.adapt = 0.5; this.rm = { conv: null, setPlan: (p) => this.setPlan(p) }; }
+      setPlan(p) {
+        if (!p || !p.air9) return;
+        const b = Object.assign({}, p.air9, { erPlan: p });
+        if (this.core) this.core.rebuildFade(b); else this.core = new Air9Pure(this.fs, b.c, b);
+        this.core.adapt = this.adapt; this.rm.conv = true;
       }
-      set(prm) {
-        const c = this.config(prm), sig = JSON.stringify(c);
-        if (sig === this.sig && this.core) return;
-        this.sig = sig; const b = air9PureBuild(c, this.fs);
-        if (this.core) this.core.rebuild(b); else this.core = new Air9Pure(this.fs, c, b);
+      set(prm) {                                       // only the live setting here; a new build comes as a plan
+        const v = Number(prm && prm.air9_adapt);
+        this.adapt = clip(prm && prm.air9_adapt != null && v === v ? v : 0.5, 0, 1);
+        if (this.core) this.core.adapt = this.adapt;
       }
       block(inL, inR, outL, outR, n) {
+        if (!this.core) { for (let i = 0; i < n; i++) { outL[i] = inL[i]; outR[i] = inR[i]; } return; }   // (until the first build arrives)
         const m = n - (n % 128);
         if (m) this.core.process(inL.subarray(0, m), inR.subarray(0, m), outL.subarray(0, m), outR.subarray(0, m), m);
         for (let i = m; i < n; i++) { outL[i] = inL[i]; outR[i] = inR[i]; }   // (blocks are 128 here; anything else passes dry)
       }
     }
-    return { Air9Alt, air9PureBuild, Air9Pure, A9P_DEFAULTS };
+    return { Air9Alt, air9PureBuild, Air9Pure, A9P_DEFAULTS, air9Config, air9Plan };
   })();
-  const Air9Alt = Air9Mode.Air9Alt;
+  const Air9Alt = Air9Mode.Air9Alt, air9Plan = Air9Mode.air9Plan, air9Config = Air9Mode.air9Config;
   // ===== AIR Lite (試験中): Gemini が設計した軽量版 AIR (FFT・分数補間なし。初期反射 10 本・残響 8 本) をそのまま載せたもの =====
   const AirLiteMode = (() => {
     const DSP = { headRadiusOf };
@@ -8791,7 +8825,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   }
   Engine.prototype.setAtmos = function (plan, now) { if (!this.atmos) this.atmos = new AtmosStage(this.fs); this.atmos.set(plan, now); };
   return {
-    fieldBuild, fieldPlan, FieldAlt, FieldEngine, FieldDirect, FieldSend, FieldFdn8, HIEND_CLASSES, hiendClassOf, hiendLive, hiendFaces2On, hiendConfig, hiendPlan, HiendTone, HiendAlt,
+    fieldBuild, fieldPlan, FieldAlt, FieldEngine, FieldDirect, FieldSend, FieldFdn8, HIEND_CLASSES, hiendClassOf, hiendLive, hiendFaces2On, hiendConfig, hiendPlan, HiendTone, HiendAlt, air9Plan, air9Config,
     TUBE_MODELS, TubeStage, TubeCore, tubeMakeup, AtmosStage, atPlan, atDesign, atDescribe, atSeason, atGeometry, atShadowDb,
     Engine, Limiter, MODE_CLASSES, Air9Mode, AirLiteMode, buildSpeakerIr, EqFirStage, designFirPair, parseEqPc, fpDpss, fpRfft, fpIrfft, fpPchip, fpWindow, ExStage, exHilbert, exButterHp2,
     RemoteRoomAlt, RoomRtServer, buildBrir, rmAssemble, CenterUpmix, CenterConv, rmCenterOf, rmCenterDelta, rmDefaultsFor, rmLayoutOf, rmRearShareOf, rmApplyRear, rmImagePart, rmTorsoReflection, RM_LAYOUTS, roomResponse, pro22Response, roomBuild, roomCoreConfig, roomConvPlan, RoomConv, RoomMode, rmRfft, rmIrfft, rmFft, sphereTable, sphBessel, rmParams, rmFaceMaterial, rmEyring, rmLayout, rmButterResp, rmMinPhase, ROOM_DEFAULTS, P22_DEFAULTS, Pro10V3, Pro12V2, Pro13, Pro14V2, Pro15, Pro16, Pro17, Air8, Pro21, Pro20, WetShaper, wetShapeFir, directivityNodesDb, chValue, GainRamp,
@@ -9108,7 +9142,7 @@ const MODES = {
     ctl: ['geom_morph', 'field_trans', 'field_vol', 'adaptive_transient_sensitivity', 'pro14_spectral_sens', 'pro14_edvn_decay_darkness',
       'pro14_fdn_send', 'p14v2_er', 'p14v2_er_db', 'p14v2_late_db', 'p14v2_velvet_decor', 'p14v2_cer', 'p14v2_cer_ms'] },
   airlite: { name: 'AIR Lite (試験中)', replace: true,
-    note: 'スマホ向けに軽くした AIR です (Gemini が設計した試験中のモード)。AIR 8 の約 6 分の 1 の重さで、Pro 11 v4 より軽いくらいです。直接音は手を加えず、初期反射 10 本 (横に振れた楽器は音源側の壁から返る)・残響 8 本・空気感の層で、近さや音色の平らさは AIR 8 に近い値です。残響の本数が半分なので、響きの尾が金属っぽく鳴らないよう、8 本のうち 4 本をわずかに揺らしています (「残響の揺らぎ」、0 で切)。正面の初期反射 (CER、初期 0.5)・距離・響きの多い曲で自動で控える機能つき。',
+    note: 'スマホ向けに軽くした AIR です (Gemini が設計した試験中のモード)。正面の初期反射 (CER) を 0 にすると AIR 8 の約 6 分の 1 の重さ (Pro 11 v4 の約 0.7 倍) です。初期の CER 0.5 では約 1.8 倍になります。直接音は手を加えず、初期反射 10 本 (横に振れた楽器は音源側の壁から返る)・残響 8 本・空気感の層で、近さや音色の平らさは AIR 8 に近い値です。残響の本数が半分なので、響きの尾が金属っぽく鳴らないよう、8 本のうち 4 本をわずかに揺らしています (「残響の揺らぎ」、0 で切)。正面の初期反射 (CER、初期 0.5)・距離・響きの多い曲で自動で控える機能つき。',
     easy: [['airl_cer', '正面の初期反射 (CER)', '中央の声のまわりに、正面寄りの左右の壁から返る反射を足して、頭の中で鳴る感じを前へ出します。0 = 切。0.5 (初期) で響きの割合が約 10 dB 増えます。上げるほど前に出ますが、声が少しこもり、処理が約 1.1 倍ぶん重くなります。']],
     main: ['airl_space', 'airl_airiness', 'airl_distance', 'airl_cer', 'airl_adapt', 'airl_lf_decor'],
     ctl: ['airl_space', 'airl_airiness', 'airl_distance', 'airl_cer', 'airl_cer_ms', 'airl_adapt', 'airl_lf_decor', 'airl_mod'] },
@@ -10762,7 +10796,7 @@ const DB = {
 let lib = [];                 // all meta records
 let queue = []; let cur = -1; // queue items: { id } for a library track, or { url, name } for the demo
 let curUrl = null, shuffleOn = false, repeatMode = 0;   // repeat: 0 off, 1 all, 2 one
-const ICO = {"play": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"currentColor\" d=\"M8 5.5v13l11-6.5z\"/></svg>", "pause": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"currentColor\" d=\"M6.5 5h4v14h-4zm7 0h4v14h-4z\"/></svg>", "prev": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"currentColor\" d=\"M6 6h2v12H6zm3.5 6 8.5 6V6z\"/></svg>", "next": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"currentColor\" d=\"M16 6h2v12h-2zM6 18l8.5-6L6 6z\"/></svg>", "shuf": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5\"/></svg>", "rep": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M17 2l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3\"/></svg>", "rep1": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M17 2l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.8\" d=\"M10.8 10.4 12.4 9.2V15\"/></svg>", "note": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"currentColor\" d=\"M12 4v10.55A4 4 0 1 0 14 18V8h5V4z\"/></svg>", "exp": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7\"/></svg>", "down": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M6 9l6 6 6-6\"/></svg>"};
+const ICO = {"play": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"currentColor\" d=\"M8 5.5v13l11-6.5z\"/></svg>", "pause": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"currentColor\" d=\"M6.5 5h4v14h-4zm7 0h4v14h-4z\"/></svg>", "prev": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"currentColor\" d=\"M6 6h2v12H6zm3.5 6 8.5 6V6z\"/></svg>", "next": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"currentColor\" d=\"M16 6h2v12h-2zM6 18l8.5-6L6 6z\"/></svg>", "shuf": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5\"/></svg>", "rep": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M17 2l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3\"/></svg>", "rep1": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M17 2l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M10.8 10.4 12.4 9.2V15\"/></svg>", "note": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"currentColor\" d=\"M12 4v10.55A4 4 0 1 0 14 18V8h5V4z\"/></svg>", "exp": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7\"/></svg>", "down": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M6 9l6 6 6-6\"/></svg>"};
 function setIco(el, k) { if (el && el.dataset.ico !== k) { el.dataset.ico = k; el.innerHTML = ICO[k]; } }   // only on a change (npSync / miniSync run several times a second)
 let shufRepKey = '';
 function shufRepUi() {                             // シャッフル / くり返し: the player card and the now-playing screen
@@ -11302,8 +11336,8 @@ $('prev').onclick = () => { const n = pickNext(-1); if (audio.currentTime > 3 ||
 $('next').onclick = () => { const n = pickNext(1); if (n >= 0) setTrack(n, true); };
 audio.addEventListener('ended', () => { if (repeatMode === 2) { audio.currentTime = 0; play(); return; } const n = pickNext(1); if (n >= 0) setTrack(n, true); });
 let wake = null;
-audio.addEventListener('play', async () => { setIco($('play'), 'pause'); $('play').setAttribute('aria-label', '一時停止'); try { if (navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch (e) { /* ignore */ } });
-audio.addEventListener('pause', () => { savePlayState(); setIco($('play'), 'play'); $('play').setAttribute('aria-label', '再生'); try { if (wake) wake.release(); } catch (e) { /* ignore */ } wake = null; });
+audio.addEventListener('play', async () => { setIco($('play'), 'pause'); if ($('jumpPlay')) { setIco($('jumpPlay'), 'pause'); $('jumpPlay').setAttribute('aria-label', '一時停止'); } $('play').setAttribute('aria-label', '一時停止'); try { if (navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch (e) { /* ignore */ } });
+audio.addEventListener('pause', () => { savePlayState(); setIco($('play'), 'play'); if ($('jumpPlay')) { setIco($('jumpPlay'), 'play'); $('jumpPlay').setAttribute('aria-label', '再生'); } $('play').setAttribute('aria-label', '再生'); try { if (wake) wake.release(); } catch (e) { /* ignore */ } wake = null; });
 audio.addEventListener('error', () => showErr('この曲は読み込めませんでした。mp3・aac / alac (m4a)・wav・flac を試してください。'));
 let seeking = false;
 $('seek').addEventListener('input', () => { seeking = true; if (audio.duration) $('tCur').textContent = fmtT($('seek').value / 1000 * audio.duration); });
@@ -11443,6 +11477,8 @@ $('pmPre').onclick = () => { S.playerMode = false; S.pmFx = false; S.pmPre = tru
 $('miniOpen').onclick = npOpen; $('miniPlay').onclick = () => toggle(); $('miniNext').onclick = () => $('next').onclick();
 $('pmAdd').onclick = () => sheet('曲を追加', '', [['フォルダーを取り込む', () => $('addDir').click()], ['ファイルを追加', () => $('files').click()], ['デモ音', () => $('demo').onclick()]]);
 (PM_MQ.addEventListener ? PM_MQ.addEventListener('change', pmApply) : PM_MQ.addListener(pmApply));
+{ const tabs = $('libTabs'), sync = () => { const h = tabs.offsetHeight; if (h > 0) document.documentElement.style.setProperty('--pmTabsH', Math.max(0, h - 1) + 'px'); };   // the folder headings stick right under the tabs (one row or two)
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(sync).observe(tabs); window.addEventListener('resize', sync); sync(); }
 setInterval(miniSync, 300);
 pmApply();
 
@@ -11484,6 +11520,8 @@ pmApply();
   const JUMPS = [['再生', 'section.player'], ['プリセット', '#presetSec'], ['背景', '#colorSec'], ['モード', 'section[aria-label="モード"]'], ['空間', '#spaceSec'], ['クロスフィード', '#bauerSec'], ['EQ・HRTF', '#postSec'],
     ['エフェクト', '#fxSec'], ['頭の大きさ', '#headSec'], ['出力', 'section[aria-label="出力"]'], ['詳細', 'section[aria-label="詳細"]']];
   const jumpEls = []; let jumpHold = 0;
+  { const jp = document.createElement('button'); jp.type = 'button'; jp.id = 'jumpPlay'; jp.className = 'jp'; jp.title = '再生 / 一時停止';   // play / pause without scrolling back up
+    jp.setAttribute('aria-label', '再生'); setIco(jp, 'play'); jp.onclick = () => toggle(); nav.append(jp); }
   for (const [label, sel] of JUMPS) {
     const sec = document.querySelector(sel); if (!sec) continue;
     const b = document.createElement('button'); b.type = 'button'; b.textContent = label; if (sel === '#fxSec') b.id = 'jumpFx'; if (sel === '#presetSec') b.id = 'jumpPre';
@@ -12068,7 +12106,7 @@ function p21Msgs(prm) {
 
 
 // ---- ROOM / Pro22: the room response is built off the audio thread (in a worker when the page may start one) ----------
-const ROOM_MODES = new Set(['room', 'pro22', 'field', 'hiend']);
+const ROOM_MODES = new Set(['room', 'pro22', 'field', 'hiend', 'air9']);
 const ROOM_WORKER_TAIL = `
 const cache = {};
 self.onmessage = (ev) => {
@@ -12088,8 +12126,8 @@ self.onmessage = (ev) => {
     return;
   }
   const { id, S, fs, mode, notch } = ev.data;
-  if (mode === 'field' || mode === 'hiend') {
-    try { const r = (mode === 'hiend' ? ExoDSP.hiendPlan : ExoDSP.fieldPlan)(S, fs, notch); self.postMessage({ id, mode, plan: r.plan, info: r.info }, r.plan.tiers.map((t) => t.H.buffer)); }
+  if (mode === 'field' || mode === 'hiend' || mode === 'air9') {
+    try { const r = (mode === 'hiend' ? ExoDSP.hiendPlan : mode === 'air9' ? ExoDSP.air9Plan : ExoDSP.fieldPlan)(S, fs, notch); self.postMessage({ id, mode, plan: r.plan, info: r.info }, r.plan.tiers.map((t) => t.H.buffer)); }
     catch (e) { self.postMessage({ id, mode, error: String(e && e.message || e) }); }
     return;
   }
@@ -12117,6 +12155,7 @@ function roomWorkerGet() {
   return roomWorker;
 }
 function roomKey(req) {
+  if (req.mode === 'air9') { const c = DSP.air9Config(req.notch > 0 ? Object.assign({}, req.S, { air4_notch_hz: req.notch }) : req.S); delete c.air9_adapt; return JSON.stringify(c) + '|' + req.fs + '|air9'; }   // air9_adapt / CER: no new build
   if (req.mode === 'hiend') { const c = DSP.hiendConfig(req.S); return JSON.stringify(DSP.roomCoreConfig(c, req.notch)) + '|' + req.fs + '|hiend|' + JSON.stringify([c.room_mix_db, c.room_spk_dist, DSP.hiendClassOf(req.S), req.S.head_a || 0, DSP.hiendLive(req.S)]); }
   return JSON.stringify(DSP.roomCoreConfig(req.S, req.notch)) + '|' + req.fs + '|' + req.mode + (req.mode === 'field' ? '|' + JSON.stringify([req.S.room_mix_db, !!req.S.field_gapfix, req.S.head_a || 0]) : ''); }
 function roomRequest(prm) {
@@ -12132,11 +12171,11 @@ function roomKick() {
   if (roomBusy || !roomQueued) { roomShow(); return; }
   const req = roomQueued; roomQueued = null; roomBusy = true; req.id = ++roomSeq; roomStat.building = req; roomShow();
   const w = roomWorkerGet();
-  if (w) { roomStat.pending = req; w.postMessage({ id: req.id, S: req.S, fs: req.fs, mode: req.mode, notch: req.notch }); return; }
+  if (w && !(EXT && req.mode === 'air9')) { roomStat.pending = req; w.postMessage({ id: req.id, S: req.S, fs: req.fs, mode: req.mode, notch: req.notch }); return; }
   setTimeout(() => {                             // no worker: on this thread (the screen pauses for a moment)
-    if (req.mode === 'field' || req.mode === 'hiend') {
+    if (req.mode === 'field' || req.mode === 'hiend' || req.mode === 'air9') {
       roomStat.pending = req;
-      try { const r = (req.mode === 'hiend' ? DSP.hiendPlan : DSP.fieldPlan)(req.S, req.fs, req.notch); roomDone({ id: req.id, mode: req.mode, plan: r.plan, info: r.info }); }
+      try { const r = (req.mode === 'hiend' ? DSP.hiendPlan : req.mode === 'air9' ? DSP.air9Plan : DSP.fieldPlan)(req.S, req.fs, req.notch); roomDone({ id: req.id, mode: req.mode, plan: r.plan, info: r.info }); }
       catch (e) { roomDone({ id: req.id, mode: req.mode, error: String(e && e.message || e) }); }
       return;
     }
