@@ -10338,6 +10338,7 @@ class ExoProc extends AudioWorkletProcessor {
       else if (m.type === 'trkNext') this.nxt = m.L ? { id: m.id, L: m.L, R: m.R, len: m.L.length } : null;
       else if (m.type === 'tnextGo') {
         if (this.nxt && this.nxt.id === m.id) { this.trk = this.nxt; this.tid = m.id; this.nxt = null; this.tpos = 0; this.tplay = false; this.tloop = false; }
+        else if (this.tid === m.id) { this.tpos = 0; this.tplay = false; this.tloop = false; this.tnext = 0; }   // it had just gone on into this song by itself (the tap came a moment late): back to its start
         else this.port.postMessage({ type: 'tend', id: m.id, pos: 0 });   // (not here after all: the page moves on)
       }
       else if (m.type === 'tctl' && m.id === this.tid) { if (m.pos != null) this.tpos = Math.max(0, Math.min(m.pos, this.trk ? this.trk.len : 0)); if (m.play != null) this.tplay = !!m.play && !!this.trk && this.trk.len > 0; if (m.loop != null) this.tloop = !!m.loop; this.tnext = 0; } };
@@ -11310,16 +11311,16 @@ function addToList(ids) {                         // which playlist: an existing
 }
 async function setFav(m, on) { m.fav = on; m.favT = on ? Date.now() : 0; try { await DB.putMeta(m); } catch (e) { /* ignore */ } renderLib(); }
 async function removeTracks(ids) {                 // from the library (and from the queue and the playlists); the original files stay
-  const set = new Set(ids), playingGone = queue[cur] && set.has(queue[cur].id);
+  const set = new Set(ids), playingGone = queue[cur] && set.has(queue[cur].id), curQid = queue[cur] && queue[cur]._qid;
   try { await DB.delMany(ids); } catch (e) { libMsg('消せませんでした。'); return; }
   const gone = lib.filter((m) => set.has(m.id)); lib = lib.filter((m) => !set.has(m.id));
   const arts = new Set(gone.map((m) => m.art).filter(Boolean)); for (const m of lib) arts.delete(m.art);   // covers no one uses now
   if (arts.size) { try { await DB.delArt([...arts]); } catch (e) { /* ignore */ } for (const k of arts) { const u = artUrls.get(k); if (typeof u === 'string' && u) URL.revokeObjectURL(u); artUrls.delete(k); } }
   for (const pl of playlists) { const before = pl.ids.length; pl.ids = pl.ids.filter((id) => !set.has(id)); if (pl.ids.length !== before) await savePl(pl); }
-  const curId = queue[cur] && queue[cur].id; queue = queue.filter((q2) => !set.has(q2.id)); cur = curId !== undefined ? queue.findIndex((q2) => q2.id === curId) : cur;
+  queue = queue.filter((q2) => !set.has(q2.id)); cur = curQid !== undefined ? idxByQid(curQid) : cur;   // (by the queue's own number: the same song twice in the queue stays where it is)
   if (playingGone) { audio.pause(); cur = -1; $('trackTitle').textContent = '曲が選ばれていません'; $('trackSub').textContent = ''; }
   libMsg(`${ids.length} 曲を消しました (元のファイルは消えていません)。`);
-  renderLib(); updateStore(); npTrack();
+  renderLib(); updateStore(); npTrack(); queueChanged();   // (the saved state, and the song read ahead if it was one of these)
 }
 function confirmRemove(ids, what) {
   sheet(`${what}を消しますか?`, `${ids.length} 曲をこのアプリのライブラリから消します。元のファイルは消えません。プレイリストからも外れます。`, [[`${ids.length} 曲を消す`, () => removeTracks(ids), 'danger']]);
