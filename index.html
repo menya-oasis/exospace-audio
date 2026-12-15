@@ -161,7 +161,7 @@ input[type=range] { width: 100%; min-width: 0; accent-color: var(--wall); height
 .np .btn.play { width: 72px; height: 72px; font-size: 24px; }
 .np .btn.round { width: 52px; height: 52px; }
 .np .npMode { border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 8px; }
-.np .npMode label { font-size: 12px; font-weight: 700; color: var(--muted); letter-spacing: .08em; }
+.np .npMode label, .np .npMode .npLab { font-size: 12px; font-weight: 700; color: var(--muted); letter-spacing: .08em; }
 .np .npQueue h2 { margin: 4px 0; }
 .np .npQueue .lib { max-height: none; }
 .np .lib .tr .qn { color: var(--muted); font-family: var(--font-num); font-size: 12px; margin-right: 6px; }
@@ -207,6 +207,20 @@ input[type=range] { width: 100%; min-width: 0; accent-color: var(--wall); height
 .miniTxt span.warn { color: var(--danger); }
 .mini .btn.round { width: 46px; height: 46px; }
 .mini #miniPlay { background: var(--on); color: var(--on-ink); border-color: var(--on); }
+.miniProg { position: absolute; left: 0; right: 0; top: -1px; height: 3px; pointer-events: none; }
+#miniBar { display: block; height: 100%; width: 0; background: var(--wall); }
+.alerts { display: grid; gap: 8px; }
+/* icons: one-colour SVG that follows the theme (no colour emoji) */
+.ico { width: 1.15em; height: 1.15em; display: block; flex: none; }
+.btn.play .ico { width: 1.25em; height: 1.25em; }
+.np .btn.round .ico { width: 1.4em; height: 1.4em; }
+.btn.round, .btn.play { display: inline-grid; place-items: center; }
+.btn.ib, .plHead .open { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.plHead .open .ico { width: 1.05em; height: 1.05em; }
+.artNone .ico { width: 44%; height: 44%; }
+.np .npChips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; margin: 0; }
+.np .npChips button { flex: none; min-height: 36px; }
+#npAllOff { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 body.pm { padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
 body.pm .app > section:not(#libSec) { display: none; }
 body.pm .libSum, body.pm #libImport, body.pm #libDet > .hint:first-of-type { display: none; }
@@ -226,6 +240,7 @@ body.pm #libSec.is-empty #libImport { display: flex; margin: 10px 0 4px; }
 @media (max-width: 999px) { body.pm-set #libSec { display: none; } body.pm-set:not(.pm-fx) #fxSec { display: none; } body.pm-fx .app > section:not(.player):not(#fxSec) { display: none; }
   body.pm-set:not(.pm-pre) #presetSec { display: none; } body.pm-pre .app > section:not(.player):not(#presetSec):not(#colorSec) { display: none; }
   body.pm-set:not(.pm-pre) #colorSec { display: none; }
+  body.pm-set .app > section.player { display: none; } body.pm-set { padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }   /* phones: the bar at the bottom plays on every tab */
   .pmSeg { display: grid; width: 100%; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.4fr) minmax(0, 1.25fr) minmax(0, 1fr); } .pmSeg button { padding: 5px 4px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; } }
 #pmDemoRow { margin-top: -4px; }
 @media (max-width: 420px) { .pmSeg button { font-size: 11px; letter-spacing: -0.03em; } }
@@ -345,33 +360,37 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     <div class="hdr-r"><div class="status num" id="status">未起動</div><a class="applink" id="asmrLink" href="./asmr.html">ExoSpace ASMR へ →</a></div>
   </header>
 
+  <!-- warnings and the demo button: outside the player card, so they show on every phone tab (the card is hidden there; the bar at the bottom plays) -->
+  <div class="alerts" id="appAlerts" hidden>
+      <div class="row" id="pmDemoRow" hidden><button class="btn small" id="pmDemo" type="button">♪ デモ音で試す</button><span class="sub" style="align-self:center">曲は「♪ プレイヤー」から入れられます。</span></div>
+      <div class="err" id="err" role="status" hidden></div>
+      <div class="err" id="speedWarn" role="status" hidden><span id="speedTxt"></span>
+        <div class="row"><button class="btn small" id="speedFix" type="button">音声出力を作り直す</button><button class="btn small" id="speedReload" type="button">アプリを開き直す</button></div></div>
+      <div class="msg" id="speedNote" role="status" hidden></div>
+      <div class="err" id="overload" role="status" hidden>この端末では処理が間に合わず、音が途切れたりノイズになったりしています。空間モードを軽いもの (Pro 10 v3・Pro 13・Pro 11 v4・クロスフィードのみ など) にするか、HRTFを切ってください。</div>
+  </div>
+
   <section class="player" aria-label="再生">
     <button class="plHead" id="plHead" type="button" aria-label="再生中の画面を開く">
-      <img class="art" id="plArt" alt="" hidden><span class="art artNone" id="plArtNone" aria-hidden="true">♪</span>
+      <img class="art" id="plArt" alt="" hidden><span class="art artNone" id="plArtNone" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 4v10.55A4 4 0 1 0 14 18V8h5V4z"/></svg></span>
       <span style="min-width:0"><span class="title" id="trackTitle" style="display:block">曲が選ばれていません</span>
       <span class="sub" id="trackSub" style="display:block">手持ちの音楽ファイルを選ぶか、デモ音で試せます。</span></span>
-      <span class="open">⤢ 再生中</span>
+      <span class="open"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>再生中</span>
     </button>
-    <div class="row" id="pmDemoRow" hidden><button class="btn small" id="pmDemo" type="button">♪ デモ音で試す</button><span class="sub" style="align-self:center">曲は「♪ プレイヤー」から入れられます。</span></div>
     <div class="seek">
       <span class="num" id="tCur">0:00</span>
       <input type="range" id="seek" min="0" max="1000" value="0" step="1" aria-label="再生位置" disabled>
       <span class="num" id="tDur">0:00</span>
     </div>
     <div class="transport">
-      <button class="btn round" id="prev" aria-label="前の曲">⏮</button>
-      <button class="btn play" id="play" aria-label="再生">▶</button>
-      <button class="btn round" id="next" aria-label="次の曲">⏭</button>
+      <button class="btn round" id="prev" aria-label="前の曲"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button>
+      <button class="btn play" id="play" aria-label="再生" data-ico="play"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 5.5v13l11-6.5z"/></svg></button>
+      <button class="btn round" id="next" aria-label="次の曲"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></button>
     </div>
     <div class="row">
-      <button class="btn" id="shuf" aria-pressed="false">シャッフル: 切</button>
-      <button class="btn" id="rep" aria-pressed="false" title="押すたびに 切 → 全曲 → 1曲 と切り替わります">🔁 くり返し: 切</button>
+      <button class="btn ib" id="shuf" aria-pressed="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg><span>シャッフル: 切</span></button>
+      <button id="rep" aria-pressed="false" title="押すたびに 切 → 全曲 → 1曲 と切り替わります" class="btn ib"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M17 2l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3"/></svg><span>くり返し: 切</span></button>
     </div>
-    <div class="err" id="err" role="status" hidden></div>
-    <div class="err" id="speedWarn" role="status" hidden><span id="speedTxt"></span>
-      <div class="row"><button class="btn small" id="speedFix" type="button">音声出力を作り直す</button><button class="btn small" id="speedReload" type="button">アプリを開き直す</button></div></div>
-    <div class="msg" id="speedNote" role="status" hidden></div>
-    <div class="err" id="overload" role="status" hidden>この端末では処理が間に合わず、音が途切れたりノイズになったりしています。空間モードを軽いもの (Pro 10 v3・Pro 13・Pro 11 v4・クロスフィードのみ など) にするか、HRTFを切ってください。</div>
   </section>
 
   <section class="group" aria-label="タブの音" id="capSec" hidden>
@@ -442,18 +461,20 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
 
   <div class="np" id="np" hidden role="dialog" aria-modal="true" aria-label="再生中">
     <div class="npIn">
-      <div class="npTop"><button class="btn small" id="npClose" type="button">▼ 閉じる</button><span>再生中</span><span style="width:70px"></span></div>
+      <div class="npTop"><button class="btn small ib" id="npClose" type="button"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6"/></svg>閉じる</button><span>再生中</span><span style="width:70px"></span></div>
       <div class="npMain">
-        <img class="npArt" id="npArt" alt="" hidden><div class="npArt artNone" id="npArtNone" aria-hidden="true">♪</div>
+        <img class="npArt" id="npArt" alt="" hidden><div class="npArt artNone" id="npArtNone" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 4v10.55A4 4 0 1 0 14 18V8h5V4z"/></svg></div>
         <div class="npInfo"><div class="title" id="npTitle"></div><div class="sub" id="npSub"></div></div>
         <div class="seek"><span class="num" id="npCur">0:00</span><input type="range" id="npSeek" min="0" max="1000" value="0" step="1" aria-label="再生位置"><span class="num" id="npDur">0:00</span></div>
         <div class="transport">
-          <button class="btn round" id="npPrev" type="button" aria-label="前の曲">⏮</button>
-          <button class="btn play" id="npPlay" type="button" aria-label="再生">▶</button>
-          <button class="btn round" id="npNext" type="button" aria-label="次の曲">⏭</button>
+          <button class="btn round" id="npPrev" type="button" aria-label="前の曲"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button>
+          <button class="btn play" id="npPlay" type="button" aria-label="再生" data-ico="play"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 5.5v13l11-6.5z"/></svg></button>
+          <button class="btn round" id="npNext" type="button" aria-label="次の曲"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></button>
         </div>
-        <div class="row"><button class="btn" id="npShuf" type="button"></button><button class="btn" id="npRep" type="button"></button></div>
+        <div class="row"><button class="btn ib" id="npShuf" type="button"></button><button class="btn ib" id="npRep" type="button"></button></div>
         <div class="npMode">
+          <div id="npPreBox" hidden><div class="npLab">マイプリセット</div><div class="chips npChips" id="npPreChips" role="group" aria-label="保存したプリセット"></div></div>
+          <div class="msg" id="npAllOff" hidden>一括オフ中です (空間モードを変えても音は変わりません)。 <button class="btn small" id="npAllOffBtn" type="button">元に戻す</button></div>
           <label for="npModeSel">空間モード</label><select id="npModeSel"></select>
           <div class="seg" role="group" aria-label="原音とExoSpace" id="npSeg"><button id="npDry" type="button" aria-pressed="false">原音</button><button id="npFx" type="button" aria-pressed="true">ExoSpace</button></div>
           <div class="hint" id="npLockNote" hidden>「空間処理を必ず通す」がオンなので、原音には切り替えられません (聴き比べの欄で切れます)。</div>
@@ -463,8 +484,9 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     </div>
   </div>
   <div class="mini" id="mini" hidden>
-    <button class="miniOpen" id="miniOpen" type="button" aria-label="再生中の画面を開く"><img class="art" id="miniArt" alt="" hidden><span class="art artNone" id="miniArtNone" aria-hidden="true">♪</span><span class="miniTxt"><b id="miniTitle">曲が選ばれていません</b><span id="miniSub"></span></span></button>
-    <button class="btn round" id="miniPlay" type="button" aria-label="再生">▶</button><button class="btn round" id="miniNext" type="button" aria-label="次の曲">⏭</button>
+    <div class="miniProg" aria-hidden="true"><span id="miniBar"></span></div>
+    <button class="miniOpen" id="miniOpen" type="button" aria-label="再生中の画面を開く"><img class="art" id="miniArt" alt="" hidden><span class="art artNone" id="miniArtNone" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 4v10.55A4 4 0 1 0 14 18V8h5V4z"/></svg></span><span class="miniTxt"><b id="miniTitle">曲が選ばれていません</b><span id="miniSub"></span></span></button>
+    <button class="btn round" id="miniPlay" type="button" aria-label="再生" data-ico="play"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 5.5v13l11-6.5z"/></svg></button><button class="btn round" id="miniNext" type="button" aria-label="次の曲"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></button>
   </div>
   <div class="sheet" id="sheet" hidden><div class="sheetIn" id="sheetIn" role="dialog" aria-modal="true"></div></div>
 
@@ -10740,6 +10762,15 @@ const DB = {
 let lib = [];                 // all meta records
 let queue = []; let cur = -1; // queue items: { id } for a library track, or { url, name } for the demo
 let curUrl = null, shuffleOn = false, repeatMode = 0;   // repeat: 0 off, 1 all, 2 one
+const ICO = {"play": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"currentColor\" d=\"M8 5.5v13l11-6.5z\"/></svg>", "pause": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"currentColor\" d=\"M6.5 5h4v14h-4zm7 0h4v14h-4z\"/></svg>", "prev": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"currentColor\" d=\"M6 6h2v12H6zm3.5 6 8.5 6V6z\"/></svg>", "next": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"currentColor\" d=\"M16 6h2v12h-2zM6 18l8.5-6L6 6z\"/></svg>", "shuf": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5\"/></svg>", "rep": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M17 2l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3\"/></svg>", "rep1": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M17 2l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"1.8\" d=\"M10.8 10.4 12.4 9.2V15\"/></svg>", "note": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"currentColor\" d=\"M12 4v10.55A4 4 0 1 0 14 18V8h5V4z\"/></svg>", "exp": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7\"/></svg>", "down": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M6 9l6 6 6-6\"/></svg>"};
+function setIco(el, k) { if (el && el.dataset.ico !== k) { el.dataset.ico = k; el.innerHTML = ICO[k]; } }   // only on a change (npSync / miniSync run several times a second)
+let shufRepKey = '';
+function shufRepUi() {                             // シャッフル / くり返し: the player card and the now-playing screen
+  const k = shuffleOn + '|' + repeatMode; if (k === shufRepKey) return; shufRepKey = k;
+  const sh = ICO.shuf + '<span>シャッフル: ' + (shuffleOn ? '入' : '切') + '</span>', rp = ICO[repeatMode === 2 ? 'rep1' : 'rep'] + '<span>くり返し: ' + ['切', '全曲', '1曲'][repeatMode] + '</span>';
+  for (const id of ['shuf', 'npShuf']) { $(id).innerHTML = sh; $(id).setAttribute('aria-pressed', String(shuffleOn)); }
+  for (const id of ['rep', 'npRep']) { $(id).innerHTML = rp; $(id).setAttribute('aria-pressed', String(repeatMode > 0)); }
+}
 const fmtT = (s) => { if (!isFinite(s)) return '0:00'; s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 function showErr(msg) { const e = $('err'); e.textContent = msg || ''; e.hidden = !msg; }
 const metaOf = (id) => lib.find((m) => m.id === id);
@@ -11263,16 +11294,16 @@ async function play() {
   } catch (e) { showErr('再生できませんでした。この形式を端末が読めない可能性があります。' + (e && e.message ? ' (' + e.message + ')' : '')); }
 }
 function toggle() { if (audio.paused) play(); else audio.pause(); }
-$('shuf').onclick = () => { shuffleOn = !shuffleOn; $('shuf').setAttribute('aria-pressed', String(shuffleOn)); $('shuf').textContent = 'シャッフル: ' + (shuffleOn ? '入' : '切'); savePlayState(); };
-$('rep').onclick = () => { repeatMode = (repeatMode + 1) % 3; $('rep').setAttribute('aria-pressed', String(repeatMode > 0)); $('rep').textContent = ['🔁 くり返し: 切', '🔁 くり返し: 全曲', '🔂 くり返し: 1曲'][repeatMode]; $('rep').title = '押すたびに 切 → 全曲 → 1曲 と切り替わります'; savePlayState(); };
+$('shuf').onclick = () => { shuffleOn = !shuffleOn; shufRepUi(); savePlayState(); };
+$('rep').onclick = () => { repeatMode = (repeatMode + 1) % 3; shufRepUi(); savePlayState(); };
 
 $('play').onclick = toggle;
 $('prev').onclick = () => { const n = pickNext(-1); if (audio.currentTime > 3 || n < 0) audio.currentTime = 0; else setTrack(n, true); };
 $('next').onclick = () => { const n = pickNext(1); if (n >= 0) setTrack(n, true); };
 audio.addEventListener('ended', () => { if (repeatMode === 2) { audio.currentTime = 0; play(); return; } const n = pickNext(1); if (n >= 0) setTrack(n, true); });
 let wake = null;
-audio.addEventListener('play', async () => { $('play').textContent = '❚❚'; $('play').setAttribute('aria-label', '一時停止'); try { if (navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch (e) { /* ignore */ } });
-audio.addEventListener('pause', () => { savePlayState(); $('play').textContent = '▶'; $('play').setAttribute('aria-label', '再生'); try { if (wake) wake.release(); } catch (e) { /* ignore */ } wake = null; });
+audio.addEventListener('play', async () => { setIco($('play'), 'pause'); $('play').setAttribute('aria-label', '一時停止'); try { if (navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch (e) { /* ignore */ } });
+audio.addEventListener('pause', () => { savePlayState(); setIco($('play'), 'play'); $('play').setAttribute('aria-label', '再生'); try { if (wake) wake.release(); } catch (e) { /* ignore */ } wake = null; });
 audio.addEventListener('error', () => showErr('この曲は読み込めませんでした。mp3・aac / alac (m4a)・wav・flac を試してください。'));
 let seeking = false;
 $('seek').addEventListener('input', () => { seeking = true; if (audio.duration) $('tCur').textContent = fmtT($('seek').value / 1000 * audio.duration); });
@@ -11284,6 +11315,7 @@ setInterval(() => {
   if (!audio.paused && ++playSaveTick >= 20) { playSaveTick = 0; savePlayState(); }   // every 5 s while playing
   if (!seeking && audio.duration) { $('seek').value = Math.round(audio.currentTime / audio.duration * 1000); $('tCur').textContent = fmtT(audio.currentTime); }
   $('tDur').textContent = fmtT(audio.duration);
+  const d = audio.duration; $('miniBar').style.width = (d && isFinite(d) ? Math.min(100, audio.currentTime / d * 100) : 0) + '%';   // the thin progress line on the bottom bar
 }, 250);
 if ('mediaSession' in navigator) {
   try {
@@ -11343,11 +11375,10 @@ $('npQ').addEventListener('click', (ev) => {
 });
 function npSync() {                                // play / pause, place, shuffle / repeat, mode, 原音 / ExoSpace
   if ($('np').hidden) return;
-  $('npPlay').textContent = audio.paused ? '▶' : '❚❚'; $('npPlay').setAttribute('aria-label', audio.paused ? '再生' : '一時停止');
+  setIco($('npPlay'), audio.paused ? 'play' : 'pause'); $('npPlay').setAttribute('aria-label', audio.paused ? '再生' : '一時停止');
   if (!npSeeking && audio.duration) { $('npSeek').value = Math.round(audio.currentTime / audio.duration * 1000); $('npCur').textContent = fmtT(audio.currentTime); }
   $('npDur').textContent = fmtT(audio.duration); $('npSeek').disabled = !audio.duration;
-  $('npShuf').textContent = $('shuf').textContent; $('npShuf').setAttribute('aria-pressed', $('shuf').getAttribute('aria-pressed'));
-  $('npRep').textContent = $('rep').textContent; $('npRep').setAttribute('aria-pressed', $('rep').getAttribute('aria-pressed'));
+  shufRepUi();
   if ($('npModeSel').options.length !== $('mode').options.length) $('npModeSel').innerHTML = $('mode').innerHTML;
   if (document.activeElement !== $('npModeSel')) $('npModeSel').value = S.mode;
   $('npDry').setAttribute('aria-pressed', String(!!S.bypass)); $('npFx').setAttribute('aria-pressed', String(!S.bypass));
@@ -11364,7 +11395,7 @@ function npClose(fromHistory) {
   if ($('np').hidden) return;
   $('np').hidden = true; document.documentElement.style.overflow = '';
   if (!fromHistory && history.state && history.state.np) { try { history.back(); } catch (e) { /* ignore */ } }
-  $('plHead').focus();
+  (PM_MQ.matches ? $('miniOpen') : $('plHead')).focus();
 }
 window.addEventListener('popstate', () => { if (!$('np').hidden) npClose(true); });
 document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !$('np').hidden && $('sheet').hidden) npClose(); });
@@ -11378,6 +11409,9 @@ $('npDry').onclick = () => { $('segDry').onclick(); npSync(); }; $('npFx').oncli
 setInterval(npSync, 250);
 
 // ---- player mode (phones): the library as the page + a small player at the bottom; 「音の設定」 shows the rest ---------------
+// warnings / the demo button sit in one box above the player: the box is hidden when all of them are (no empty gap)
+{ const box = $('appAlerts'), sync = () => { const v = [...box.children].some((c) => !c.hidden); if (box.hidden === v) box.hidden = !v; };
+  const mo = new MutationObserver(sync); for (const c of box.children) mo.observe(c, { attributes: true, attributeFilter: ['hidden'] }); sync(); }
 const PM_MQ = window.matchMedia('(max-width: 999px)');
 if (S.playerMode === undefined) { S.playerMode = !CAN_SHARE; save(); }   // a phone starts as a player
 function pmOn() { return !!S.playerMode && PM_MQ.matches; }
@@ -11388,7 +11422,7 @@ function pmApply() {
   $('pmPlayer').setAttribute('aria-pressed', String(on)); $('pmSettings').setAttribute('aria-pressed', String(!on && !fx && !pre));
   $('pmFx').setAttribute('aria-pressed', String(fx)); $('pmPre').setAttribute('aria-pressed', String(pre));
   if (on) $('libDet').open = true; else $('libDet').open = !S.libClosed;
-  $('mini').hidden = !on; miniSync(); miniTrack(); pmDemoUi();
+  $('mini').hidden = !PM_MQ.matches; miniSync(); miniTrack(); pmDemoUi();
 }
 // on a phone's 「音の設定」 with no songs yet: the demo is one tap away (the library and its buttons are on the player tab)
 function pmDemoUi() { $('pmDemoRow').hidden = !(document.body.classList.contains('pm-set') && !lib.length && cur < 0); }
@@ -11396,11 +11430,11 @@ $('pmDemo').onclick = () => { $('demo').onclick(); pmDemoUi(); };
 function miniTrack() { if ($('mini').hidden) return; showArt($('miniArt'), $('miniArtNone'), npArtFor(queue[cur])); $('miniTitle').textContent = $('trackTitle').textContent; }
 function miniSync() {
   if ($('mini').hidden) return;
-  $('miniPlay').textContent = audio.paused ? '▶' : '❚❚'; $('miniPlay').setAttribute('aria-label', audio.paused ? '再生' : '一時停止');
+  setIco($('miniPlay'), audio.paused ? 'play' : 'pause'); $('miniPlay').setAttribute('aria-label', audio.paused ? '再生' : '一時停止');
   // a warning from the player (wrong speed, too heavy, cannot play) would be hidden with it: say so here
   const w = ['err', 'speedWarn', 'overload'].map((id) => $(id)).find((e) => !e.hidden);
   const sub = $('miniSub'); sub.classList.toggle('warn', !!w);
-  sub.textContent = w ? '⚠ ' + (w.id === 'err' ? w.textContent : w.id === 'overload' ? '処理が重すぎます (音の設定で確認)' : '再生速度がずれています (音の設定で確認)') : $('trackSub').textContent;
+  sub.textContent = w ? '⚠ ' + (w.id === 'err' ? w.textContent : w.id === 'overload' ? '処理が重すぎます (画面の上に詳しく出ています)' : '再生速度がずれています (画面の上で直せます)') : $('trackSub').textContent;
 }
 $('pmPlayer').onclick = () => { S.playerMode = true; S.pmFx = false; S.pmPre = false; save(); pmApply(); window.scrollTo(0, 0); };
 $('pmSettings').onclick = () => { S.playerMode = false; S.pmFx = false; S.pmPre = false; save(); pmApply(); window.scrollTo(0, 0); };
@@ -12572,6 +12606,12 @@ function renderPresets() {
     b.onclick = () => applyPreset(p); box.append(b);
   }
   $('presetMore').hidden = !presets.items.some((p) => p.id === presets.active);
+  const nb = $('npPreChips'); nb.innerHTML = '';     // the same presets on the now-playing screen: one tap, names only, one scrolling row
+  for (const p of presets.items) {
+    const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-pressed', String(p.id === presets.active)); b.textContent = p.name;
+    b.onclick = () => { applyPreset(p); npSync(); }; nb.append(b);
+  }
+  $('npPreBox').hidden = !presets.items.length;
 }
 $('presetAdd').onclick = () => askName('プリセットの名前', '', (name) => {
   const snap = snapshotSound(), p = { id: 'p_' + Date.now(), name, t: Date.now(), s: snap.s, eqText: snap.eqText };
@@ -12593,10 +12633,12 @@ function allOffUi() {
   $('allOffMsg').textContent = off ? 'いまは一括オフ中です。空間モード・クロスフィード・真空管・EX・昼夜・季節が止まっています (設定は残っています)。もう一度押すと元に戻ります。'
     : '空間モード・クロスフィード・真空管・EX・昼夜・季節を、設定はそのままにまとめて止めます。もう一度押すと元に戻ります。EQ・HRTF・音量はそのままです。';
   const pb = $('pmPreT'); if (pb) pb.textContent = off ? '一括オフ中' : 'プリセット・\u200b背景';
+  $('npAllOff').hidden = !off;
   const jb = document.getElementById('jumpPre'); if (jb) jb.textContent = off ? 'プリセット (一括オフ中)' : 'プリセット';
   fxBadge();
 }
 $('allOn').onclick = () => { S.allOff = !S.allOff; save(); allOffUi(); pushParams(); updateStatus(); };
+$('npAllOffBtn').onclick = () => { if (S.allOff) $('allOn').onclick(); npSync(); };
 allOffUi();
 renderPresets();
 
