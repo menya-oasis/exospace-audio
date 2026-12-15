@@ -159,6 +159,10 @@ input[type=range] { width: 100%; min-width: 0; accent-color: var(--wall); height
 .np .npArt { display: block; width: 100%; max-width: min(100%, 440px); aspect-ratio: 1; margin: 0 auto; border-radius: 12px; object-fit: cover; background: var(--line); font-size: 64px; }
 .np .npInfo .title { font-size: 20px; }
 .np .npInfo { text-align: center; }
+.np .npHead { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; flex: 1 1 auto; padding-left: 8px; }
+.np .npFxTag { display: inline-block; min-width: 0; max-width: 100%; padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 12px; font-weight: 700; letter-spacing: .04em; line-height: 1.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.np .npFxTag.on { color: var(--ink); border-color: var(--ink); }
+.np .npFxTag:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .np .btn.play { width: 72px; height: 72px; font-size: 24px; }
 .np .btn.round { width: 52px; height: 52px; }
 .np .npMode { border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 8px; }
@@ -470,7 +474,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
 
   <div class="np" id="np" hidden role="dialog" aria-modal="true" aria-label="再生中">
     <div class="npIn">
-      <div class="npTop"><button class="btn small ib" id="npClose" type="button"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6"/></svg>閉じる</button><span>再生中</span><span style="width:70px"></span></div>
+      <div class="npTop"><button class="btn small ib" id="npClose" type="button"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6"/></svg>閉じる</button><div class="npHead"><span>再生中</span><button class="npFxTag" id="npFxTag" type="button" aria-label="空間モードの設定へ移動"></button></div></div>
       <div class="npMain">
         <img class="npArt" id="npArt" alt="" hidden><div class="npArt artNone" id="npArtNone" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 4v10.55A4 4 0 1 0 14 18V8h5V4z"/></svg></div>
         <div class="npInfo"><div class="title" id="npTitle"></div><div class="sub" id="npSub"></div></div>
@@ -11641,7 +11645,11 @@ function npSync() {                                // play / pause, place, shuff
   if (document.activeElement !== $('npModeSel')) $('npModeSel').value = S.mode;
   $('npDry').setAttribute('aria-pressed', String(!!S.bypass)); $('npFx').setAttribute('aria-pressed', String(!S.bypass));
   $('npLockNote').hidden = !S.lockFx; $('npDry').disabled = !!S.lockFx;
+  const tag = $('npFxTag'), mn = ((MODES[S.mode] || {}).name || S.mode).replace(/ \(試験中\)$/, ''), dry = S.allOff ? '一括オフ中' : S.bypass ? '原音' : '';
+  tag.textContent = dry ? dry : mn; tag.classList.toggle('on', !dry);   // what is sounding: 「原音」 / 「一括オフ中」, or the 空間モード
+  tag.title = dry ? (S.allOff ? '空間とエフェクトを一括オフにしています' : 'ExoSpace を通さない原音で鳴らしています') + ' (' + mn + ')' : '空間モード: ' + mn;
 }
+$('npFxTag').onclick = () => { const t = $('npModeSel'); t.scrollIntoView({ behavior: 'smooth', block: 'center' }); t.focus({ preventScroll: true }); };
 let npSeeking = false;
 function npOpen() {
   if (!$('np').hidden) return;
