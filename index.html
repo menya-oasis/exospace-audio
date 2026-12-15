@@ -189,6 +189,7 @@ input[type=range] { width: 100%; min-width: 0; accent-color: var(--wall); height
 .pmSeg { display: inline-grid; grid-template-columns: repeat(4, auto); border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
 .pmSeg button { border: 0; background: transparent; color: inherit; padding: 5px 9px; min-height: 34px; font: inherit; font-size: 13px; white-space: nowrap; }
 .pmSeg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+@media (max-width: 470px) { .pmSeg .ic { display: none; } }
 .tabs .pmOnly { display: none; }
 .mini { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; background: var(--surface); border-top: 1px solid var(--line);
   display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center;
@@ -219,9 +220,12 @@ body.pm #libSec.is-empty #libImport { display: flex; margin: 10px 0 4px; }
 #libSec.is-empty #libQ, #libSec.is-empty #libSongOpts { display: none; }
 /* phones on 「音の設定」: the library is the player tab's page, so it is not repeated above the settings */
 @media (max-width: 999px) { body.pm-set #libSec { display: none; } body.pm-set:not(.pm-fx) #fxSec { display: none; } body.pm-fx .app > section:not(.player):not(#fxSec) { display: none; }
-  body.pm-set:not(.pm-pre) #presetSec { display: none; } body.pm-pre .app > section:not(.player):not(#presetSec) { display: none; }
-  .pmSeg { display: grid; width: 100%; grid-template-columns: repeat(4, minmax(0, 1fr)); } .pmSeg button { padding: 5px 2px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; } }
+  body.pm-set:not(.pm-pre) #presetSec { display: none; } body.pm-pre .app > section:not(.player):not(#presetSec):not(#colorSec) { display: none; }
+  body.pm-set:not(.pm-pre) #colorSec { display: none; }
+  .pmSeg { display: grid; width: 100%; grid-template-columns: auto auto auto minmax(0, 1fr); } .pmSeg button { padding: 5px 8px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; } }
 #pmDemoRow { margin-top: -4px; }
+@media (max-width: 420px) { .pmSeg button { font-size: 11px; letter-spacing: -0.03em; } }
+@media (max-width: 380px) { .pmSeg button { font-size: 10px; letter-spacing: -0.04em; } }
 .libSum { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; }
 .libSum::-webkit-details-marker { display: none; }
 .libSum h2 { margin: 0; }
@@ -332,7 +336,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
 <div class="app">
   <header>
     <h1>ExoSpace Mobile</h1>
-    <div class="pmSeg" id="pmSeg" role="group" aria-label="画面"><button type="button" id="pmPlayer" aria-pressed="false">♪ プレイヤー</button><button type="button" id="pmSettings" aria-pressed="true">⚙ 音の設定</button><button type="button" id="pmFx" aria-pressed="false">✨ エフェクト</button><button type="button" id="pmPre" aria-pressed="false">★ プリセット</button></div>
+    <div class="pmSeg" id="pmSeg" role="group" aria-label="画面"><button type="button" id="pmPlayer" aria-pressed="false"><span class="ic">♪ </span>プレイヤー</button><button type="button" id="pmSettings" aria-pressed="true"><span class="ic">⚙ </span>音の設定</button><button type="button" id="pmFx" aria-pressed="false"><span class="ic">✨ </span>エフェクト</button><button type="button" id="pmPre" aria-pressed="false"><span class="ic">★ </span><span id="pmPreT">プリセット・背景</span></button></div>
     <div class="hdr-r"><div class="status num" id="status">未起動</div><a class="applink" id="asmrLink" href="./asmr.html">ExoSpace ASMR へ →</a></div>
   </header>
 
@@ -792,7 +796,8 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     <div id="headBox"></div>
   </section>
 
-  <section class="group" aria-label="表示の色">
+  <section class="group" aria-label="表示の色" id="colorSec">
+    <h2>カラー (背景)</h2>
     <div class="sw"><div class="t"><b>プレイヤーの色 (背景)</b><span id="themeTxt"></span></div></div>
     <div class="swatches" id="themeSw" role="group" aria-label="背景色の候補"></div>
     <div class="ctl"><label for="themeCustom">好きな色にする</label><output id="themeCustomTxt"></output>
@@ -11437,7 +11442,7 @@ pmApply();
   window.addEventListener('resize', () => { if (app.classList.contains('two') && app.style.getPropertyValue('--colLw')) restore(); });
   // jump bar for the right column (a long page on a computer): click a section name to go straight there
   const nav = document.createElement('nav'); nav.id = 'jumpNav'; nav.setAttribute('aria-label', '設定の項目へ移動');
-  const JUMPS = [['再生', 'section.player'], ['プリセット', '#presetSec'], ['モード', 'section[aria-label="モード"]'], ['空間', '#spaceSec'], ['クロスフィード', '#bauerSec'], ['EQ・HRTF', '#postSec'],
+  const JUMPS = [['再生', 'section.player'], ['プリセット', '#presetSec'], ['背景', '#colorSec'], ['モード', 'section[aria-label="モード"]'], ['空間', '#spaceSec'], ['クロスフィード', '#bauerSec'], ['EQ・HRTF', '#postSec'],
     ['エフェクト', '#fxSec'], ['頭の大きさ', '#headSec'], ['出力', 'section[aria-label="出力"]'], ['詳細', 'section[aria-label="詳細"]']];
   const jumpEls = []; let jumpHold = 0;
   for (const [label, sel] of JUMPS) {
@@ -12527,7 +12532,7 @@ $('pcFile').onchange = async (ev) => {
 // Kept under LS + '-presets', so the settings file takes them along. The HRTF file and the head size are the listener's
 // own and stay shared; what belongs to this screen or this device (layout, PC devices, upsampling) is never switched.
 const LS_PRESETS = LS + '-presets';
-const PRESET_SKIP = new Set(['playerMode', 'pmFx', 'pmPre', 'allOff', 'libClosed', 'easyClosed', 'lockFx', 'bypass', 'upsample', 'outBuf', 'pc_in', 'pc_out', 'protoOk', 'room_rt',
+const PRESET_SKIP = new Set(['playerMode', 'pmFx', 'pmPre', 'themeBg', 'allOff', 'libClosed', 'easyClosed', 'lockFx', 'bypass', 'upsample', 'outBuf', 'pc_in', 'pc_out', 'protoOk', 'room_rt',
   'cer15', 'roomPc4', 'hrName', 'head_a', 'headOn', '_hrEars']);
 let presets = { active: '', items: [] };
 try { const p = JSON.parse(localStorage.getItem(LS_PRESETS) || 'null'); if (p && Array.isArray(p.items)) presets = { active: p.active || '', items: p.items.filter((x) => x && x.id && x.s) }; } catch (e) { /* none */ }
@@ -12582,7 +12587,7 @@ function allOffUi() {
   const off = !!S.allOff; $('allOn').setAttribute('aria-pressed', String(off)); document.querySelector('.allOffSw').classList.toggle('isOff', off);
   $('allOffMsg').textContent = off ? 'いまは一括オフ中です。空間モード・クロスフィード・真空管・EX・昼夜・季節が止まっています (設定は残っています)。もう一度押すと元に戻ります。'
     : '空間モード・クロスフィード・真空管・EX・昼夜・季節を、設定はそのままにまとめて止めます。もう一度押すと元に戻ります。EQ・HRTF・音量はそのままです。';
-  const pb = $('pmPre'); if (pb) pb.textContent = off ? '★ 一括オフ中' : '★ プリセット';
+  const pb = $('pmPreT'); if (pb) pb.textContent = off ? '一括オフ中' : 'プリセット・背景';
   const jb = document.getElementById('jumpPre'); if (jb) jb.textContent = off ? 'プリセット (一括オフ中)' : 'プリセット';
   fxBadge();
 }
