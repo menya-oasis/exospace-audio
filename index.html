@@ -141,7 +141,9 @@ input[type=range] { width: 100%; min-width: 0; accent-color: var(--wall); height
 .lib .tr button.del { border: 0; background: transparent; color: var(--muted); width: 40px; min-height: 44px; font-size: 18px; }
 .lib .tr .acts { display: flex; align-items: center; }
 .lib .tr button.mv { border: 0; background: transparent; color: var(--muted); width: 34px; min-height: 44px; font-size: 15px; }
-.lib .tr .tt .fav { color: var(--wall); margin-right: 4px; }
+.lib .tr button.star { border: 0; background: transparent; color: var(--muted); width: 40px; min-height: 44px; padding: 0; display: grid; place-items: center; }
+.lib .tr button.star .ico, .np .npStar .ico { width: 22px; height: 22px; }
+.lib .tr button.star[aria-pressed="true"], .np .npStar[aria-pressed="true"] { color: var(--wall); }
 .lib .tr .no { color: var(--muted); font-family: var(--font-num); font-size: 12px; margin-right: 6px; }
 .tabs { display: flex; gap: 6px; overflow-x: auto; margin: 8px 0 2px; padding-bottom: 2px; }
 .tabs button { flex: none; border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 999px; padding: 6px 13px; min-height: 38px; font: inherit; font-size: 13px; }
@@ -158,6 +160,9 @@ input[type=range] { width: 100%; min-width: 0; accent-color: var(--wall); height
 .np .npMain { display: grid; gap: 14px; align-content: start; }
 .np .npArt { display: block; width: 100%; max-width: min(100%, 440px); aspect-ratio: 1; margin: 0 auto; border-radius: 12px; object-fit: cover; background: var(--line); font-size: 64px; }
 .np .npInfo .title { font-size: 20px; }
+.np .npTitleRow { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 4px; }
+.np .npStar { border: 0; background: transparent; color: var(--muted); width: 44px; height: 44px; padding: 0; display: grid; place-items: center; border-radius: 50%; cursor: pointer; }
+.np .npStar:focus-visible, .lib .tr button.star:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 .np .npInfo { text-align: center; }
 .np .npHead { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; flex: 1 1 auto; padding-left: 8px; }
 .np .npFxTag { display: inline-block; min-width: 0; max-width: 100%; padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 12px; font-weight: 700; letter-spacing: .04em; line-height: 1.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
@@ -477,7 +482,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       <div class="npTop"><button class="btn small ib" id="npClose" type="button"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6"/></svg>閉じる</button><div class="npHead"><span>再生中</span><button class="npFxTag" id="npFxTag" type="button" aria-label="空間モードの設定へ移動"></button></div></div>
       <div class="npMain">
         <img class="npArt" id="npArt" alt="" hidden><div class="npArt artNone" id="npArtNone" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 4v10.55A4 4 0 1 0 14 18V8h5V4z"/></svg></div>
-        <div class="npInfo"><div class="title" id="npTitle"></div><div class="sub" id="npSub"></div></div>
+        <div class="npInfo"><div class="npTitleRow"><span aria-hidden="true"></span><div class="title" id="npTitle"></div><button class="npStar" id="npStar" type="button" aria-pressed="false" aria-label="お気に入り" hidden></button></div><div class="sub" id="npSub"></div></div>
         <div class="seek"><span class="num" id="npCur">0:00</span><input type="range" id="npSeek" min="0" max="1000" value="0" step="1" aria-label="再生位置"><span class="num" id="npDur">0:00</span></div>
         <div class="transport">
           <button class="btn round" id="npPrev" type="button" aria-label="前の曲"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button>
@@ -10958,7 +10963,7 @@ const DB = {
 let lib = [];                 // all meta records
 let queue = []; let cur = -1; // queue items: { id } for a library track, or { url, name } for the demo
 let curUrl = null, shuffleOn = false, repeatMode = 0;   // repeat: 0 off, 1 all, 2 one
-const ICO = {"play": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"currentColor\" d=\"M8 5.5v13l11-6.5z\"/></svg>", "pause": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"currentColor\" d=\"M6.5 5h4v14h-4zm7 0h4v14h-4z\"/></svg>", "prev": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"currentColor\" d=\"M6 6h2v12H6zm3.5 6 8.5 6V6z\"/></svg>", "next": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"currentColor\" d=\"M16 6h2v12h-2zM6 18l8.5-6L6 6z\"/></svg>", "shuf": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5\"/></svg>", "rep": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M17 2l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3\"/></svg>", "rep1": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M17 2l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M10.8 10.4 12.4 9.2V15\"/></svg>", "note": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"currentColor\" d=\"M12 4v10.55A4 4 0 1 0 14 18V8h5V4z\"/></svg>", "exp": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7\"/></svg>", "down": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M6 9l6 6 6-6\"/></svg>"};
+const ICO = {"star": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linejoin=\"round\" d=\"M12 3.5l2.55 5.35 5.9.75-4.33 4.05 1.1 5.85L12 16.65 6.78 19.5l1.1-5.85L3.55 9.6l5.9-.75z\"/></svg>", "starOn": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"currentColor\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linejoin=\"round\" d=\"M12 3.5l2.55 5.35 5.9.75-4.33 4.05 1.1 5.85L12 16.65 6.78 19.5l1.1-5.85L3.55 9.6l5.9-.75z\"/></svg>", "play": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"currentColor\" d=\"M8 5.5v13l11-6.5z\"/></svg>", "pause": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"currentColor\" d=\"M6.5 5h4v14h-4zm7 0h4v14h-4z\"/></svg>", "prev": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"currentColor\" d=\"M6 6h2v12H6zm3.5 6 8.5 6V6z\"/></svg>", "next": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"currentColor\" d=\"M16 6h2v12h-2zM6 18l8.5-6L6 6z\"/></svg>", "shuf": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5\"/></svg>", "rep": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M17 2l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3\"/></svg>", "rep1": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M17 2l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3\"/><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M10.8 10.4 12.4 9.2V15\"/></svg>", "note": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"currentColor\" d=\"M12 4v10.55A4 4 0 1 0 14 18V8h5V4z\"/></svg>", "exp": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7\"/></svg>", "down": "<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M6 9l6 6 6-6\"/></svg>"};
 function setIco(el, k) { if (el && el.dataset.ico !== k) { el.dataset.ico = k; el.innerHTML = ICO[k]; } }   // only on a change (npSync / miniSync run several times a second)
 let shufRepKey = '';
 function shufRepUi() {                             // シャッフル / くり返し: the player card and the now-playing screen
@@ -11205,14 +11210,14 @@ function trackRow(m, i, opt) {                     // one song: tap to play from
   const go = document.createElement('button'); go.className = 'go'; go.dataset.i = i;
   const tt = document.createElement('span'); tt.className = 'tt';
   if (opt && opt.no && m.track) { const n = document.createElement('span'); n.className = 'no'; n.textContent = (m.disc > 1 ? m.disc + '-' : '') + m.track; tt.append(n); }
-  if (m.fav) { const f = document.createElement('span'); f.className = 'fav'; f.textContent = '★'; f.setAttribute('aria-label', 'お気に入り'); tt.append(f); }
   tt.append(titleOf(m));
   const ts = document.createElement('span'); ts.className = 'ts'; ts.textContent = opt && opt.sub ? opt.sub(m) : subOf(m);
   go.append(tt, ts);
   const acts = document.createElement('span'); acts.className = 'acts';
   if (opt && opt.move) for (const [d, t] of [[-1, '↑'], [1, '↓']]) { const b = document.createElement('button'); b.className = 'mv'; b.dataset.mv = d; b.dataset.i = i; b.textContent = t; b.setAttribute('aria-label', titleOf(m) + (d < 0 ? ' を上へ' : ' を下へ')); acts.append(b); }
   const mo = document.createElement('button'); mo.className = 'del'; mo.dataset.menu = m.id; mo.dataset.i = i; mo.textContent = '⋯'; mo.setAttribute('aria-label', titleOf(m) + ' のメニュー');
-  acts.append(mo); row.append(go, acts); return row;
+  const st = document.createElement('button'); st.type = 'button'; st.className = 'star'; st.dataset.fav = m.id; starUi(st, m, titleOf(m) + ' をお気に入り');
+  acts.append(st, mo); row.append(go, acts); return row;
 }
 function headHtml(title, sub, art, btns) {
   return `<div class="lhead"><button class="btn small" type="button" data-back="1" style="justify-self:start">← 戻る</button>`
@@ -11249,7 +11254,7 @@ function renderLib() {
       }
     }
     else if (o.type === 'folder') head.innerHTML = headHtml(o.key, all.length + ' 曲', null, [['play', '▶ すべて再生'], ['shuf', 'シャッフル'], ['qnext', '⤴ 次に再生'], ['addlist', 'プレイリストに追加'], ['delall', 'フォルダーの曲を消す']]);
-    else if (o.type === 'fav') head.innerHTML = headHtml('★ お気に入り', all.length + ' 曲 (曲の「⋯」から入れたり外したりできます)', null, [['play', '▶ すべて再生'], ['shuf', 'シャッフル'], ['qnext', '⤴ 次に再生']]);
+    else if (o.type === 'fav') head.innerHTML = headHtml('★ お気に入り', all.length + ' 曲 (曲の ☆ で入れたり外したりできます)', null, [['play', '▶ すべて再生'], ['shuf', 'シャッフル'], ['qnext', '⤴ 次に再生']]);
     else { const pl = playlists.find((x) => x.id === o.key); if (!pl) { libOpen = null; return renderLib(); }
       head.innerHTML = headHtml(pl.name, all.length + ' 曲 (↑ ↓ で並べ替え)', null, [['play', '▶ すべて再生'], ['shuf', 'シャッフル'], ['qnext', '⤴ 次に再生'], ['rename', '名前を変える'], ['dellist', 'プレイリストを消す']]); }
     fillArt(head);
@@ -11341,7 +11346,17 @@ function addToList(ids) {                         // which playlist: an existing
   items.unshift(['＋ 新しいプレイリストを作って入れる', () => { askName('新しいプレイリスト', '', async (nm) => { const pl = { name: nm, ids: ids.slice(), t: Date.now() }; await savePl(pl); libMsg(`「${nm}」を作って ${n} 曲入れました。`); renderLib(); }); return true; }]);
   sheet('プレイリストに追加', what, items);
 }
-async function setFav(m, on) { m.fav = on; m.favT = on ? Date.now() : 0; try { await DB.putMeta(m); } catch (e) { /* ignore */ } renderLib(); }
+function starUi(b, m, label) { if (!b) return; const on = !!(m && m.fav); setIco(b, on ? 'starOn' : 'star'); b.setAttribute('aria-pressed', String(on)); if (label) b.setAttribute('aria-label', label); b.title = on ? 'お気に入りから外す' : 'お気に入りに入れる'; }
+function npStarSync() {                            // the ☆ beside the title on the now-playing screen (library songs only)
+  const b = $('npStar'), q = queue[cur], m = q && q.id !== undefined ? metaOf(q.id) : null;
+  b.hidden = !m; if (m) { b.dataset.fav = m.id; starUi(b, m, titleOf(m) + ' をお気に入り'); }
+}
+async function setFav(m, on) {
+  m.fav = on; m.favT = on ? Date.now() : 0; try { await DB.putMeta(m); } catch (e) { /* ignore */ }
+  if (libOpen && libOpen.type === 'fav' || !libOpen && libTab === 'lists') renderLib();   // (that list, or its count, changes)
+  else for (const b of $('libList').querySelectorAll(`button[data-fav="${m.id}"]`)) starUi(b, m);
+  npStarSync();
+}
 async function removeTracks(ids) {                 // from the library (and from the queue and the playlists); the original files stay
   const set = new Set(ids), playingGone = queue[cur] && set.has(queue[cur].id), curQid = queue[cur] && queue[cur]._qid;
   try { await DB.delMany(ids); } catch (e) { libMsg('消せませんでした。'); return; }
@@ -11373,8 +11388,9 @@ function songMenu(m, i) {
   sheet(titleOf(m), [m.artist, m.album, m.folder].filter(Boolean).join(' · '), items);
 }
 $('libList').addEventListener('click', async (ev) => {
-  const op = ev.target.closest('[data-open]'), go = ev.target.closest('button.go'), mn = ev.target.closest('button[data-menu]'), mv = ev.target.closest('button[data-mv]');
-  if (op) openView(op.dataset.open, op.dataset.open === 'list' ? Number(op.dataset.key) : op.dataset.key);
+  const op = ev.target.closest('[data-open]'), go = ev.target.closest('button.go'), mn = ev.target.closest('button[data-menu]'), mv = ev.target.closest('button[data-mv]'), fv = ev.target.closest('button[data-fav]');
+  if (fv) { const m = metaOf(+fv.dataset.fav); if (m) setFav(m, !m.fav); }
+  else if (op) openView(op.dataset.open, op.dataset.open === 'list' ? Number(op.dataset.key) : op.dataset.key);
   else if (go) startQueue(shownList, +go.dataset.i, true);
   else if (mn) { const m = metaOf(+mn.dataset.menu); if (m) songMenu(m, +mn.dataset.i); }
   else if (mv && libOpen && libOpen.type === 'list') {
@@ -11630,7 +11646,7 @@ function npTrack() {                               // the song changed (or the q
   $('npTitle').textContent = $('trackTitle').textContent;
   const m = q && q.id !== undefined ? metaOf(q.id) : null;
   $('npSub').textContent = m ? [m.artist, m.album].filter(Boolean).join(' · ') : (q ? q.name ? 'デモ' : '' : '');
-  npQueue();
+  npStarSync(); npQueue();
 }
 function npQueue() {
   const box = $('npQ'); box.innerHTML = '';
@@ -11677,6 +11693,7 @@ function npSync() {                                // play / pause, place, shuff
   tag.textContent = dry ? dry : mn; tag.classList.toggle('on', !dry);   // what is sounding: 「原音」 / 「一括オフ中」, or the 空間モード
   tag.title = dry ? (S.allOff ? '空間とエフェクトを一括オフにしています' : 'ExoSpace を通さない原音で鳴らしています') + ' (' + mn + ')' : '空間モード: ' + mn;
 }
+$('npStar').onclick = () => { const m = metaOf(+$('npStar').dataset.fav); if (m) setFav(m, !m.fav); };
 $('npFxTag').onclick = () => { const t = $('npModeSel'); t.scrollIntoView({ behavior: 'smooth', block: 'center' }); t.focus({ preventScroll: true }); };
 let npSeeking = false;
 function npOpen() {
