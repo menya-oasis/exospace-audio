@@ -27,9 +27,11 @@
     var surface = dark ? mix(bg, '#ffffff', 0.06) : (lum > 0.93 ? mix(bg, '#000000', 0.04) : mix(bg, '#ffffff', 0.45));
     return [bg, surface, ink, mix(ink, bg, 0.42), mix(ink, bg, dark ? 0.84 : 0.82), dark ? 1 : 0];
   }
+  function lum(h) { var c = rgb(h).map(function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; }
+  function contrast(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
   function meta(c) { var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', c); }
   function apply(id) {
-    var r = document.documentElement, st = r.style, keys = ['--bg', '--surface', '--ink', '--muted', '--line', '--on', '--on-ink'], t = null;
+    var r = document.documentElement, st = r.style, keys = ['--bg', '--surface', '--ink', '--muted', '--line', '--on', '--on-ink', '--wall'], t = null;
     if (id && id !== 'auto') { if (P[id]) t = P[id].slice(1); else if (/^#[0-9a-f]{6}$/i.test(id)) t = derive(id); }
     if (!t) {
       keys.forEach(function (k) { st.removeProperty(k); });
@@ -39,6 +41,8 @@
     }
     st.setProperty('--bg', t[0]); st.setProperty('--surface', t[1]); st.setProperty('--ink', t[2]); st.setProperty('--muted', t[3]); st.setProperty('--line', t[4]);
     st.setProperty('--on', t[2]); st.setProperty('--on-ink', t[0]);
+    st.removeProperty('--wall');
+    if (contrast(t[5] ? '#5cb9d6' : '#1d6a86', t[0]) < 3) st.setProperty('--wall', t[2]);   // the accent (toggles, the playing title, the seek bar) must not sink into the chosen background
     r.setAttribute('data-theme', t[5] ? 'dark' : 'light'); meta(t[0]);
   }
   window.exoTheme = { P: P, apply: apply, derive: derive };
@@ -71,7 +75,7 @@
   --ink: #17201d;
   --muted: #5d6a65;
   --line: #cfd5cf;
-  --wall: #1d6a86;
+  --wall: #1d6a86; --danger: #b3261e;
   --floor: #bf5b25;
   --on: #17201d;
   --on-ink: #f8f9f6;
@@ -83,13 +87,13 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #0f1514; --surface: #172120; --ink: #e7ede9; --muted: #92a19a; --line: #2b3a37;
-    --wall: #5cb9d6; --floor: #ee9358; --on: #e7ede9; --on-ink: #0f1514; --warn-bg: #3b3317; --warn-ink: #ecdca4;
+    --wall: #5cb9d6; --danger: #ff8a80; --floor: #ee9358; --on: #e7ede9; --on-ink: #0f1514; --warn-bg: #3b3317; --warn-ink: #ecdca4;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --bg: #0f1514; --surface: #172120; --ink: #e7ede9; --muted: #92a19a; --line: #2b3a37;
-  --wall: #5cb9d6; --floor: #ee9358; --on: #e7ede9; --on-ink: #0f1514; --warn-bg: #3b3317; --warn-ink: #ecdca4;
+  --wall: #5cb9d6; --danger: #ff8a80; --floor: #ee9358; --on: #e7ede9; --on-ink: #0f1514; --warn-bg: #3b3317; --warn-ink: #ecdca4;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -200,7 +204,7 @@ input[type=range] { width: 100%; min-width: 0; accent-color: var(--wall); height
 .miniTxt { min-width: 0; }
 .miniTxt b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
 .miniTxt span { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.miniTxt span.warn { color: #b3261e; }
+.miniTxt span.warn { color: var(--danger); }
 .mini .btn.round { width: 46px; height: 46px; }
 .mini #miniPlay { background: var(--on); color: var(--on-ink); border-color: var(--on); }
 body.pm { padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
@@ -261,7 +265,7 @@ body.pm #libSec.is-empty #libImport { display: flex; margin: 10px 0 4px; }
 .sheetIn .st { font-weight: 700; overflow-wrap: anywhere; }
 .sheetIn .ss { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; margin-top: -4px; }
 .sheetIn .btn { width: 100%; text-align: left; }
-.sheetIn .btn.danger { color: #b3261e; border-color: #b3261e; }
+.sheetIn .btn.danger { color: var(--danger); border-color: var(--danger); }
 .sheetIn input[type="text"] { width: 100%; min-height: 44px; background: var(--bg); color: inherit; border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; font: inherit; }
 .row button[aria-pressed=true] { background: var(--on); color: var(--on-ink); }
 .row .btn { flex: 1 1 auto; }
@@ -337,7 +341,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
 <div class="app">
   <header>
     <h1>ExoSpace Mobile</h1>
-    <div class="pmSeg" id="pmSeg" role="group" aria-label="画面"><button type="button" id="pmPlayer" aria-pressed="false"><span class="ic">♪ </span>プレイヤー</button><button type="button" id="pmSettings" aria-pressed="true"><span class="ic">⚙ </span>音の設定</button><button type="button" id="pmFx" aria-pressed="false"><span class="ic">✨ </span>エフェクト</button><button type="button" id="pmPre" aria-pressed="false"><span class="ic">★ </span><span id="pmPreT">プリセット・背景</span></button></div>
+    <div class="pmSeg" id="pmSeg" role="group" aria-label="画面"><button type="button" id="pmPlayer" aria-pressed="false"><span class="ic">♪ </span>プレイヤー</button><button type="button" id="pmSettings" aria-pressed="true"><span class="ic">⚙ </span>音の設定</button><button type="button" id="pmFx" aria-pressed="false"><span class="ic">✨ </span><span id="pmFxT">エフェクト</span></button><button type="button" id="pmPre" aria-pressed="false"><span class="ic">★ </span><span id="pmPreT">プリセット・背景</span></button></div>
     <div class="hdr-r"><div class="status num" id="status">未起動</div><a class="applink" id="asmrLink" href="./asmr.html">ExoSpace ASMR へ →</a></div>
   </header>
 
@@ -11696,7 +11700,7 @@ function modeResetKeys(mode) {
   if (M.dir) { ks.add('mat_dir_on'); ks.add('mat_dir_strength'); }
   if (MODE_PLUS[mode]) ks.add(MODE_PLUS[mode][0]);
   if (M.extra === 'hiend') { ks.add('hiend_class'); ks.add('hiend_live'); ks.add('hiend_faces2'); }
-  if (M.extra === 'room') for (const k of ['room_material', 'room_version', 'room_layout']) ks.add(k);
+  if (M.extra === 'room') for (const k of ['room_material', 'room_version', 'room_layout', 'wall_faces_6d', 'audience_absorb_low']) ks.add(k);   // the faces: deleted = the start values (null = 面ごとの材質を外した状態)
   if (M.extra === 'p21') { for (const w of DSP.P21_SURF) ks.add('p21_reflect_' + w); ks.add('p21_air_db_per_m'); }
   return [...ks];
 }
@@ -12310,7 +12314,7 @@ function fxBadge() {
   const on = new Set(a.map((x) => x[0]));
   for (const h of document.querySelectorAll('.fxSub')) h.classList.toggle('isOn', on.has(h.dataset.fx));
   const jb = document.getElementById('jumpFx'); if (jb) jb.textContent = 'エフェクト' + (a.length ? ' ●' + a.length : '');
-  const pb = $('pmFx'); if (pb) pb.textContent = '✨ エフェクト' + (a.length ? ' ' + a.length : '');
+  const pb = $('pmFxT'); if (pb) pb.textContent = 'エフェクト' + (a.length ? ' ' + a.length : '');
 }
 function renderEx() {
   if (!$('exBox').childElementCount) $('exBox').innerHTML = ['ex_even', 'ex_odd', 'ex_air'].map((k) => ctlRow(k, 'x_')).join('');
