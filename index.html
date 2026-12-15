@@ -192,7 +192,7 @@ input[type=range] { width: 100%; min-width: 0; accent-color: var(--wall); height
 #jumpNav { display: none; }
 .app.two #jumpNav { display: flex; }
 /* player mode (phones): the library is the page, a small player stays at the bottom, the sound settings are one tap away */
-.pmSeg { display: inline-grid; grid-template-columns: repeat(5, auto); border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+.pmSeg { display: inline-grid; grid-template-columns: repeat(4, auto); border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
 .pmSeg button { border: 0; background: transparent; color: inherit; padding: 5px 9px; min-height: 34px; font: inherit; font-size: 13px; white-space: nowrap; }
 .pmSeg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
 @media (max-width: 470px) { .pmSeg .ic { display: none; } #pmPre { white-space: normal; word-break: keep-all; line-height: 1.1; padding: 2px 2px; } }   /* プリセット・/背景 on two lines, so プレイヤー・音の設定 get the room */
@@ -243,8 +243,8 @@ body.pm #libSec.is-empty #libImport { display: flex; margin: 10px 0 4px; }
   body.pm-set:not(.pm-pre) #presetSec { display: none; } body.pm-pre .app > section:not(.player):not(#presetSec):not(#colorSec) { display: none; }
   body.pm-set:not(.pm-pre) #colorSec { display: none; }
   body.pm-set .app > section.player { display: none; } body.pm-set { padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }   /* phones: the bar at the bottom plays on every tab */
-  body.pm-set:not(.pm-play) #playCfgSec { display: none; } body.pm-play .app > section:not(.player):not(#playCfgSec) { display: none; }
-  .pmSeg { display: grid; width: 100%; grid-template-columns: auto auto auto auto min-content; }   /* each tab as wide as its words, the rest shared out evenly; プリセット・/背景 on two lines (the least used one, the narrowest) */ .pmSeg button { padding: 5px 4px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; } }
+  body.pm-set .app > #playCfgSec { display: none; }   /* phones: 再生設定 opens from the 再生中 screen (⚙ 再生設定) */
+  .pmSeg { display: grid; width: 100%; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.4fr) minmax(0, 1.25fr) minmax(0, 1fr); } .pmSeg button { padding: 5px 4px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; } }
 #pmDemoRow { margin-top: -4px; }
 @media (max-width: 420px) { .pmSeg button { font-size: 11px; letter-spacing: -0.03em; } }
 @media (max-width: 380px) { .pmSeg button { font-size: 10px; letter-spacing: -0.04em; } }
@@ -359,7 +359,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
 <div class="app">
   <header>
     <h1>ExoSpace Mobile</h1>
-    <div class="pmSeg" id="pmSeg" role="group" aria-label="画面"><button type="button" id="pmPlayer" aria-pressed="false"><span class="ic">♪ </span>プレイヤー</button><button type="button" id="pmPlay" aria-pressed="false"><span class="ic">▶ </span>再生設定</button><button type="button" id="pmSettings" aria-pressed="true"><span class="ic">⚙ </span>音の設定</button><button type="button" id="pmFx" aria-pressed="false"><span class="ic">✨ </span><span id="pmFxT">エフェクト</span></button><button type="button" id="pmPre" aria-pressed="false"><span class="ic">★ </span><span id="pmPreT">プリセット・​背景</span></button></div>
+    <div class="pmSeg" id="pmSeg" role="group" aria-label="画面"><button type="button" id="pmPlayer" aria-pressed="false"><span class="ic">♪ </span>プレイヤー</button><button type="button" id="pmSettings" aria-pressed="true"><span class="ic">⚙ </span>音の設定</button><button type="button" id="pmFx" aria-pressed="false"><span class="ic">✨ </span><span id="pmFxT">エフェクト</span></button><button type="button" id="pmPre" aria-pressed="false"><span class="ic">★ </span><span id="pmPreT">プリセット・​背景</span></button></div>
     <div class="hdr-r"><div class="status num" id="status">未起動</div><a class="applink" id="asmrLink" href="./asmr.html">ExoSpace ASMR へ →</a></div>
   </header>
 
@@ -474,7 +474,8 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
           <button class="btn play" id="npPlay" type="button" aria-label="再生" data-ico="play"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 5.5v13l11-6.5z"/></svg></button>
           <button class="btn round" id="npNext" type="button" aria-label="次の曲"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></button>
         </div>
-        <div class="row"><button class="btn ib" id="npShuf" type="button"></button><button class="btn ib" id="npRep" type="button"></button></div>
+        <div class="row"><button class="btn ib" id="npShuf" type="button"></button><button class="btn ib" id="npRep" type="button"></button><button class="btn ib" id="npCfg" type="button" aria-expanded="false" aria-controls="npCfgBox">⚙ 再生設定</button></div>
+        <div id="npCfgBox" hidden></div>
         <div class="npMode">
           <div id="npPreBox" hidden><div class="npLab">マイプリセット</div><div class="chips npChips" id="npPreChips" role="group" aria-label="保存したプリセット"></div></div>
           <div class="msg" id="npAllOff" hidden>一括オフ中です (空間モードを変えても音は変わりません)。 <button class="btn small" id="npAllOffBtn" type="button">元に戻す</button></div>
@@ -11641,7 +11642,7 @@ function npOpen() {
 }
 function npClose(fromHistory) {
   if ($('np').hidden) return;
-  $('np').hidden = true; document.documentElement.style.overflow = '';
+  npCfgShow(false); $('np').hidden = true; document.documentElement.style.overflow = '';
   if (!fromHistory && history.state && history.state.np) { try { history.back(); } catch (e) { /* ignore */ } }
   (PM_MQ.matches ? $('miniOpen') : $('plHead')).focus();
 }
@@ -11649,7 +11650,17 @@ window.addEventListener('popstate', () => { if (!$('np').hidden) npClose(true); 
 document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !$('np').hidden && $('sheet').hidden) npClose(); });
 $('plHead').onclick = npOpen; $('npClose').onclick = () => npClose();
 $('npPlay').onclick = () => toggle(); $('npPrev').onclick = () => $('prev').onclick(); $('npNext').onclick = () => $('next').onclick();
-$('npShuf').onclick = () => { $('shuf').onclick(); npSync(); npQueue(); }; $('npRep').onclick = () => { $('rep').onclick(); npSync(); };
+$('npShuf').onclick = () => { $('shuf').onclick(); npSync(); npQueue(); };
+// ⚙ 再生設定: the same section (one set of switches), lent to this screen while it is open, then put back where it was
+let npCfgHome = null;
+function npCfgShow(open) {
+  const box = $('npCfgBox'), sec = $('playCfgSec');
+  if (open && !npCfgHome) { npCfgHome = document.createComment('playCfgSec'); sec.before(npCfgHome); box.append(sec); }
+  if (!open && npCfgHome) { if (box.contains(sec)) npCfgHome.replaceWith(sec); else npCfgHome.remove(); npCfgHome = null; }
+  box.hidden = !open; $('npCfg').setAttribute('aria-expanded', String(open));
+  if (open) { playCfgUi(); box.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+}
+$('npCfg').onclick = () => npCfgShow($('npCfgBox').hidden); $('npRep').onclick = () => { $('rep').onclick(); npSync(); };
 $('npSeek').addEventListener('input', () => { npSeeking = true; if (audio.duration) $('npCur').textContent = fmtT($('npSeek').value / 1000 * audio.duration); });
 $('npSeek').addEventListener('change', () => { if (audio.duration) audio.currentTime = $('npSeek').value / 1000 * audio.duration; npSeeking = false; savePlayState(); });
 $('npModeSel').onchange = () => { $('mode').value = $('npModeSel').value; $('mode').onchange(); npSync(); };
@@ -11664,11 +11675,10 @@ const PM_MQ = window.matchMedia('(max-width: 999px)');
 if (S.playerMode === undefined) { S.playerMode = !CAN_SHARE; save(); }   // a phone starts as a player
 function pmOn() { return !!S.playerMode && PM_MQ.matches; }
 function pmApply() {
-  const on = pmOn(), play = !on && PM_MQ.matches && !!S.pmPlay, pre = !on && PM_MQ.matches && !!S.pmPre && !play, fx = !on && PM_MQ.matches && !!S.pmFx && !pre && !play;
+  const on = pmOn(), pre = !on && PM_MQ.matches && !!S.pmPre, fx = !on && PM_MQ.matches && !!S.pmFx && !pre;
   document.body.classList.toggle('pm', on); document.body.classList.toggle('pm-set', !on && PM_MQ.matches);
-  document.body.classList.toggle('pm-fx', fx); document.body.classList.toggle('pm-pre', pre); document.body.classList.toggle('pm-play', play);
-  $('pmPlay').setAttribute('aria-pressed', String(play));
-  $('pmPlayer').setAttribute('aria-pressed', String(on)); $('pmSettings').setAttribute('aria-pressed', String(!on && !fx && !pre && !play));
+  document.body.classList.toggle('pm-fx', fx); document.body.classList.toggle('pm-pre', pre);
+  $('pmPlayer').setAttribute('aria-pressed', String(on)); $('pmSettings').setAttribute('aria-pressed', String(!on && !fx && !pre));
   $('pmFx').setAttribute('aria-pressed', String(fx)); $('pmPre').setAttribute('aria-pressed', String(pre));
   if (on) $('libDet').open = true; else $('libDet').open = !S.libClosed;
   $('mini').hidden = !PM_MQ.matches; miniSync(); miniTrack(); pmDemoUi();
@@ -11685,8 +11695,8 @@ function miniSync() {
   const sub = $('miniSub'); sub.classList.toggle('warn', !!w);
   sub.textContent = w ? '⚠ ' + (w.id === 'err' ? w.textContent : w.id === 'overload' ? '処理が重すぎます (画面の上に詳しく出ています)' : '再生速度がずれています (画面の上で直せます)') : $('trackSub').textContent;
 }
-const pmTab = (t) => { S.playerMode = t === 'player'; S.pmPlay = t === 'play'; S.pmFx = t === 'fx'; S.pmPre = t === 'pre'; save(); pmApply(); window.scrollTo(0, 0); };
-$('pmPlayer').onclick = () => pmTab('player'); $('pmPlay').onclick = () => pmTab('play'); $('pmSettings').onclick = () => pmTab('set');
+const pmTab = (t) => { S.playerMode = t === 'player'; S.pmFx = t === 'fx'; S.pmPre = t === 'pre'; delete S.pmPlay; save(); pmApply(); window.scrollTo(0, 0); };
+$('pmPlayer').onclick = () => pmTab('player'); $('pmSettings').onclick = () => pmTab('set');
 $('pmFx').onclick = () => pmTab('fx'); $('pmPre').onclick = () => pmTab('pre');
 $('miniOpen').onclick = npOpen; $('miniPlay').onclick = () => toggle(); $('miniNext').onclick = () => $('next').onclick();
 $('pmAdd').onclick = () => sheet('曲を追加', '', [['フォルダーを取り込む', () => $('addDir').click()], ['ファイルを追加', () => $('files').click()], ['デモ音', () => $('demo').onclick()]]);
@@ -12824,7 +12834,7 @@ $('pcFile').onchange = async (ev) => {
 // Kept under LS + '-presets', so the settings file takes them along. The HRTF file and the head size are the listener's
 // own and stay shared; what belongs to this screen or this device (layout, PC devices, upsampling) is never switched.
 const LS_PRESETS = LS + '-presets';
-const PRESET_SKIP = new Set(['playerMode', 'pmFx', 'pmPre', 'pmPlay', 'gapless', 'shufNoRepeat', 'prevRestartSec', 'resumePos', 'bgPlay', 'themeBg', 'allOff', 'libClosed', 'easyClosed', 'lockFx', 'bypass', 'upsample', 'outBuf', 'pc_in', 'pc_out', 'protoOk', 'room_rt',
+const PRESET_SKIP = new Set(['playerMode', 'pmFx', 'pmPre', 'gapless', 'shufNoRepeat', 'prevRestartSec', 'resumePos', 'bgPlay', 'themeBg', 'allOff', 'libClosed', 'easyClosed', 'lockFx', 'bypass', 'upsample', 'outBuf', 'pc_in', 'pc_out', 'protoOk', 'room_rt',
   'cer15', 'roomPc4', 'hrName', 'head_a', 'headOn', '_hrEars']);
 let presets = { active: '', items: [] };
 try { const p = JSON.parse(localStorage.getItem(LS_PRESETS) || 'null'); if (p && Array.isArray(p.items)) presets = { active: p.active || '', items: p.items.filter((x) => x && x.id && x.s) }; } catch (e) { /* none */ }
