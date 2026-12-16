@@ -141,6 +141,13 @@ input[type=range] { width: 100%; min-width: 0; accent-color: var(--wall); height
 .lib .tr button.del { border: 0; background: transparent; color: var(--muted); width: 40px; min-height: 44px; font-size: 18px; }
 .lib .tr .acts { display: flex; align-items: center; }
 .lib .tr button.mv { border: 0; background: transparent; color: var(--muted); width: 34px; min-height: 44px; font-size: 15px; }
+.lib .tr.unav .go { opacity: .55; }
+.lib .tr .ts .st { color: var(--danger); font-weight: 700; }
+#refBar { display: grid; gap: 8px; margin: 8px 0; }
+#refBar .rb, #refList .rb { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 8px; font-size: 13px; line-height: 1.6; }
+#refBar .rb .row, #refList .rb .row { gap: 8px; margin: 0; }
+#refList { display: grid; gap: 8px; margin: 8px 0; }
+#refList .rb b { word-break: break-all; }
 .lib .tr button.star { border: 0; background: transparent; color: var(--muted); width: 40px; min-height: 44px; padding: 0; display: grid; place-items: center; }
 .lib .tr button.star .ico, .np .npStar .ico { width: 22px; height: 22px; }
 .lib .tr button.star[aria-pressed="true"], .np .npStar[aria-pressed="true"] { color: var(--wall); }
@@ -450,14 +457,18 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   <section class="group" aria-label="ライブラリ" id="libSec">
    <details id="libDet" open>
     <summary class="libSum"><h2>ライブラリ <span class="num" id="libCount"></span></h2><span class="libTog" aria-hidden="true"></span></summary>
-    <div class="hint">一度取り込んだ曲はこの端末に保存され、次からは選び直さずに探して再生できます。どの曲も、空間処理を通して鳴ります。</div>
+    <div class="hint">取り込み方は2つです。「フォルダーを取り込む」は曲をこの端末にコピーして保存します (容量を使いますが、いつでもすぐ鳴ります)。「フォルダーを参照」は元のファイルをそのまま読みます (容量はほとんど使いません。元のファイルを移動・改名すると鳴らなくなります)。どの曲も、空間処理を通して鳴ります。</div>
     <div class="row" id="libImport">
       <button class="btn" id="addDir">フォルダーを取り込む</button>
+      <button class="btn" id="refDir">フォルダーを参照 (容量を使わない)</button>
       <button class="btn" id="addFiles">ファイルを追加</button>
       <button class="btn" id="demo">デモ音</button>
     </div>
     <input type="file" id="dirIn" webkitdirectory directory multiple hidden>
     <input type="file" id="files" accept="audio/*,.flac,.m4a,.mp3,.wav,.aac,.ogg,.opus" multiple hidden>
+    <input type="file" id="refIn" webkitdirectory directory multiple hidden>
+    <input type="file" id="refFilesIn" accept="audio/*,.flac,.m4a,.mp3,.wav,.aac,.ogg,.opus" multiple hidden>
+    <div id="refBar" hidden></div>
     <div class="msg" id="libMsg" hidden></div>
     <div class="tabs" id="libTabs" role="group" aria-label="ライブラリの見方">
       <button type="button" class="pmOnly" id="pmAdd" aria-label="曲を追加・デモ音">＋</button><button type="button" data-tab="songs" aria-pressed="true">曲</button><button type="button" data-tab="albums" aria-pressed="false">アルバム</button><button type="button" data-tab="artists" aria-pressed="false">アーティスト</button><button type="button" data-tab="folders" aria-pressed="false">フォルダー</button><button type="button" data-tab="lists" aria-pressed="false">プレイリスト</button>
@@ -470,6 +481,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     <button class="btn" id="libMore" hidden>もっと表示</button>
     <details class="more"><summary>ライブラリの管理</summary>
       <div class="hint" id="libStore"></div>
+      <div id="refList"></div>
       <div class="hint">曲ごと・アルバムごと・フォルダーごとに消すときは、曲の「⋯」や、アルバム・フォルダーを開いた画面から消せます。</div>
       <button class="btn" id="libClear">取り込んだ曲をすべて消す</button>
       <div class="msg err" id="libClearAsk" hidden>本当に消しますか? 元のファイルは消えません。<div class="row"><button class="btn" id="libClearYes">消す</button><button class="btn" id="libClearNo">やめる</button></div></div>
@@ -10923,11 +10935,12 @@ const DB = {
   db: null, ok: true,
   open() {
     return this.db ? Promise.resolve(this.db) : new Promise((res, rej) => {
-      let r; try { r = indexedDB.open('exospace-lib', 2); } catch (e) { this.ok = false; return rej(e); }
+      let r; try { r = indexedDB.open('exospace-lib', 3); } catch (e) { this.ok = false; return rej(e); }
       r.onupgradeneeded = (ev) => {                // v1: meta + blob; v2: + cover art (small JPEGs, one per album) and playlists
         const d = r.result;
         if (ev.oldVersion < 1) { d.createObjectStore('meta', { keyPath: 'id', autoIncrement: true }); d.createObjectStore('blob'); }
         if (ev.oldVersion < 2) { d.createObjectStore('art'); d.createObjectStore('pl', { keyPath: 'id', autoIncrement: true }); }
+        if (ev.oldVersion < 3) d.createObjectStore('roots', { keyPath: 'id', autoIncrement: true });   // v3: the folders read in place (参照)
       };
       r.onsuccess = () => { this.db = r.result; res(r.result); };
       r.onerror = () => { this.ok = false; rej(r.error); };
@@ -10938,18 +10951,22 @@ const DB = {
     return new Promise((res, rej) => { const t = d.transaction(stores, mode); let out; t.oncomplete = () => res(out); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error || new Error('abort')); out = fn(t); });
   },
   getAllMeta() { return this.open().then((d) => new Promise((res, rej) => { const r = d.transaction('meta').objectStore('meta').getAll(); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); })); },
-  getBlob(id) { return this.open().then((d) => new Promise((res, rej) => { const r = d.transaction('blob').objectStore('blob').get(id); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); })); },
+  getBlob(id) { const m = metaOf(id); if (m && m.ref) return Ref.blob(m);   // (参照: read from the original folder)
+    return this.open().then((d) => new Promise((res, rej) => { const r = d.transaction('blob').objectStore('blob').get(id); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); })); },
   async add(meta, blob) {   // meta first (gives the id), then the blob under the same id; one transaction so a half-added track cannot exist
     const d = await this.open();
     return new Promise((res, rej) => {
       const t = d.transaction(['meta', 'blob'], 'readwrite'); let id;
-      const rq = t.objectStore('meta').add(meta); rq.onsuccess = () => { id = rq.result; t.objectStore('blob').put(blob, id); };
+      const rq = t.objectStore('meta').add(meta); rq.onsuccess = () => { id = rq.result; if (blob) t.objectStore('blob').put(blob, id); };   // (参照: no blob)
       t.oncomplete = () => res(id); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error || new Error('abort'));
     });
   },
   del(id) { return this.tx(['meta', 'blob'], 'readwrite', (t) => { t.objectStore('meta').delete(id); t.objectStore('blob').delete(id); }); },
   delMany(ids) { return this.tx(['meta', 'blob'], 'readwrite', (t) => { for (const id of ids) { t.objectStore('meta').delete(id); t.objectStore('blob').delete(id); } }); },
-  clear() { return this.tx(['meta', 'blob', 'art'], 'readwrite', (t) => { t.objectStore('meta').clear(); t.objectStore('blob').clear(); t.objectStore('art').clear(); }); },
+  clear() { return this.tx(['meta', 'blob', 'art', 'roots'], 'readwrite', (t) => { t.objectStore('meta').clear(); t.objectStore('blob').clear(); t.objectStore('art').clear(); t.objectStore('roots').clear(); }); },
+  getAllRoots() { return this.open().then((d) => new Promise((res, rej) => { const r = d.transaction('roots').objectStore('roots').getAll(); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); })); },
+  async putRoot(rt) { const d = await this.open(); return new Promise((res, rej) => { const t = d.transaction('roots', 'readwrite'); const r = t.objectStore('roots').put(rt); r.onsuccess = () => { rt.id = r.result; }; t.oncomplete = () => res(rt.id); t.onerror = () => rej(t.error); }); },
+  delRoot(id) { return this.tx(['roots'], 'readwrite', (t) => { t.objectStore('roots').delete(id); }); },
   putMeta(m) { return this.tx(['meta'], 'readwrite', (t) => { t.objectStore('meta').put(m); }); },
   putMetas(ms) { return this.tx(['meta'], 'readwrite', (t) => { for (const m of ms) t.objectStore('meta').put(m); }); },
   getArt(k) { return this.open().then((d) => new Promise((res, rej) => { const r = d.transaction('art').objectStore('art').get(k); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); })); },
@@ -11092,6 +11109,7 @@ async function importFiles(files, fromDir) {
   if (!fl.length) { libMsg('音楽ファイルが見つかりませんでした。'); return; }
   importing = true; let added = 0, skipped = 0, failed = 0, firstId = null;
   const have = new Set(lib.map((m) => m.key));
+  for (const m of lib) if (m.ref) have.add(m.folder + '/' + m.rpath.split('/').pop() + '/' + m.size);   // (a song read in place (参照) is not copied in again)
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* ignore */ }
   for (let i = 0; i < fl.length; i++) {
     const f = fl[i], rel = f.webkitRelativePath || '', parts = rel ? rel.split('/') : [], folder = parts.length > 1 ? parts.slice(0, -1).join('/') : '(フォルダーなし)';
@@ -11115,10 +11133,169 @@ async function importFiles(files, fromDir) {
 }
 function libMsg(t) { const m = $('libMsg'); m.textContent = t || ''; m.hidden = !t; }
 async function updateStore() {
-  const tot = lib.reduce((a, m) => a + (m.size || 0), 0); let q = '';
+  const cp = lib.filter((m) => !m.ref), rf = lib.length - cp.length, tot = cp.reduce((a, m) => a + (m.size || 0), 0); let q = '';
   try { if (navigator.storage && navigator.storage.estimate) { const e = await navigator.storage.estimate(); q = `。この端末で使える容量の目安: 約 ${(e.quota / 1e9).toFixed(1)} GB (使用中 約 ${(e.usage / 1e9).toFixed(2)} GB)`; } } catch (e) { /* ignore */ }
-  $('libStore').textContent = `取り込み済み ${lib.length} 曲、合計 約 ${(tot / 1e6).toFixed(0)} MB${q}`;
+  $('libStore').textContent = `ライブラリ ${lib.length} 曲 (コピー ${cp.length} 曲・約 ${(tot / 1e6).toFixed(0)} MB` + (rf ? `、参照 ${rf} 曲・容量はほとんど使いません` : '') + `)${q}`;
+  refUi();
 }
+
+// ---- 参照 (容量を使わない取り込み): only the tags and a small cover are kept here; the sound is read from the original folder
+// each time. root (store 'roots'): { id, name, handle } — handle: the folder (FileSystemDirectoryHandle, Chrome / Edge / Android
+// Chrome) kept across restarts, or null where the browser cannot keep one (then the folder is chosen again after a restart and
+// the songs are matched by their place in it). track meta: ref = root id, rpath = the path inside that folder; missing while
+// the file is not where it was.
+const Ref = {
+  roots: new Map(), files: new Map(), perm: new Map(),   // files: track id -> File (this session); perm: root id -> 'granted' | 'prompt' | 'denied'
+  canHandle: typeof window.showDirectoryPicker === 'function',
+  async load() {
+    try { for (const r of await DB.getAllRoots()) this.roots.set(r.id, r); } catch (e) { /* ignore */ }
+    for (const r of this.roots.values()) if (r.handle) { let p = 'prompt'; try { p = await r.handle.queryPermission({ mode: 'read' }); } catch (e) { /* ignore */ } this.perm.set(r.id, p); }
+  },
+  state(m) {                                      // '' (ready) | 'missing' | 'access' | 'repick'
+    if (!m.ref || this.files.has(m.id)) return '';
+    if (m.missing) return 'missing';
+    const r = this.roots.get(m.ref); if (!r) return 'missing';
+    if (!r.handle) return 'repick';
+    return this.perm.get(r.id) === 'granted' ? '' : 'access';
+  },
+  async grant(r) {                                // (from a tap)
+    let p = 'prompt'; try { p = await r.handle.requestPermission({ mode: 'read' }); } catch (e) { /* ignore */ }
+    this.perm.set(r.id, p); return p === 'granted';
+  },
+  async blob(m) {
+    const f = this.files.get(m.id); if (f) return f;
+    const r = this.roots.get(m.ref); if (!r) throw refErr('missing', null);
+    if (!r.handle) throw refErr('repick', r);
+    if (this.perm.get(r.id) !== 'granted') {      // after a restart: asked once, from the ▶ tap (a browser asks only right after a tap)
+      let p = 'prompt'; try { p = await r.handle.queryPermission({ mode: 'read' }); } catch (e) { /* ignore */ }
+      if (p !== 'granted' && navigator.userActivation && navigator.userActivation.isActive) { try { p = await r.handle.requestPermission({ mode: 'read' }); } catch (e) { /* ignore */ } }
+      const was = this.perm.get(r.id); this.perm.set(r.id, p); if (was !== p) refChanged();
+      if (p !== 'granted') throw refErr('access', r);
+    }
+    try {
+      const parts = m.rpath.split('/'); let d = r.handle;
+      for (const sg of parts.slice(0, -1)) d = await d.getDirectoryHandle(sg);
+      const file = await (await d.getFileHandle(parts[parts.length - 1])).getFile();
+      if (m.missing) { m.missing = false; DB.putMeta(m).catch(() => {}); refChanged(); }
+      return file;
+    } catch (e) {
+      if (e && (e.name === 'NotFoundError' || e.name === 'TypeMismatchError')) { m.missing = true; DB.putMeta(m).catch(() => {}); refChanged(); throw refErr('missing', r); }
+      if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) { this.perm.set(r.id, 'prompt'); refChanged(); throw refErr('access', r); }
+      throw e;
+    }
+  },
+};
+function refErr(kind, r) { const e = new Error(kind); e.ref = kind; e.root = r; return e; }
+function refErrText(e) {
+  const n = e.root ? `「${e.root.name}」` : '';
+  if (e.ref === 'access') return `参照しているフォルダー${n}を読む許可が必要です。▶ を押すか、ライブラリの「許可する」を押してください。`;
+  if (e.ref === 'repick') return `参照しているフォルダー${n}は、アプリを開き直したら選び直す必要があります。ライブラリの「フォルダーを選び直す」から選ぶとつながります。`;
+  return '元のファイルが見つかりません (移動・名前の変更・削除)。ライブラリの管理の「参照しているフォルダー」から再スキャンできます。';
+}
+let refChangedT = 0;
+function refChanged() { clearTimeout(refChangedT); refChangedT = setTimeout(() => { renderLib(); refUi(); }, 50); }
+const REF_ST = { missing: '見つかりません', access: '許可が必要', repick: '選び直しが必要' };
+function refUi() {                                 // the bar above the list (what needs a tap) and the list under ライブラリの管理
+  const bar = $('refBar'), lst = $('refList'); bar.innerHTML = ''; lst.innerHTML = '';
+  for (const r of Ref.roots.values()) {
+    const ms = lib.filter((m) => m.ref === r.id); if (!ms.length) continue;
+    const miss = ms.filter((m) => m.missing).length, st = Ref.state(ms.find((m) => !m.missing) || ms[0]);
+    const mk = (cls, html, btns) => { const d = document.createElement('div'); d.className = 'rb'; d.innerHTML = '<div>' + html + '</div>'; const row = document.createElement('div'); row.className = 'row';
+      for (const [t, k, c] of btns) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn small' + (c ? ' ' + c : ''); b.textContent = t; b.dataset.ref = k; b.dataset.root = r.id; row.append(b); } d.append(row); return d; };
+    const nm = `参照しているフォルダー「<b>${esc(r.name)}</b>」(${ms.length} 曲)`;
+    if (st === 'access') bar.append(mk('', nm + ': アプリを開き直したので、もう一度読む許可が必要です。', [['許可する', 'grant']]));
+    else if (st === 'repick') bar.append(mk('', nm + ': アプリを開き直したので、同じフォルダーを選び直すとつながります。', [['フォルダーを選び直す', 'repick']]));
+    else if (miss) bar.append(mk('', nm + `: 元のファイルが見つからない曲が ${miss} 曲あります。`, [['再スキャン', 'scan']]));
+    lst.append(mk('', nm + (miss ? ` · 見つからない ${miss} 曲` : '') + '<br><span class="hint" style="margin:0">元のファイルはこの端末にコピーされていません。新しい曲を足したとき・ファイルを動かしたときは再スキャンしてください。</span>',
+      [[r.handle ? '再スキャン' : '選び直して再スキャン', r.handle ? 'scan' : 'repick'], ['ライブラリから外す', 'drop', 'danger']]));
+  }
+  bar.hidden = !bar.children.length;
+}
+async function* refWalk(dir, pre) {                 // the audio files under a folder, with their paths inside it
+  for await (const [name, h] of dir.entries()) {
+    if (h.kind === 'file') { if (AUDIO_RE.test(name)) yield [pre + name, h]; }
+    else yield* refWalk(h, pre + name + '/');
+  }
+}
+async function refAdd(r, rp, f, haveKey, i) {      // one new track (tags and cover only)
+  const folder = (r.name + '/' + rp).split('/').slice(0, -1).join('/'), name = rp.split('/').pop();
+  if (haveKey.has(folder + '/' + name + '/' + f.size)) return 0;   // (already copied in: not twice)
+  const key = 'ref:' + r.id + '/' + rp; if (haveKey.has(key)) return 0;
+  const tg = await readTags(f);
+  const meta = { key, ref: r.id, rpath: rp, name: name.replace(/\.[^.]+$/, ''), title: tg.title || '', artist: tg.artist || '', album: tg.album || '', folder, size: f.size, added: Date.now() + i };
+  await applyTags(meta, tg);
+  meta.id = await DB.add(meta, null); lib.push(meta); haveKey.add(key); return meta.id;
+}
+// read a folder in place: new songs are added, songs no longer there are marked (with a handle, or with the files chosen again)
+async function refScan(r, src) {                    // src: a FileSystemDirectoryHandle, or [[path, File]] (a folder chosen again)
+  if (importing) return; importing = true;
+  let added = 0, skipped = 0, failed = 0, gone = 0, back = 0, n = 0, firstId = null;
+  const dir = !Array.isArray(src), mine = new Map(lib.filter((m) => m.ref === r.id).map((m) => [m.rpath, m])), seen = new Set(), haveKey = new Set(lib.map((m) => m.key));
+  const one = async (rp, getFile) => {
+    n++; if (n % 20 === 1) { libMsg(`フォルダーを読んでいます: ${n} 曲目 (追加 ${added})`); await new Promise((res) => setTimeout(res, 0)); }
+    seen.add(rp); const old = mine.get(rp);
+    try {
+      if (old) { if (!dir) Ref.files.set(old.id, await getFile()); if (old.missing) { old.missing = false; back++; await DB.putMeta(old); } return; }
+      const f = await getFile(), id = await refAdd(r, rp, f, haveKey, n);
+      if (!id) { skipped++; return; } added++; if (firstId === null) firstId = id; if (!dir) Ref.files.set(id, f);
+    } catch (e) { failed++; }
+  };
+  try {
+    if (dir) { for await (const [rp, fh] of refWalk(src, '')) await one(rp, () => fh.getFile()); }
+    else for (const [rp, f] of src) await one(rp, async () => f);
+    for (const [rp, m] of mine) if (!seen.has(rp) && !m.missing) { m.missing = true; gone++; try { await DB.putMeta(m); } catch (e) { /* ignore */ } }
+  } catch (e) { failed++; }
+  importing = false;
+  libMsg(`参照: フォルダー「${r.name}」` + (n ? `の ${n} 曲を確認しました。` : 'に音楽ファイルが見つかりませんでした。') + (added ? `追加 ${added} 曲。` : '') + (skipped ? `コピー済みなどで飛ばした曲 ${skipped} 曲。` : '') + (back ? `見つかった曲 ${back} 曲。` : '') + (gone ? `見つからなくなった曲 ${gone} 曲。` : '') + (failed ? `読めなかった曲 ${failed} 曲。` : ''));
+  renderLib(); updateStore();
+  if (firstId !== null && queue.length === 0) { const vis = visibleTracks(); const k = vis.findIndex((m) => m.id === firstId); startQueue(vis, k < 0 ? 0 : k, false); }
+  else if (refPending >= 0 && refPending === cur) setTrack(cur, false);
+}
+async function refRootFor(h, name) {             // the root this folder already is (same folder chosen again), or a new one
+  for (const r of Ref.roots.values()) {
+    if (h && r.handle) { try { if (await r.handle.isSameEntry(h)) { r.handle = h; await DB.putRoot(r); return r; } } catch (e) { /* ignore */ } }
+    if (!h && !r.handle && r.name === name) return r;
+  }
+  const r = { name: h ? h.name : name, handle: h || null, added: Date.now() };
+  await DB.putRoot(r); Ref.roots.set(r.id, r); return r;
+}
+let refPickFor = 0;                                 // (a folder chosen again for this root, where no handle is kept)
+async function refPick(root) {                      // 「フォルダーを参照」
+  if (importing) return;
+  if (Ref.canHandle && (!root || root.handle)) {
+    let h = null; try { h = await window.showDirectoryPicker({ id: 'exospace-ref', mode: 'read' }); } catch (e) { if (e && e.name === 'AbortError') return; h = null; }
+    if (h) { const r = await refRootFor(h); Ref.perm.set(r.id, 'granted'); refScan(r, h); return; }
+  }
+  refPickFor = root ? root.id : 0;
+  if ('webkitdirectory' in document.createElement('input')) $('refIn').click(); else $('refFilesIn').click();
+}
+async function refFromPick(files, asFolder) {
+  const fl = files.filter((f) => AUDIO_RE.test(f.name) || (f.type && f.type.startsWith('audio/')));
+  if (!fl.length) { libMsg('音楽ファイルが見つかりませんでした。'); return; }
+  const top = asFolder && fl[0].webkitRelativePath ? fl[0].webkitRelativePath.split('/')[0] : '選んだファイル';
+  let r = refPickFor && Ref.roots.get(refPickFor); refPickFor = 0;
+  if (!r || r.handle) r = await refRootFor(null, top);
+  const list = fl.map((f) => { const rel = asFolder && f.webkitRelativePath ? f.webkitRelativePath.split('/').slice(1).join('/') : f.name; return [rel || f.name, f]; });
+  refScan(r, list);
+}
+async function refDrop(r) {                         // 参照をやめる: its songs leave the library (the files stay)
+  const ids = lib.filter((m) => m.ref === r.id).map((m) => m.id);
+  if (ids.length) await removeTracks(ids);
+  try { await DB.delRoot(r.id); } catch (e) { /* ignore */ }
+  Ref.roots.delete(r.id); refUi();
+}
+async function refBtn(b) {
+  const r = Ref.roots.get(+b.dataset.root); if (!r) return;
+  const k = b.dataset.ref;
+  if (k === 'grant') { if (await Ref.grant(r)) { refChanged(); if (refPending >= 0 && refPending === cur) setTrack(cur, false); } else libMsg(`フォルダー「${r.name}」を読む許可がもらえませんでした。もう一度押すか、「フォルダーを参照」から選び直してください。`); }
+  else if (k === 'repick') refPick(r);
+  else if (k === 'scan') { if (Ref.perm.get(r.id) !== 'granted' && !(await Ref.grant(r))) { libMsg('フォルダーを読む許可が必要です。'); return; } refScan(r, r.handle); }
+  else if (k === 'drop') sheet(`参照しているフォルダー「${r.name}」をライブラリから外しますか?`, '元のファイルは消えません。プレイリストからも外れます。', [['ライブラリから外す', () => refDrop(r), 'danger']]);
+}
+$('refBar').onclick = (ev) => { const b = ev.target.closest('button[data-ref]'); if (b) refBtn(b); };
+$('refList').onclick = (ev) => { const b = ev.target.closest('button[data-ref]'); if (b) refBtn(b); };
+$('refIn').onchange = (ev) => { const f = Array.from(ev.target.files || []); ev.target.value = ''; refFromPick(f, true); };
+$('refFilesIn').onchange = (ev) => { const f = Array.from(ev.target.files || []); ev.target.value = ''; refFromPick(f, false); };
 
 // ---- cover art: a small JPEG per album (the file's own picture, scaled down), kept in the 'art' store ------------------------
 const artKeyOf = (m) => m.album ? 'al:' + (m.albumArtist || m.artist || '') + '|' + m.album : 'fo:' + m.folder;
@@ -11212,6 +11389,8 @@ function trackRow(m, i, opt) {                     // one song: tap to play from
   if (opt && opt.no && m.track) { const n = document.createElement('span'); n.className = 'no'; n.textContent = (m.disc > 1 ? m.disc + '-' : '') + m.track; tt.append(n); }
   tt.append(titleOf(m));
   const ts = document.createElement('span'); ts.className = 'ts'; ts.textContent = opt && opt.sub ? opt.sub(m) : subOf(m);
+  const rs = m.ref ? Ref.state(m) : '';   // (参照: not readable now)
+  if (rs) { row.classList.add('unav'); const st = document.createElement('span'); st.className = 'st'; st.textContent = REF_ST[rs] + ' · '; ts.prepend(st); }
   go.append(tt, ts);
   const acts = document.createElement('span'); acts.className = 'acts';
   if (opt && opt.move) for (const [d, t] of [[-1, '↑'], [1, '↓']]) { const b = document.createElement('button'); b.className = 'mv'; b.dataset.mv = d; b.dataset.i = i; b.textContent = t; b.setAttribute('aria-label', titleOf(m) + (d < 0 ? ' を上へ' : ' を下へ')); acts.append(b); }
@@ -11360,7 +11539,7 @@ async function setFav(m, on) {
 async function removeTracks(ids) {                 // from the library (and from the queue and the playlists); the original files stay
   const set = new Set(ids), playingGone = queue[cur] && set.has(queue[cur].id), curQid = queue[cur] && queue[cur]._qid;
   try { await DB.delMany(ids); } catch (e) { libMsg('消せませんでした。'); return; }
-  const gone = lib.filter((m) => set.has(m.id)); lib = lib.filter((m) => !set.has(m.id));
+  const gone = lib.filter((m) => set.has(m.id)); lib = lib.filter((m) => !set.has(m.id)); for (const id of ids) Ref.files.delete(id);
   const arts = new Set(gone.map((m) => m.art).filter(Boolean)); for (const m of lib) arts.delete(m.art);   // covers no one uses now
   if (arts.size) { try { await DB.delArt([...arts]); } catch (e) { /* ignore */ } for (const k of arts) { const u = artUrls.get(k); if (typeof u === 'string' && u) URL.revokeObjectURL(u); artUrls.delete(k); } }
   for (const pl of playlists) { const before = pl.ids.length; pl.ids = pl.ids.filter((id) => !set.has(id)); if (pl.ids.length !== before) await savePl(pl); }
@@ -11420,12 +11599,13 @@ $('libTabs').addEventListener('click', (ev) => { const b = ev.target.closest('bu
 $('libMore').onclick = () => { shown += 200; renderLib(); };
 for (const id of ['libQ', 'libFolder', 'libSort']) $(id).addEventListener(id === 'libQ' ? 'input' : 'change', () => { shown = 200; renderLib(); });
 $('addDir').onclick = () => $('dirIn').click();
+$('refDir').onclick = () => refPick(null);
 $('addFiles').onclick = () => $('files').click();
 $('dirIn').onchange = (ev) => { const f = Array.from(ev.target.files || []); ev.target.value = ''; importFiles(f, true); };
 $('files').onchange = (ev) => { const f = Array.from(ev.target.files || []); ev.target.value = ''; importFiles(f, false); };
 $('libClear').onclick = () => { $('libClearAsk').hidden = false; };
 $('libClearNo').onclick = () => { $('libClearAsk').hidden = true; };
-$('libClearYes').onclick = async () => { $('libClearAsk').hidden = true; audio.pause(); try { await DB.clear(); } catch (e) { /* ignore */ } lib = []; queue = []; cur = -1; shufReset(); audio.clearNext(); libOpen = null;
+$('libClearYes').onclick = async () => { $('libClearAsk').hidden = true; audio.pause(); try { await DB.clear(); } catch (e) { /* ignore */ } Ref.roots.clear(); Ref.files.clear(); Ref.perm.clear(); lib = []; queue = []; cur = -1; shufReset(); audio.clearNext(); libOpen = null;
   for (const pl of playlists) { pl.ids = []; try { await DB.putPl(pl); } catch (e) { /* ignore */ } } artUrls.clear(); $('trackTitle').textContent = '曲が選ばれていません'; $('trackSub').textContent = ''; renderLib(); updateStore(); npTrack(); };
 
 // the queue: what is shown in the list at the moment you tap a track. Each item has its own number (_qid), so the
@@ -11512,9 +11692,14 @@ async function setTrack(i, autoplay, playing) {   // playing: the url of a song 
   } else if (q.id !== undefined) {
     const m = metaOf(q.id); if (!m) return;
     name = titleOf(m); sub = subOf(m); artist = m.artist;
-    let blob; try { blob = await DB.getBlob(q.id); } catch (e) { blob = null; }
+    let blob, berr = null; try { blob = await DB.getBlob(q.id); } catch (e) { blob = null; berr = e; }
     if (my !== trackSeq) return;
+    if (!blob && berr && berr.ref) {               // 参照: the folder needs a tap / choosing again, or the file is gone
+      if (berr.ref === 'missing' && autoplay && refSkip < queue.length) { refSkip++; const n = advanceTrack(1); if (n >= 0) { setTrack(n, true); return; } }
+      refPending = i; audio.pause(); $('trackTitle').textContent = name; $('trackSub').textContent = sub; npTrack(); savePlayState(); showErr(refErrText(berr)); return;
+    }
     if (!blob) { showErr('この曲を読み出せませんでした。'); return; }
+    refPending = -1; refSkip = 0;
     if (await Alac.is(blob)) {                     // Apple Lossless: the browser cannot play it; turned into WAV here (lossless)
       if (my !== trackSeq) return;
       audio.pause(); $('trackTitle').textContent = name; $('trackSub').textContent = 'Apple Lossless (ALAC) を再生できる形に変換中…';
@@ -11571,8 +11756,10 @@ async function restorePlayState() {               // ready to go on where it was
     if (cur === i && ids[i] === st.id && st.t > 0) { audio.seekLater(st.t); $('tCur').textContent = fmtT(st.t); }
   } finally { playRestoring = false; }
 }
+let refPending = -1, refSkip = 0;                 // 参照: the song that could not be read yet (▶ tries it again, with the tap); songs skipped
 async function play() {
   try {
+    if (refPending >= 0 && refPending === cur) { await setTrack(cur, false); if (refPending === cur) return; }   // (first: the permission needs the tap)
     await initAudio();
     if (cur < 0 && queue.length) await setTrack(0, false);
     await audio.play();
@@ -11763,7 +11950,7 @@ const pmTab = (t) => { S.playerMode = t === 'player'; S.pmFx = t === 'fx'; S.pmP
 $('pmPlayer').onclick = () => pmTab('player'); $('pmSettings').onclick = () => pmTab('set');
 $('pmFx').onclick = () => pmTab('fx'); $('pmPre').onclick = () => pmTab('pre');
 $('miniOpen').onclick = npOpen; $('miniPlay').onclick = () => toggle(); $('miniNext').onclick = () => $('next').onclick();
-$('pmAdd').onclick = () => sheet('曲を追加', '', [['フォルダーを取り込む', () => $('addDir').click()], ['ファイルを追加', () => $('files').click()], ['デモ音', () => $('demo').onclick()]]);
+$('pmAdd').onclick = () => sheet('曲を追加', '「取り込む」は端末にコピー (容量を使う・いつでもすぐ鳴る)。「参照」は元のファイルをそのまま読みます (容量をほとんど使わない・元のファイルを動かすと鳴らない)。', [['フォルダーを取り込む (コピー)', () => $('addDir').click()], ['フォルダーを参照 (容量を使わない)', () => refPick(null)], ['ファイルを追加 (コピー)', () => $('files').click()], ['デモ音', () => $('demo').onclick()]]);
 (PM_MQ.addEventListener ? PM_MQ.addEventListener('change', pmApply) : PM_MQ.addListener(pmApply));
 { const tabs = $('libTabs'), sync = () => { const h = tabs.offsetHeight; if (h > 0) document.documentElement.style.setProperty('--pmTabsH', Math.max(0, h - 1) + 'px'); };   // the folder headings stick right under the tabs (one row or two)
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(sync).observe(tabs); window.addEventListener('resize', sync); sync(); }
@@ -12992,6 +13179,7 @@ requestAnimationFrame(drawScope);
 (async () => {   // the saved library
   try { lib = await DB.getAllMeta(); } catch (e) { libMsg('この端末では曲を保存できません(プライベートブラウズなど)。取り込んだ曲は閉じると消えます。'); }
   try { playlists = await DB.getAllPl(); } catch (e) { playlists = []; }
+  await Ref.load();
   renderLib(); updateStore(); setTimeout(rescanTags, 1500);
   try { await restorePlayState(); } catch (e) { /* ignore */ }
   pmDemoUi();
