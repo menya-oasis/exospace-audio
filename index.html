@@ -728,6 +728,11 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
 
   <section class="group" aria-label="EQとHRTF" id="postSec">
     <h2>EQ・HRTF</h2>
+    <div class="sw">
+      <div class="t"><b>ノイキャン補正</b><span>ノイキャン (ANC) を入れたヘッドホン・イヤホンで高音がシャリつくときに。シャリつく狭い帯域だけを下げます (初期 7000 Hz を −2 dB)。どのモードでも最後に掛かり、原音で聴くときも掛かります。</span></div>
+      <button class="tog" id="ancOn" aria-pressed="false" aria-label="ノイキャン補正"></button>
+    </div>
+    <div id="ancBox" hidden></div>
     <label class="chk"><input type="checkbox" id="eqFirst" checked><span>EQを空間処理の前に掛ける (PC版と同じ順番)<br><span class="hint">PC版は「EQ → クロスフィード・空間 → エフェクト → HRTF」の順です。切ると、EQは空間処理のあと (以前の順番) になります。</span></span></label>
     <div class="sw">
       <div class="t"><b>EQファイル</b><span id="eqMsg" class="msg">まだ読み込んでいません。</span></div>
@@ -6843,6 +6848,34 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   Engine.prototype.roomReady = function (mode) { const a = this.altCache[mode]; return !!(a && a.rm && a.rm.conv); };
 
   // ---- output safety limiter (app layer, after the engine) -----------------------------------------------------------
+  // ノイキャン補正: the noise cancelling of a headphone (its feedback loop, which also hears the music) can lift a narrow band of
+  // the treble - heard as シャリつき (An, Wu & Liu 2022, Processes 10(4) 730: the waterbed effect of feedback ANC). One peaking
+  // filter at the very end (after the mode, the EQ and the HRTF, and also on 原音) takes that band down. On / off and changes of
+  // the depth glide 0.25 dB per block (about 20 ms for 2 dB), so they never click.
+  class AncStage {
+    constructor(fs) { this.fs = fs; this.g = 0; this.tg = 0; this.f = 7000; this.q = 2.5; this.c = null; this.z = new Float64Array(4); }
+    set(p) {
+      const on = !!(p && p.anc_on), db = Number(p && p.anc_db), hz = Number(p && p.anc_hz);
+      this.tg = on ? Math.max(-12, Math.min(0, isFinite(db) ? db : -2)) : 0;
+      const f = Math.max(1000, Math.min(0.45 * this.fs, isFinite(hz) && hz > 0 ? hz : 7000)); if (f !== this.f) { this.f = f; this.c = null; }
+    }
+    coefs() {                                      // RBJ peaking, this.g dB at this.f, Q this.q
+      const A = Math.pow(10, this.g / 40), w = 2 * Math.PI * this.f / this.fs, al = Math.sin(w) / (2 * this.q), cw = Math.cos(w), a0 = 1 + al / A;
+      this.c = [(1 + al * A) / a0, -2 * cw / a0, (1 - al * A) / a0, -2 * cw / a0, (1 - al / A) / a0];
+    }
+    process(l, r, n) {
+      if (this.g === 0 && this.tg === 0) return;
+      if (this.g !== this.tg) { const d = this.tg - this.g; this.g = Math.abs(d) <= 0.25 ? this.tg : this.g + Math.sign(d) * 0.25; this.c = null; }
+      if (!this.c) this.coefs();
+      const c = this.c, b0 = c[0], b1 = c[1], b2 = c[2], a1 = c[3], a2 = c[4], z = this.z;
+      let s1 = z[0], s2 = z[1];
+      for (let i = 0; i < n; i++) { const x = l[i], y = b0 * x + s1; s1 = b1 * x - a1 * y + s2; s2 = b2 * x - a2 * y; l[i] = y; }
+      z[0] = s1; z[1] = s2; s1 = z[2]; s2 = z[3];
+      for (let i = 0; i < n; i++) { const x = r[i], y = b0 * x + s1; s1 = b1 * x - a1 * y + s2; s2 = b2 * x - a2 * y; r[i] = y; }
+      z[2] = s1; z[3] = s2;
+      if (this.g === 0 && this.tg === 0) z.fill(0);   // (back to off: the filter was flat for this block)
+    }
+  }
   // Does nothing until the output would pass full scale. Then a 1.5 ms look-ahead, linked-stereo gain ramps down exactly
   // in time for the peak and recovers over ~80 ms, instead of the hard clipping the browser would do.
   // truePeak (used when there is no 4x-or-more upsampling): the peak between the samples, as the DAC will rebuild the
@@ -8914,7 +8947,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   return {
     fieldBuild, fieldPlan, FieldAlt, FieldEngine, FieldDirect, FieldSend, FieldFdn8, HIEND_CLASSES, hiendClassOf, hiendLive, hiendFaces2On, hiendConfig, hiendPlan, HiendTone, HiendAlt, air9Plan, air9Config,
     TUBE_MODELS, TubeStage, TubeCore, tubeMakeup, AtmosStage, atPlan, atDesign, atDescribe, atSeason, atGeometry, atShadowDb,
-    Engine, Limiter, MODE_CLASSES, Air9Mode, AirLiteMode, buildSpeakerIr, EqFirStage, designFirPair, parseEqPc, fpDpss, fpRfft, fpIrfft, fpPchip, fpWindow, ExStage, exHilbert, exButterHp2,
+    Engine, Limiter, AncStage, MODE_CLASSES, Air9Mode, AirLiteMode, buildSpeakerIr, EqFirStage, designFirPair, parseEqPc, fpDpss, fpRfft, fpIrfft, fpPchip, fpWindow, ExStage, exHilbert, exButterHp2,
     RemoteRoomAlt, RoomRtServer, buildBrir, rmAssemble, CenterUpmix, CenterConv, rmCenterOf, rmCenterDelta, rmDefaultsFor, rmLayoutOf, rmRearShareOf, rmApplyRear, rmImagePart, rmTorsoReflection, RM_LAYOUTS, roomResponse, pro22Response, roomBuild, roomCoreConfig, roomConvPlan, RoomConv, RoomMode, rmRfft, rmIrfft, rmFft, sphereTable, sphBessel, rmParams, rmFaceMaterial, rmEyring, rmLayout, rmButterResp, rmMinPhase, ROOM_DEFAULTS, P22_DEFAULTS, Pro10V3, Pro12V2, Pro13, Pro14V2, Pro15, Pro16, Pro17, Air8, Pro21, Pro20, WetShaper, wetShapeFir, directivityNodesDb, chValue, GainRamp,
     BauerV3, Bs2b, Fdn, TapSet: makeTapSet, VertTaps, Cascade, calibrationScale,
     designBauerV3, normaliseParams, normaliseV4, headRadiusOf, levelsDb, rtScale, butterHP2, peaking, shelf, lowpass1,
@@ -8941,7 +8974,7 @@ const DEFAULTS = {
   mode: 'pro11v4', mat_dir_on: true, mat_dir_strength: 1.0, ch_enabled: true, p_front: 75, p_height: 50, fdn_enabled: true,
   pro17_dither_on: false,
   bauer_method: 'exo',
-  eqOn: false, eqPre: true, eqName: '', hrOn: false, hrSync: true, hrName: '', hr_mode: 'keep',
+  anc_on: false, eqOn: false, eqPre: true, eqName: '', hrOn: false, hrSync: true, hrName: '', hr_mode: 'keep',
   p21_air_db_per_m: [0.0, 0.01, 0.04, 0.10],
   eq_first: true, eq_engine: 'min', pc_hpf: '', pc_phase: '', pc_window: '', pc_taps: '', pcfir: { taps: 43200, window_idx: '1', kaiser_beta: 8.6, hpf: 20.0, lpf: 20000.0, filter_ver: 2, interp_mode: 'hermite', phase_mode: 'pure', norm_mode: 'off', h4_ha_weight: 1.0, h4_pa_depth: 1.0, h5_min_hz: 80.0, mix_mode: 'avg' },
   ex_enabled: false, ex_mode: 'standard', room_material: 'standard', room_version: 4, room_layout: '3-2', room_rt: 0,
@@ -9116,6 +9149,8 @@ const SPEC = {
   bs2b_feed_db: ['左右の差 (小さいほど強く混ざる)', 1, 15, 0.5, 4.5, ' dB', 1],
   bs2b_delay_ms: ['追加の遅れ', 0, 0.6, 0.05, 0, ' ms', 2],
   hrAmt: ['補正の量', 0, 150, 1, 100, ' %', 0],
+  anc_db: ['下げる量', -6, 0, 0.5, -2, ' dB', 1],
+  anc_hz: ['シャリつく高さ', 5000, 10000, 100, 7000, ' Hz', 0],
   late_db: ['残響の大きさ', -45, 0, 0.5, -24, ' dB', 1],
   rt_low: ['残響の長さ 低域', 0.2, 6, 0.05, 1.2, ' 秒', 2],
   rt_high: ['残響の長さ 高域', 0.1, 6, 0.05, 0.6, ' 秒', 2],
@@ -10184,7 +10219,7 @@ function pushParams() {
   pushTimer = setTimeout(() => {
     const { prm, geo, cal } = buildParams();
     if (node) node.port.postMessage({ type: 'params', params: prm, geo, cal });
-    else if (engineMain) engineMain.setParams(prm, geo, cal);
+    else if (engineMain) { engineMain.setParams(prm, geo, cal); if (ancMain) ancMain.set(prm); }
     drawScope(); p21Msgs(prm); roomRequest(prm); atmosPush();
   }, 40);
 }
@@ -10369,7 +10404,7 @@ class ExoProc extends AudioWorkletProcessor {
     super();
     const N = (opt && opt.processorOptions && opt.processorOptions.up) || 1;
     this.N = N; this.fsE = sampleRate / N;
-    this.e = new ExoDSP.Engine(this.fsE); this.lim = new ExoDSP.Limiter(sampleRate, 0, N < 4);   // (no 4x upsampling: the peaks between the samples are watched too, -1 dBTP)
+    this.e = new ExoDSP.Engine(this.fsE); this.anc = new ExoDSP.AncStage(this.fsE); this.lim = new ExoDSP.Limiter(sampleRate, 0, N < 4);   // (no 4x upsampling: the peaks between the samples are watched too, -1 dBTP)
     if (N > 1) {
       this.u = new ExoUp(N, this.fsE);
       this.bi = [new Float32Array(128), new Float32Array(128)]; this.bn = 0;          // input gathered into one engine block
@@ -10382,7 +10417,7 @@ class ExoProc extends AudioWorkletProcessor {
     this.trk = null; this.tid = -1; this.tpos = 0; this.tplay = false; this.tnext = 0;
     this.nxt = null; this.tloop = false;           // gapless: the next song (handed over ahead); 1 曲リピート without a gap
     this.z = new Float32Array(128); this.busy = 0; this.frames = 0;
-    this.port.onmessage = (ev) => { const m = ev.data; if (m.type === 'params') this.e.setParams(m.params, m.geo, m.cal); else if (m.type === 'post') this.e.setPost(m.spec); else if (m.type === 'room') this.e.setRoom(m.mode, m.plan); else if (m.type === 'eqfir') this.e.setEqFir(m.plan, m.delay); else if (m.type === 'atmos') this.e.setAtmos(m.plan); else if (m.type === 'roomRemote') this.e.setRoomRemote(m.port, m.C, m.D);
+    this.port.onmessage = (ev) => { const m = ev.data; if (m.type === 'params') { this.e.setParams(m.params, m.geo, m.cal); this.anc.set(m.params); } else if (m.type === 'post') this.e.setPost(m.spec); else if (m.type === 'room') this.e.setRoom(m.mode, m.plan); else if (m.type === 'eqfir') this.e.setEqFir(m.plan, m.delay); else if (m.type === 'atmos') this.e.setAtmos(m.plan); else if (m.type === 'roomRemote') this.e.setRoomRemote(m.port, m.C, m.D);
       else if (m.type === 'trk') { this.trk = m.L ? { L: m.L, R: m.R, len: m.L.length } : null; this.tid = m.id; this.tpos = 0; this.tplay = false; this.nxt = null; this.tloop = false; }
       else if (m.type === 'trkNext') this.nxt = m.L ? { id: m.id, L: m.L, R: m.R, len: m.L.length } : null;
       else if (m.type === 'tnextGo') {
@@ -10423,7 +10458,7 @@ class ExoProc extends AudioWorkletProcessor {
       else { u.down(l, 0, this.bi[0], bn); u.down(r, 1, this.bi[1], bn); }
       this.bn += m;
       if (this.bn >= 128) {                    // a full block at B: the engine, exactly as without upsampling, then up to R
-        this.e.process(this.bi[0], this.bi[1], this.bo[0], this.bo[1], 128); this.bn = 0;
+        this.e.process(this.bi[0], this.bi[1], this.bo[0], this.bo[1], 128); this.anc.process(this.bo[0], this.bo[1], 128); this.bn = 0;
         u.upBlock(this.bo[0], 0, this.ub[0]); u.upBlock(this.bo[1], 1, this.ub[1]);
         const M = 128 * this.N, w = this.qw;
         for (let i = 0; i < M; i++) { Q[0][(w + i) % QM] = this.ub[0][i]; Q[1][(w + i) % QM] = this.ub[1][i]; }
@@ -10438,6 +10473,7 @@ class ExoProc extends AudioWorkletProcessor {
       this.fillTrack(a, b, 0, n);
       this.e.process(n === a.length ? a : a.subarray(0, n), n === b.length ? b : b.subarray(0, n), oL, oR, n);
     } else this.e.process(l, r, oL, oR, n);
+    this.anc.process(oL, oR, n);
     this.lim.process(oL, oR, oL, oR, n);
     this.busy += Date.now() - t0; this.frames += n;
     if (this.frames >= sampleRate) {          // once a second: how much of the time budget the engine used, and the limiter
@@ -10452,14 +10488,16 @@ registerProcessor('exo-proc', ExoProc);`;
 // Last resort only: a page whose security policy refuses to load an AudioWorklet module from a blob (some embedded
 // viewers do) still plays, with the same engine on the main thread through the deprecated ScriptProcessorNode.
 // Everything else - every current browser on a normal page, GitHub Pages, the PWA - runs the AudioWorklet above.
+let ancMain = null;
 function startMainThread() {
   UPN = 1;            // no upsampling here: the engine runs at the context's rate
-  engineMain = new DSP.Engine(ctx.sampleRate); const limMain = new DSP.Limiter(ctx.sampleRate);
+  engineMain = new DSP.Engine(ctx.sampleRate); ancMain = new DSP.AncStage(ctx.sampleRate); ancMain.set(S); const limMain = new DSP.Limiter(ctx.sampleRate);
   fallback = ctx.createScriptProcessor(2048, 2, 2);
   fallback.onaudioprocess = (ev) => {
     const a = ev.inputBuffer, b = ev.outputBuffer, n = b.length;
     engineMain.process(a.getChannelData(0), a.numberOfChannels > 1 ? a.getChannelData(1) : a.getChannelData(0),
                        b.getChannelData(0), b.getChannelData(1), n);
+    ancMain.process(b.getChannelData(0), b.getChannelData(1), n);
     limMain.process(b.getChannelData(0), b.getChannelData(1), b.getChannelData(0), b.getChannelData(1), n);
   };
   inGain.connect(fallback); fallback.connect(ctx.destination);
@@ -12533,6 +12571,10 @@ $('eqPick').onclick = () => $('eqFile').click(); $('hrPick').onclick = () => $('
 readFile('eqFile', (t, n) => eqLoad(t, n, false)); readFile('hrFile', (t, n) => hrLoad(t, n, false));
 $('eqPaste').onclick = () => { const t = $('eqText').value; if (t.trim()) eqLoad(t, '貼り付け', false); };
 $('hrPaste').onclick = () => { const t = $('hrText').value; if (t.trim()) hrLoad(t, '貼り付け', false); };
+$('ancBox').innerHTML = ctlRow('anc_db', 'p_') + ctlRow('anc_hz', 'p_') + '<div class="hint">シャリつきが残るときは「シャリつく高さ」を 6000〜9000 Hz で動かして、いちばん収まる所を探してください。こもるときは下げる量を減らします。ノイキャンを切って聴くときは、このスイッチも切ってください。</div>';
+function ancUi() { $('ancOn').setAttribute('aria-pressed', String(!!S.anc_on)); $('ancBox').hidden = !S.anc_on; for (const k of ['anc_db', 'anc_hz']) for (const el of document.querySelectorAll('[data-k="' + k + '"]')) el.value = el.type === 'range' ? S[k] : fmtNum(k, S[k]); }
+$('ancOn').onclick = () => { S.anc_on = !S.anc_on; save(); ancUi(); pushParams(); };
+ancUi();
 $('eqClear').onclick = () => { EQ = null; EQ_TEXT = ''; S.eqOn = false; S.eqName = ''; postErr.eq = ''; lsSet(LS_EQ, ''); save(); pushPost(true); renderPost(); };
 // Take the loaded HRTF to another device: as a .txt file, or as a link that opens this app there with it already loaded.
 const hrXfer = (t) => { $('hrXferMsg').textContent = t; };
@@ -13100,7 +13142,7 @@ $('pcFile').onchange = async (ev) => {
 // Kept under LS + '-presets', so the settings file takes them along. The HRTF file and the head size are the listener's
 // own and stay shared; what belongs to this screen or this device (layout, PC devices, upsampling) is never switched.
 const LS_PRESETS = LS + '-presets';
-const PRESET_SKIP = new Set(['playerMode', 'pmFx', 'pmPre', 'gapless', 'shufNoRepeat', 'prevRestartSec', 'resumePos', 'bgPlay', 'themeBg', 'allOff', 'libClosed', 'easyClosed', 'lockFx', 'bypass', 'upsample', 'outBuf', 'pc_in', 'pc_out', 'protoOk', 'room_rt',
+const PRESET_SKIP = new Set(['anc_on', 'anc_db', 'anc_hz', 'playerMode', 'pmFx', 'pmPre', 'gapless', 'shufNoRepeat', 'prevRestartSec', 'resumePos', 'bgPlay', 'themeBg', 'allOff', 'libClosed', 'easyClosed', 'lockFx', 'bypass', 'upsample', 'outBuf', 'pc_in', 'pc_out', 'protoOk', 'room_rt',
   'cer15', 'roomPc4', 'hrName', 'head_a', 'headOn', '_hrEars']);
 let presets = { active: '', items: [] };
 try { const p = JSON.parse(localStorage.getItem(LS_PRESETS) || 'null'); if (p && Array.isArray(p.items)) presets = { active: p.active || '', items: p.items.filter((x) => x && x.id && x.s) }; } catch (e) { /* none */ }
