@@ -526,6 +526,11 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   <section class="group" aria-label="再生設定" id="playCfgSec">
     <h2>再生設定</h2>
     <div class="sw">
+      <div class="t"><b>ノイキャン補正</b><span>ノイキャン (ANC) を入れたヘッドホン・イヤホンで高音がシャリつくときに。シャリつく狭い帯域だけを下げます (初期 7000 Hz を −2 dB)。どのモードでも最後に掛かり、原音で聴くときも掛かります。</span></div>
+      <button class="tog" id="ancOn" aria-pressed="false" aria-label="ノイキャン補正"></button>
+    </div>
+    <div id="ancBox" hidden></div>
+    <div class="sw">
       <div class="t"><b>ギャップレス再生 (試験中)</b><span id="gaplessTxt"></span></div>
       <button class="tog" id="gaplessOn" aria-pressed="false" aria-label="ギャップレス再生"></button>
     </div>
@@ -728,11 +733,6 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
 
   <section class="group" aria-label="EQとHRTF" id="postSec">
     <h2>EQ・HRTF</h2>
-    <div class="sw">
-      <div class="t"><b>ノイキャン補正</b><span>ノイキャン (ANC) を入れたヘッドホン・イヤホンで高音がシャリつくときに。シャリつく狭い帯域だけを下げます (初期 7000 Hz を −2 dB)。どのモードでも最後に掛かり、原音で聴くときも掛かります。</span></div>
-      <button class="tog" id="ancOn" aria-pressed="false" aria-label="ノイキャン補正"></button>
-    </div>
-    <div id="ancBox" hidden></div>
     <label class="chk"><input type="checkbox" id="eqFirst" checked><span>EQを空間処理の前に掛ける (PC版と同じ順番)<br><span class="hint">PC版は「EQ → クロスフィード・空間 → エフェクト → HRTF」の順です。切ると、EQは空間処理のあと (以前の順番) になります。</span></span></label>
     <div class="sw">
       <div class="t"><b>EQファイル</b><span id="eqMsg" class="msg">まだ読み込んでいません。</span></div>
