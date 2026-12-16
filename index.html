@@ -569,6 +569,15 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     <div class="msg" id="presetMsg" role="status" hidden></div>
   </section>
 
+  <section class="group" aria-label="表示の色" id="colorSec">
+    <h2>カラー (背景)</h2>
+    <div class="hint" id="themeTxt"></div>
+    <div class="swatches" id="themeSw" role="group" aria-label="背景色の候補"></div>
+    <div class="ctl"><label for="themeCustom">好きな色にする</label><output id="themeCustomTxt"></output>
+      <input type="color" id="themeCustom" value="#0f1514"></div>
+    <div class="hint">選んだ色に合わせて、文字・枠線・カードの色も自動で見やすく変わります。この端末に保存されます。</div>
+  </section>
+
   <section class="group" aria-label="モード">
     <h2>空間モード</h2>
     <div class="chips" id="modeQuick" role="group" aria-label="目的からモードを選ぶ">
@@ -885,15 +894,6 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       <button class="tog" id="headOn" aria-pressed="false" aria-label="測った頭を音に使う"></button>
     </div>
     <div id="headBox"></div>
-  </section>
-
-  <section class="group" aria-label="表示の色" id="colorSec">
-    <h2>カラー (背景)</h2>
-    <div class="hint" id="themeTxt"></div>
-    <div class="swatches" id="themeSw" role="group" aria-label="背景色の候補"></div>
-    <div class="ctl"><label for="themeCustom">好きな色にする</label><output id="themeCustomTxt"></output>
-      <input type="color" id="themeCustom" value="#0f1514"></div>
-    <div class="hint">選んだ色に合わせて、文字・枠線・カードの色も自動で見やすく変わります。この端末に保存されます。</div>
   </section>
 
   <section class="group" aria-label="出力">
