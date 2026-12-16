@@ -5375,6 +5375,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
         const go = RM_OCT.map((f, b) => (rDir / path) * Math.pow(10.0, -airO[b] * path / 20.0) * Math.pow(10.0, rmDirDb(f, cosDep, p.room_dir) / 20.0));
         for (let fi = 0; fi < 6; fi++) if (hits[fi]) { for (let k = 0; k < nk; k++) gk[k] *= Math.pow(reflK[fi][k], hits[fi]); for (let b = 0; b < 9; b++) go[b] *= Math.pow(reflO[fi][b], hits[fi]); }
         if (order === 1) tFirst.push(t - rS / RM_C);
+        const xg = order === 1 && (hits[0] || hits[1]) && p.x_side_gain > 0 ? p.x_side_gain : 1;   // (HI-END 横の反射: the first reflection from a side wall, made stronger ON TOP — the history below keeps its real energy, so the diffuse fill is not cut back for it)
         const kt = Math.trunc((t - rS / RM_C) / histDt);
         if (order > 0 && kt < nHist && s < 2) for (let b = 0; b < 9; b++) hist[s][b][kt] += go[b] * go[b];
         const az = Math.atan2(u[0], u[1]) * 180.0 / Math.PI, el = Math.asin(Math.max(-1.0, Math.min(1.0, u[2]))) * 180.0 / Math.PI;
@@ -5390,7 +5391,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
             let hr = (1.0 - fr) * T.tr[i0 * nk + k] + fr * T.tr[(i0 + 1) * nk + k], hi = (1.0 - fr) * T.ti[i0 * nk + k] + fr * T.ti[(i0 + 1) * nk + k];
             if (tg > 0.0) { const a = tg * torsoLp[k], w = -2.0 * Math.PI * fk[k] * tt, mr = 1.0 + a * Math.cos(w), mi = a * Math.sin(w), r0 = hr; hr = r0 * mr - hi * mi; hi = r0 * mi + hi * mr; }
             const ph = -wk[k] * (frac + RM_KLEAD), er = Math.cos(ph), ei = Math.sin(ph);
-            const a1 = hr * pz[0][k] - hi * pz[1][k], b1 = hr * pz[1][k] + hi * pz[0][k], mg = gk[k] * nyq[k];
+            const a1 = hr * pz[0][k] - hi * pz[1][k], b1 = hr * pz[1][k] + hi * pz[0][k], mg = gk[k] * nyq[k] * xg;
             sr[k] = mg * (a1 * er - b1 * ei); si[k] = mg * (a1 * ei + b1 * er);
           }
           const ker = rmIrfft(sr, si, RM_KN);
@@ -7292,6 +7293,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   // --- ビルド関数 (v2: 直接音1.0基準 1/sqrt(2) 整合 ＋ 3〜8 ms ハース立ち上げ窓) ---
   function fieldBuild(cfg, fs, notch) {
     const t0 = Date.now(), p = rmParams(roomCoreConfig(cfg, notch)), headA = headRadiusOf(cfg);   // the same settings as ROOM (distance r_distance, each ear's N1 / N2)
+    if (Number(cfg.x_side_gain) > 0) p.x_side_gain = Number(cfg.x_side_gain);   // (HI-END only)
     RM_HEAD_A = headA;                               // the early reflections and the head's coherence use the measured head
     const W = p.room_width, H = p.room_height, D = p.room_front + p.room_back;
     const L = [clip(W / 2 + p.room_offset_m, 0.3, W - 0.3), clip(p.room_back, 0.3, D - 0.3), clip(p.room_listener_z, 0.3, H - 0.2)];
@@ -7529,6 +7531,12 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   // 床・天井・横の壁からの最初の反射はそのまま。研究では好まれる長さは曲で違う (Voelker 1985: 室内楽・オルガン 約 0.7 秒、
   // ポップス 約 0.4 秒、ドラム 約 0.2 秒)。初期値は国際規格の目安 (この部屋で約 0.2〜0.25 秒) より少し長い 0.3 秒
   function hiendRt(S) { return clip(hiendNum(S && S.hiend_rt, 0.3), 0.2, 0.5); }
+  // 横の反射 (hiend_side, dB, 初期 +8): 左右の壁からの最初の反射だけを、拡散した響きの上に上乗せして強める (響きの量の計算からは外す:
+  // 足した分だけ拡散した響きが減らされると、入れ替わるだけで何も変わらないため)。部屋全体の響きの量 (−10 dB) で一緒に下げられていた
+  // 横の反射を、家庭の部屋の最初の反射 (直接音の −3〜−8 dB, Devantier 2002) に近づける方向。測定 (左右の壁の合計、直接音比):
+  // 0 dB で約 −22 dB → +8 dB で約 −14 dB → +12 dB で約 −10 dB。横からの早い反射は音像の幅と包まれ感を増やす (Olive 2007, Evans 2013)。
+  // 床・天井・前後の反射は今のまま
+  function hiendSide(S) { return Math.pow(10, clip(hiendNum(S && S.hiend_side, 8), 0, 12) / 20); }
   function hiendNum(v, d) { const x = Number(v); return v === undefined || v === null || v === '' || !isFinite(x) ? d : x; }
   /** the FIELD settings of the chosen class (the ROOM / FIELD room settings are not used) */
   function hiendConfig(S) {
@@ -7538,7 +7546,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       room_width: null, room_front: null, room_back: null, room_height: null,
       r_distance: dist, room_spk_dist: dist, room_spk_az: c.az, room_spk_z: 1.2, room_listener_z: 1.2, room_offset_m: 0.1, room_toe_in: 1, room_dir: c.dir,
       field_send_hp: c.sendHp, field_fc: c.fc,
-      room_material: 'listening_room', wall_faces_6d: hiendFaces2On(S) ? hiendFaces(c.ab2, S && S.hiend_ceil, HIEND_FACES2) : hiendFaces(c.ab, S && S.hiend_ceil), x_rt_mid: hiendRt(S), audience_absorb_low: 0, room_bass_trap: 0.45, room_mid_abs: 0,
+      room_material: 'listening_room', wall_faces_6d: hiendFaces2On(S) ? hiendFaces(c.ab2, S && S.hiend_ceil, HIEND_FACES2) : hiendFaces(c.ab, S && S.hiend_ceil), x_rt_mid: hiendRt(S), x_side_gain: hiendSide(S), audience_absorb_low: 0, room_bass_trap: 0.45, room_mid_abs: 0,
       room_ceiling_scatter: null, room_ceiling_abs: 0, room_scatter: null, room_order: 3, room_pinna: 0.5, room_torso: 0.5,
       room_mix_db: clip(hiendNum(S && S.hiend_room_db, -10), -30, 0),
       // 響きを足す (hiend_live, 初期は入): 初期反射の立ち上げ窓を 2〜5 ms に縮め、残響の始まりを早め (下限 25 ms)、すき間を埋める。切ると前の HI-END と同じ
@@ -9208,6 +9216,7 @@ const SPEC = {
   hiend_ceil: ['天井の反射を抑える (HI-END)', 0, 1, 0.01, 0, '', 2],
   hiend_height: ['音像の高さ (HI-END)', 0, 1, 0.01, 0, '', 2],
   hiend_rt: ['響きの長さ (HI-END)', 0.2, 0.5, 0.01, 0.3, ' 秒', 2],
+  hiend_side: ['横の反射 (HI-END)', 0, 12, 0.5, 8, ' dB', 1],
   field_adapt: ['響きの自動調整 (響きの多い曲で控える)', 0, 1, 0.01, 0.6, '', 2],
   field_clarity: ['アタックを守る (打楽器の頭で響きを引く)', 0, 1, 0.01, 0.5, '', 2],
   tu_master_drive: ['ドライブ (歪みの量)', 0.5, 2, 0.05, 1, ' 倍', 2],
@@ -9308,15 +9317,16 @@ const MODES = {
       'p21_head_radius', 'p21_head_shadow', 'p21_elevation_strength',
       'late_db', 'rt_low', 'rt_high', 'coh_lf', 'coh_hf'] },
   hiend: { name: 'HI-END (試験中)', replace: true, extra: 'hiend',
-    note: '良いスピーカーを、吸音した専用の試聴室で聴く音を目指す試験中のモードです。部屋ではなくスピーカーが主役で、直接音は FIELD と同じ (左右の差の部分だけに頭の回り込み)、部屋の反射と残響は控えめ (初期 −10 dB、残響 約 0.3 秒 (「響きの長さ」で 0.2〜0.5 秒)、吸音は低音から高音まで平ら) です。横の壁の反射は少し強め、床と天井の反射は控えめにしています (研究で、横からの反射は音像の幅と包まれ感を増やし、床・天井の反射は好まれにくいため)。スピーカーの大きさで、部屋の広さ・距離・低音の下限 (45 / 35 / 25 Hz) に加えて、スピーカーの性格 (音の広がり方 = 指向性・左右の開き・部屋に届く低音の下限 110 / 80 / 55 Hz) が変わります。小さいほど音が広く放射されて音像がまとまり、大きいほど軸外が抑えられて見通しよく、左右に広く、低い音まで部屋の空気が動きます。音の高さ (耳と同じ 1.2 m) は変えていません。「部屋で聴く音色」は、部屋で良いスピーカーを聴いたときの特性 (低音が少し厚く、高音がなだらかに下がる) を足します。ROOM・FIELD の部屋の設定は使いません。遅れはありません。',
+    note: '良いスピーカーを、吸音した専用の試聴室で聴く音を目指す試験中のモードです。部屋ではなくスピーカーが主役で、直接音は FIELD と同じ (左右の差の部分だけに頭の回り込み)、部屋の反射と残響は控えめ (初期 −10 dB、残響 約 0.3 秒 (「響きの長さ」で 0.2〜0.5 秒)、吸音は低音から高音まで平ら) です。左右の壁からの最初の反射は響きの上に足して強め (「横の反射」初期 +8 dB)、床と天井の反射は控えめにしています (研究で、横からの反射は音像の幅と包まれ感を増やし、床・天井の反射は好まれにくいため)。スピーカーの大きさで、部屋の広さ・距離・低音の下限 (45 / 35 / 25 Hz) に加えて、スピーカーの性格 (音の広がり方 = 指向性・左右の開き・部屋に届く低音の下限 110 / 80 / 55 Hz) が変わります。小さいほど音が広く放射されて音像がまとまり、大きいほど軸外が抑えられて見通しよく、左右に広く、低い音まで部屋の空気が動きます。音の高さ (耳と同じ 1.2 m) は変えていません。「部屋で聴く音色」は、部屋で良いスピーカーを聴いたときの特性 (低音が少し厚く、高音がなだらかに下がる) を足します。ROOM・FIELD の部屋の設定は使いません。遅れはありません。',
     easy: [['hiend_room_db', '部屋の響きの量', '0 dB で部屋の計算どおり。初期値 −10 dB はスピーカーの音が主役になる量です。上げると部屋らしさが増え、音色の凸凹も増えます。'],
       ['hiend_tone', '部屋で聴く音色', '0 = 足さない。0.5 = 低音 +0.75 dB (100 Hz 以下)・高音 −1.5 dB (5 kHz 以上)。1 = 低音 +1.5 dB・高音 −3 dB。いちばん低い音は部屋の響き (スピーカーの大きさで変わります) が受け持ちます。'],
       ['hiend_body', '中低音の厚み', '「響きを足す」が入っているときの設定。0 = 足さない。0.5 = 160 Hz 付近を +1.5 dB。1 = +3 dB。超低音は膨らませず、チェロ・男性ボーカル・キックの胴鳴り (100〜250 Hz) だけを足します。ドライで痩せて聞こえるときに上げます。'],
       ['hiend_dist', 'スピーカーまでの距離', 'スピーカーの大きさを選ぶと、その部屋の標準の距離になります。'],
       ['hiend_height', '音像の高さ (下げる)', '音が頭の上・おでこに来るときに上げます。0 = 今のまま。1 = 8 kHz 付近を −3.5 dB、4.5 kHz 付近を +2 dB。上に聞こえる帯域を抑え、前に聞こえる帯域を足して、耳の高さ・正面へ寄せます。上げすぎると音がこもります。'],
       ['hiend_ceil', '天井の反射を抑える', '頭の上から音が来る (デコに来る) ときに上げます。0 = 今のまま。1 = 天井を吸音に寄せます (響きは少し減ります)。'],
+      ['hiend_side', '横の反射 (広がり)', '左右の壁からの最初の反射を、響きの上に足す量です。0 dB = 足さない。初期 +8 dB (横の反射が直接音の約 −14 dB)。上げるほど音像が横に広がり、包まれる感じが増えます。上げすぎると 250 Hz 付近がふくらんだり、ボーカルの芯がぼやけます。'],
       ['hiend_rt', '響きの長さ', '試聴室の残響時間です。初期 0.3 秒。研究で好まれた長さは曲で違い、ドラム・打ち込み 約 0.2 秒、ポップス・ボーカル 約 0.3〜0.4 秒、クラシック・室内楽 0.4〜0.5 秒が目安です (研究では室内楽・オルガン 約 0.7 秒)。長くするほど部屋の響きが増えます。']],
-    ctl: ['hiend_room_db', 'hiend_rt', 'hiend_tone', 'hiend_body', 'hiend_dist', 'hiend_height', 'hiend_ceil', 'field_depth', 'field_adapt', 'field_clarity'] },
+    ctl: ['hiend_room_db', 'hiend_side', 'hiend_rt', 'hiend_tone', 'hiend_body', 'hiend_dist', 'hiend_height', 'hiend_ceil', 'field_depth', 'field_adapt', 'field_clarity'] },
   field: { name: 'FIELD (試験中)', replace: true, extra: 'room', simple: ['r_distance', 'room_mix_db'],
     note: 'ROOM と同じ部屋の設定から、軽い部屋を作る試験中のモードです。直接音は左右の差の部分だけに頭の回り込みを掛け (中央の音は手つかず)、初期反射は ROOM の鏡像と散乱を短く切り出して畳み込み、残響は部屋の計算どおりの長さ・量の 8 本の FDN で作ります。響きの多い曲では響きを自動で控え、打楽器の頭では響きを少し引きます。作成は約 0.3 秒、遅れはありません。',
     ctl: ['room_mix_db', 'field_depth', 'field_adapt', 'field_clarity', 'p21_room_width', 'p21_room_front', 'p21_room_back', 'p21_room_height', 'r_distance', 'room_spk_az', 'room_spk_z', 'room_offset_m', 'room_ceiling_scatter', 'room_bass_trap', 'room_dir', 'room_order', 'air_temp', 'air_humidity'] },
@@ -12697,7 +12707,7 @@ function roomWorkerGet() {
 }
 function roomKey(req) {
   if (req.mode === 'air9') { const c = DSP.air9Config(req.notch > 0 ? Object.assign({}, req.S, { air4_notch_hz: req.notch }) : req.S); delete c.air9_adapt; return JSON.stringify(c) + '|' + req.fs + '|air9'; }   // air9_adapt / CER: no new build
-  if (req.mode === 'hiend') { const c = DSP.hiendConfig(req.S); return JSON.stringify(DSP.roomCoreConfig(c, req.notch)) + '|' + req.fs + '|hiend|' + JSON.stringify([c.room_mix_db, c.room_spk_dist, DSP.hiendClassOf(req.S), req.S.head_a || 0, DSP.hiendLive(req.S), c.x_rt_mid]); }
+  if (req.mode === 'hiend') { const c = DSP.hiendConfig(req.S); return JSON.stringify(DSP.roomCoreConfig(c, req.notch)) + '|' + req.fs + '|hiend|' + JSON.stringify([c.room_mix_db, c.room_spk_dist, DSP.hiendClassOf(req.S), req.S.head_a || 0, DSP.hiendLive(req.S), c.x_rt_mid, c.x_side_gain]); }
   return JSON.stringify(DSP.roomCoreConfig(req.S, req.notch)) + '|' + req.fs + '|' + req.mode + (req.mode === 'field' ? '|' + JSON.stringify([req.S.room_mix_db, !!req.S.field_gapfix, req.S.head_a || 0]) : ''); }
 function roomRequest(prm) {
   if (!ROOM_MODES.has(S.mode) || !ctx) { roomShow(); return; }
