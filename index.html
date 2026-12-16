@@ -457,11 +457,11 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   <section class="group" aria-label="ライブラリ" id="libSec">
    <details id="libDet" open>
     <summary class="libSum"><h2>ライブラリ <span class="num" id="libCount"></span></h2><span class="libTog" aria-hidden="true"></span></summary>
-    <div class="hint">取り込み方は2つです。「フォルダーを取り込む」は曲をこの端末にコピーして保存します (容量を使いますが、いつでもすぐ鳴ります)。「フォルダーを参照」は元のファイルをそのまま読みます (容量はほとんど使いません。元のファイルを移動・改名すると鳴らなくなります)。どの曲も、空間処理を通して鳴ります。</div>
+    <div class="hint">入れ方は2つです。「コピー」は曲をこの端末に保存します (容量を使いますが、いつでもすぐ鳴ります)。フォルダーごとでも、曲を選んででもコピーできます。「フォルダーを参照」は元のファイルをそのまま読みます (容量はほとんど使いません。元のファイルを移動・改名すると鳴らなくなります)。どの曲も、空間処理を通して鳴ります。</div>
     <div class="row" id="libImport">
-      <button class="btn" id="addDir">フォルダーを取り込む</button>
+      <button class="btn" id="addDir">フォルダーごとコピー</button>
       <button class="btn" id="refDir">フォルダーを参照 (容量を使わない)</button>
-      <button class="btn" id="addFiles">ファイルを追加</button>
+      <button class="btn" id="addFiles">曲を選んでコピー</button>
       <button class="btn" id="demo">デモ音</button>
     </div>
     <input type="file" id="dirIn" webkitdirectory directory multiple hidden>
@@ -11412,7 +11412,7 @@ function renderLib() {
   $('libSongOpts').hidden = !(libTab === 'songs' && !libOpen);
   const isEmpty = !lib.length && libTab !== 'lists';
   $('libSec').classList.toggle('is-empty', isEmpty); pmDemoUi();
-  if (isEmpty) { box.innerHTML = '<div class="hint" style="padding:10px 2px">まだ曲がありません。上の「フォルダーを取り込む」「ファイルを追加」で曲を入れるか、「デモ音」ですぐ試せます。</div>'; return; }
+  if (isEmpty) { box.innerHTML = '<div class="hint" style="padding:10px 2px">まだ曲がありません。上の「フォルダーごとコピー」「フォルダーを参照」「曲を選んでコピー」で曲を入れるか、「デモ音」ですぐ試せます。</div>'; return; }
   const frag = document.createDocumentFragment(), none = (t) => { box.innerHTML = `<div class="hint" style="padding:10px 2px">${t}</div>`; };
   if (libOpen) {                                   // one album / artist / folder / list
     const o = libOpen, all = tracksOfOpen(), v = all.filter((m) => qOk(m, q)); shownList = v;
@@ -11950,7 +11950,7 @@ const pmTab = (t) => { S.playerMode = t === 'player'; S.pmFx = t === 'fx'; S.pmP
 $('pmPlayer').onclick = () => pmTab('player'); $('pmSettings').onclick = () => pmTab('set');
 $('pmFx').onclick = () => pmTab('fx'); $('pmPre').onclick = () => pmTab('pre');
 $('miniOpen').onclick = npOpen; $('miniPlay').onclick = () => toggle(); $('miniNext').onclick = () => $('next').onclick();
-$('pmAdd').onclick = () => sheet('曲を追加', '「取り込む」は端末にコピー (容量を使う・いつでもすぐ鳴る)。「参照」は元のファイルをそのまま読みます (容量をほとんど使わない・元のファイルを動かすと鳴らない)。', [['フォルダーを取り込む (コピー)', () => $('addDir').click()], ['フォルダーを参照 (容量を使わない)', () => refPick(null)], ['ファイルを追加 (コピー)', () => $('files').click()], ['デモ音', () => $('demo').onclick()]]);
+$('pmAdd').onclick = () => sheet('曲を追加', '「コピー」は端末に保存します (容量を使う・いつでもすぐ鳴る)。「参照」は元のファイルをそのまま読みます (容量をほとんど使わない・元のファイルを動かすと鳴らない)。', [['フォルダーごとコピー (中の曲をすべて)', () => $('addDir').click()], ['フォルダーを参照 (容量を使わない)', () => refPick(null)], ['曲を選んでコピー (1曲ずつ選ぶ)', () => $('files').click()], ['デモ音', () => $('demo').onclick()]]);
 (PM_MQ.addEventListener ? PM_MQ.addEventListener('change', pmApply) : PM_MQ.addListener(pmApply));
 { const tabs = $('libTabs'), sync = () => { const h = tabs.offsetHeight; if (h > 0) document.documentElement.style.setProperty('--pmTabsH', Math.max(0, h - 1) + 'px'); };   // the folder headings stick right under the tabs (one row or two)
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(sync).observe(tabs); window.addEventListener('resize', sync); sync(); }
