@@ -11336,7 +11336,7 @@ function refUi() {                                 // the bar above the list (wh
     const mk = (cls, html, btns) => { const d = document.createElement('div'); d.className = 'rb'; d.innerHTML = '<div>' + html + '</div>'; const row = document.createElement('div'); row.className = 'row';
       for (const [t, k, c] of btns) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn small' + (c ? ' ' + c : ''); b.textContent = t; b.dataset.ref = k; b.dataset.root = r.id; row.append(b); } d.append(row); return d; };
     const nm = `「<b>${esc(r.name)}</b>」(${ms.length} 曲)`;
-    if (st === 'access') bar.append(mk('', nm + ' を再生するには、フォルダーへのアクセスを許可してください。▶ を押したときにも確認が出ます。', [['許可する', 'grant']]));
+    if (st === 'access') { /* (no banner: the first ▶ of a song in it asks once) */ }
     else if (st === 'repick') bar.append(mk('', nm + ' を再生するには、フォルダーをもう一度選んでください。', [['フォルダーを選ぶ', 'repick']]));
     else if (miss) bar.append(mk('', nm + ` で、ファイルが見つからない曲が ${miss} 曲あります。`, [[r.handle ? '再スキャン' : 'フォルダーを選んで再スキャン', r.handle ? 'scan' : 'repick']]));
     lst.append(mk('', '参照中のフォルダー' + nm + (miss ? ` · ファイルなし ${miss} 曲` : '') + '<br><span class="hint" style="margin:0">元のファイルを直接読むので、この端末の容量はほとんど使いません。曲を足したり移動したりしたときは「再スキャン」を押してください。</span>',
