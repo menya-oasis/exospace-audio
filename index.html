@@ -11426,8 +11426,8 @@ function albumsOf(list) {                          // album key -> { key, name, 
 function artistAlbums(k) {                         // an artist's albums (or folders, for songs without an album), oldest first
   return albumsOf(lib.filter((m) => artistOf(m) === k)).sort((x, y) => (x.year || '9999').localeCompare(y.year || '9999') || nat.compare(x.name, y.name));
 }
-// ---- フォルダーを階層で: the folders right under one folder, each with every song below it. A folder that holds only one folder
-// (and no songs of its own) is shown together with it ('A / B'), so a chain like Music/Artist/Album is one tap, not three.
+// ---- フォルダーを階層で: the folders right under one folder, each with every song below it — one level at a time, exactly as the
+// folders are on the device (e.g. 女性ボーカル → アーティスト → アルバム → 曲).
 function commonDir(fs) { let parts = fs[0].split('/'); for (const f of fs) { const q2 = f.split('/'); let i = 0; while (i < parts.length && i < q2.length && parts[i] === q2[i]) i++; parts = parts.slice(0, i); } return parts.join('/'); }
 const inFolder = (m, key) => m.folder === key || m.folder.startsWith(key + '/');
 function folderKids(prefix, list) {                // -> { kids: [[key, shown name, songs]], direct: [songs in prefix itself] }
@@ -11437,7 +11437,7 @@ function folderKids(prefix, list) {                // -> { kids: [[key, shown na
     if (prefix && !m.folder.startsWith(pre)) continue;
     const k = pre + m.folder.slice(pre.length).split('/')[0]; let g = groups.get(k); if (!g) groups.set(k, g = []); g.push(m);
   }
-  const kids = [...groups.values()].map((g) => { const key = commonDir(g.map((m) => m.folder)); return [key, key.slice(pre.length).split('/').join(' / '), g]; });
+  const kids = [...groups.entries()].map(([key, g]) => [key, key.slice(pre.length), g]);
   kids.sort((x, y) => nat.compare(x[1], y[1])); return { kids, direct };
 }
 function folderTop() {                             // where the folder tab starts: below the folder every song shares (e.g. Music)
