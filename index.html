@@ -284,6 +284,8 @@ body.pm #libSec.is-empty #libImport { display: flex; margin: 10px 0 4px; }
 .chips button small { color: var(--muted); font-size: 11px; display: block; }
 .chips button[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); font-weight: 700; }
 .lhead { display: grid; gap: 8px; margin: 8px 0 4px; }
+.btn.back { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 20px 6px 14px; font-size: 15px; font-weight: 700; border: 2px solid var(--ink); border-radius: 999px; }
+.btn.back span { font-size: 20px; line-height: 1; }
 .lhead .top { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; align-items: center; }
 .lhead .top.noart { grid-template-columns: minmax(0, 1fr); }
 .lhead b { display: block; font-size: 16px; overflow-wrap: anywhere; }
@@ -11593,7 +11595,7 @@ function trackRow(m, i, opt) {                     // one song: tap to play from
   acts.append(st, mo); row.append(go, acts); return row;
 }
 function headHtml(title, sub, art, btns) {
-  return `<div class="lhead"><button class="btn small" type="button" data-back="1" style="justify-self:start">← 戻る</button>`
+  return `<div class="lhead"><button class="btn back" type="button" data-back="1" style="justify-self:start" aria-label="戻る"><span aria-hidden="true">←</span>戻る</button>`
     + `<div class="top${art === null ? ' noart' : ''}">${art === null ? '' : `<img class="art" alt="" ${art ? `data-art="${esc(art)}"` : ''}>`}<div><b>${esc(title)}</b><span>${esc(sub)}</span></div></div>`
     + `<div class="row">${btns.map(([k, t]) => `<button class="btn small" type="button" data-act="${k}">${t}</button>`).join('')}</div></div>`;
 }
@@ -11725,7 +11727,16 @@ function openRow(type, key, title, sub) {
   row.append(go, ar); return row;
 }
 let libStack = [];                                 // where 「戻る」 goes: the view opened before this one
-function openView(type, key, sub) { $('libDet').open = true; if (libOpen) libStack.push(libOpen); libOpen = { type, key, sub: sub || '' }; shown = 200; $('libQ').value = ''; renderLib(); $('libSec').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+function openView(type, key, sub) { $('libDet').open = true; if (libOpen) libStack.push(libOpen); libOpen = { type, key, sub: sub || '' }; shown = 200; $('libQ').value = ''; renderLib(); libToTop(); }
+// the library's own top (title, import buttons, tabs, ← 戻る) in view. PC (two columns): the left column is scrolled at once — a smooth scroll
+// could stop half way (the list grows while it moves), leaving the top cut off; the phone: the page scrolls as before
+function libToTop() {
+  const sec = $('libSec'), col = sec.closest('#colL');
+  if (col && col.scrollHeight > col.clientHeight + 1 && getComputedStyle(col).overflowY !== 'visible') {
+    const go = () => { col.scrollTop += sec.getBoundingClientRect().top - col.getBoundingClientRect().top; };
+    go(); requestAnimationFrame(go);
+  } else sec.scrollIntoView({ block: 'start', behavior: 'smooth' });
+}
 
 // ---- the sheet: a song's menu, playlists to add to, a name to type, and "really delete?" --------------------------------
 function sheet(title, sub, items) {               // items: [label, fn, cls] or an element
