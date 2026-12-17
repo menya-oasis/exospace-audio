@@ -4324,7 +4324,9 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     width: 0.75, low_bypass_hz: 120.0, preset: 0, smear_gate: 1.0, smear_gate_k: 2.0, smear_gate_ms: 2.0,
     cer: 0.0, cer_ms: 11.0, cer_comp: 1.0,
   };
-  const P20_DEFAULTS = { cer: 1.0, cer_ms: 11.0, cer_comp: 1.0, auto_amb: 0.5, amb_target: 0.25, auto_max_db: 6.0, amb_delay_ms: 8.0, spk_deg: 30.0, center_db: 0.0, lfsan: 0.0, lfsan_r0: 10.0 };
+  // 400-800 Hz の左右の相関が負になると、音像が頭の後ろ・頭の中に浮く。最終出力のこの帯域だけ、相関が下限を割ったときに逆側を少し混ぜて持ち上げる
+  const P20_LM_BANDS = [450.0, 565.0, 710.0, 900.0, 1120.0], P20_LM_Q = 3.5, P20_LM_FLOOR = 0.20, P20_LM_TAU_S = 0.15, P20_LM_RATE = 2.0, P20_LM_BETA_MAX = 0.9;
+  const P20_DEFAULTS = { cer: 1.0, cer_ms: 11.0, cer_comp: 1.0, auto_amb: 0.5, amb_target: 0.25, auto_max_db: 6.0, amb_delay_ms: 8.0, spk_deg: 30.0, center_db: 0.0, lfsan: 0.0, lfsan_r0: 10.0, lmfix: 1.0 };
   const P19_PRESETS = {
     1: { center: 0.7, rear: 0.25, er_profile: 0, bloom: 0.7, amb_gain_db: 1.0 },
     2: { center: 0.0, rear: 0.50, layout: 7, bloom: 1.2, amb_gain_db: 3.5, er_profile: 1 },
@@ -4460,6 +4462,51 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     }
   }
 
+  /** 2次のバンドパス (RBJ, ピークゲイン 1)。実部が常に 0 以上なので、1 - c x BP は山にも谷にもならず、帯域の外で逆に持ち上がることがない */
+  function p20Bp1(f0, q, fs) {
+    const w = 2.0 * PI * Math.min(f0, 0.45 * fs) / fs, al = Math.sin(w) / (2.0 * q), a0 = 1.0 + al;
+    return Float64Array.of(al / a0, 0.0, -al / a0, 1.0, -2.0 * Math.cos(w) / a0, (1.0 - al) / a0);
+  }
+  /** 帯域ごとの左右の相関の下限。帯域 (2次のバンドパス、中心周波数 centers) ごとに出力の左右の相関を測り、下限 floor を割っているあいだだけ、
+   *  その帯域の「左右の差」を絞って「和」を上げる量 beta を少しずつ上げる (測った相関が下限に届けば止まり、届いていれば beta は 0 に戻る = 何もしない)。
+   *  エネルギーは保つ (和の持ち上げは最大 +3.5 dB)。2次のバンドパスは実部が常に 0 以上なので、帯域の外で逆に持ち上がることがない。
+   *  400-800 Hz の左右の相関が負になると、音像が頭の後ろ・頭の中に浮く (ナレッジベースの基準: 響きの相関は 0〜+0.3、負にしない) */
+  class CorrFloor {
+    constructor(fs, centers, q, floor) {
+      this.fs = fs; this.floor = floor; this.tl = new Float64Array(1024); this.tr = new Float64Array(1024);
+      this.bands = centers.map((f0) => ({ bp: p20Bp1(f0, q, fs), z: [new Float64Array(2), new Float64Array(2)], z2: [new Float64Array(2), new Float64Array(2)], c: [0.0, 0.0, 0.0], c2: [0.0, 0.0, 0.0], beta: 0.0, on: false, gs: 1.0, gm: 1.0, bl: new Float64Array(1024), br: new Float64Array(1024) }));
+    }
+    active() { for (const q of this.bands) if (q.beta > 1e-4) return true; return false; }
+    process(xl, xr, n, strength) {
+      if (!(strength > 0.0) && !this.active()) return;
+      if (n > this.tl.length) { this.tl = new Float64Array(n); this.tr = new Float64Array(n); for (const q of this.bands) { q.bl = new Float64Array(n); q.br = new Float64Array(n); } }
+      const fs = this.fs, a = Math.exp(-n / (fs * P20_LM_TAU_S)), bmax = P20_LM_BETA_MAX * Math.max(strength, 0.0), step = P20_LM_RATE * n / fs, tl = this.tl, tr = this.tr;
+      for (const q of this.bands) {                           // 1. the band parts of the signal as it is now, and the gains that keep the band's energy
+        const bl = q.bl, br = q.br, c = q.c;
+        p19Sos(q.bp, 1, q.z[0], xl, bl, n); p19Sos(q.bp, 1, q.z[1], xr, br, n);
+        let s0 = 0.0, s1 = 0.0, s2 = 0.0; for (let i = 0; i < n; i++) { s0 += bl[i] * bl[i]; s1 += br[i] * br[i]; s2 += bl[i] * br[i]; }
+        c[0] = a * c[0] + (1.0 - a) * (s0 / n); c[1] = a * c[1] + (1.0 - a) * (s1 / n); c[2] = a * c[2] + (1.0 - a) * (s2 / n);
+        q.on = q.beta >= 1e-4;
+        if (q.on) {                                           // side part x (1 - beta), mid part raised so that the band keeps its energy
+          const em = Math.max(0.5 * (c[0] + c[1] + 2.0 * c[2]), 1e-30), es = Math.max(0.5 * (c[0] + c[1] - 2.0 * c[2]), 0.0), gs = 1.0 - q.beta;
+          q.gs = gs; q.gm = Math.min(Math.sqrt((em + es * (1.0 - gs * gs)) / em), 1.5);
+        }
+      }
+      for (const q of this.bands) {                           // 2. cut the side part of the band, raise the mid part
+        if (!q.on) continue;
+        const bl = q.bl, br = q.br, hm = 0.5 * (q.gm - 1.0), hs = 0.5 * (q.gs - 1.0);
+        for (let i = 0; i < n; i++) { const m = hm * (bl[i] + br[i]), d = hs * (bl[i] - br[i]); xl[i] += m + d; xr[i] += m - d; }
+      }
+      for (const q of this.bands) {                           // 3. measure the result in the same band and move beta toward the floor
+        const c = q.c2;
+        p19Sos(q.bp, 1, q.z2[0], xl, tl, n); p19Sos(q.bp, 1, q.z2[1], xr, tr, n);
+        let s0 = 0.0, s1 = 0.0, s2 = 0.0; for (let i = 0; i < n; i++) { s0 += tl[i] * tl[i]; s1 += tr[i] * tr[i]; s2 += tl[i] * tr[i]; }
+        c[0] = a * c[0] + (1.0 - a) * (s0 / n); c[1] = a * c[1] + (1.0 - a) * (s1 / n); c[2] = a * c[2] + (1.0 - a) * (s2 / n);
+        const r = c[2] / Math.sqrt(c[0] * c[1] + 1e-30);
+        q.beta = c[0] + c[1] > 1e-14 ? clip(q.beta + step * (this.floor - r), 0.0, bmax) : Math.max(0.0, q.beta - step * 0.5);
+      }
+    }
+  }
   class Pro20 {
     constructor(fs) {
       this.fs = fs; this.replaces = true; this.nativeDir = true;
@@ -4493,6 +4540,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       this.rigs = null; this.rigKey = null; this.chains = null; this.chainKey = null;
       this.clZ = [new Float64Array(2), new Float64Array(2)]; this.bpZ = [new Float64Array(2), new Float64Array(2)]; this.lpCache = {};
       this.corr = [0.0, 0.0, 0.0]; this.beta = 0.0;
+      this.lmf = new CorrFloor(fs, P20_LM_BANDS, P20_LM_Q, P20_LM_FLOOR);
       this.cer = null; this.cerOld = null; this.cerIn = 0; this.cerZ = null; this.cerK = 1.0; this.cerP = [0.0, 0.0];
       this.cerBp = a8BandPass2(A8_CER_BAND[0], Math.min(A8_CER_BAND[1], 0.45 * fs), fs);
       this.lfsan = new A8LfSan(fs);
@@ -4542,6 +4590,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
         ambDly: clip(p20('amb_delay_ms'), 0.0, 40.0) * 1e-3 * fs, spkDeg: clip(p20('spk_deg'), 20.0, 60.0), centerDb: clip(p20('center_db'), -9.0, 6.0),
         autoAmb: clip(p20('auto_amb'), 0.0, 1.0), ambTarget: clip(p20('amb_target'), 0.02, 0.8), autoGmax: Math.pow(10.0, clip(p20('auto_max_db'), 0.0, 12.0) / 20.0),
         lfsan: clip(p20('lfsan'), 0.0, 2.0), lfsanR0: clip(p20('lfsan_r0'), 3.0, 12.0), headA: headRadiusOf(prm), plus: !!prm.pro20_plus,
+        lmFix: clip(p20('lmfix'), 0.0, 1.0),
       };
       const q = this.sn;
       q.rigKey = [q.layout, q.rear, q.head, q.hfDb, q.notch, q.n2, q.p1, q.rearEq, q.notchHz, q.spkDeg, q.centerDb, q.headA, q.plus].join('|');
@@ -4927,6 +4976,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
         this.bloom.block(bl, br, yl, yr, n);
         for (let i = 0; i < n; i++) { ol[i] += bg * (yl[i] - bl[i]); or[i] += bg * (yr[i] - br[i]); }
       }
+      this.lmf.process(ol, or, n, sn.lmFix);
       if (this.lfsan.active(sn.lfsan)) this.lfsan.apply(ol, or, n, sn.lfsan, sn.lfsanR0);
       outL.set(ol.subarray(0, n)); outR.set(or.subarray(0, n));
     }
@@ -6941,7 +6991,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   //  3. late field: 8-line Householder FDN with 3-band RT60 from Eyring, level matched to the room theory, sphere coherence
   //  plus a wet send with a 120 Hz high-pass, an automatic reverb trim (already wet songs) and attack protection.
   // ======================================================================================================================
-  const FD_C = 343.0;
+  const FD_C = 343.0, FD_DEPTH_MAX = 1.6;   // (FIELD's slider stops at 1; HI-END's 「スピーカーの回り込み」 goes up to 1.6 = a cross path of 0.88)
   function fdLP2(fc, q, fs) {
     const K = Math.tan(PI * clip(fc, 10, 0.45 * fs) / fs), n = 1 / (1 + K / q + K * K);
     return [K * K * n, 2 * K * K * n, K * K * n, 2 * (K * K - 1) * n, (1 - K / q + K * K) * n];
@@ -6989,7 +7039,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       this.out = new Float64Array(2);
       const a = clip(Number(opt.head_a || 0.0875), 0.06, 0.13);
       const deg = clip(Number(opt.spk_az ?? 30), 15, 60), th = deg * PI / 180;
-      const depth = clip(Number(opt.direct_depth ?? 0.45), 0, 1);
+      const depth = clip(Number(opt.direct_depth ?? 0.45), 0, FD_DEPTH_MAX);
       const fc = clip(Number(opt.direct_fc ?? 650), 300, 1400);
       this.feed = this.feedT = 0.55 * depth; this.fa = 1 - Math.exp(-1 / (0.008 * fs));   // the depth moves to a new value over ~8 ms (no click while a slider moves)
       const itdInf = Math.max(2.0, (a / FD_C) * (th + Math.sin(th)) * fs);
@@ -7017,7 +7067,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       st[3] = lp[1] * y2 - lp[3] * y3 + st[4]; st[4] = lp[2] * y2 - lp[4] * y3;
       return this.feed * y3;
     }
-    setDepth(depth) { this.feedT = 0.55 * clip(Number(depth), 0, 1); }
+    setDepth(depth) { this.feedT = 0.55 * clip(Number(depth), 0, FD_DEPTH_MAX); }
     step(xl, xr) {
       const p = this.p, m = this.mask;
       this.feed += (this.feedT - this.feed) * this.fa;
@@ -7536,6 +7586,12 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   // 横の反射を、家庭の部屋の最初の反射 (直接音の −3〜−8 dB, Devantier 2002) に近づける方向。測定 (左右の壁の合計、直接音比):
   // 0 dB で約 −22 dB → +8 dB で約 −14 dB → +12 dB で約 −10 dB。横からの早い反射は音像の幅と包まれ感を増やす (Olive 2007, Evans 2013)。
   // 床・天井・前後の反射は今のまま
+  // スピーカーの回り込み (hiend_xt, 初期 0.7; 測定: 0.45 → 0.7 で 80〜160 Hz の左右の相関 0.36 → 約 0.5、320〜640 Hz が約 +0.6 dB): 直接音の「反対側の耳に届く量」(FIELD の field_depth と同じ処理、HI-END は 1.6 まで)。実物のスピーカーは低音ほどほぼ全部が反対の耳にも届く
+  // 中低域 (320〜800 Hz) の左右の相関の下限 (hiend_lmfix, 初期 1): 直接音の回り込みの遅れで、この帯域の左右の相関が負になりやすい (測定: 左右バラバラの入力で 320〜640 Hz が −0.15)。
+  // 負だと音像が頭の中・後ろに浮くので、下限 (+0.15) を割ったときだけ、その帯域の左右の差を絞る。割っていなければ何もしない
+  const HIEND_CF_BANDS = [360.0, 450.0, 565.0, 710.0], HIEND_CF_FLOOR = 0.15;
+  function hiendLm(S) { return clip(hiendNum(S && S.hiend_lmfix, 1), 0, 1); }
+  function hiendXt(S) { return clip(hiendNum(S && S.hiend_xt, 0.7), 0, FD_DEPTH_MAX); }
   function hiendSide(S) { return Math.pow(10, clip(hiendNum(S && S.hiend_side, 8), 0, 12) / 20); }
   function hiendNum(v, d) { const x = Number(v); return v === undefined || v === null || v === '' || !isFinite(x) ? d : x; }
   /** the FIELD settings of the chosen class (the ROOM / FIELD room settings are not used) */
@@ -7588,9 +7644,9 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   }
   /** audio thread: FIELD's engine with the class's room (fixed speaker angle) and the speaker's voice on top */
   class HiendAlt extends FieldAlt {
-    constructor(fs) { super(fs); this.tone = new HiendTone(fs); }
-    set(prm) { const c = HIEND_CLASSES[hiendClassOf(prm)], p = Object.assign({}, prm || {}, { room_spk_az: c.az, field_fc: c.fc }); super.set(p); this.tone.set(p); }
-    block(a, b, c, d, n) { super.block(a, b, c, d, n); if (this.eng) this.tone.process(c, d, n); }
+    constructor(fs) { super(fs); this.tone = new HiendTone(fs); this.cf = new CorrFloor(fs, HIEND_CF_BANDS, P20_LM_Q, HIEND_CF_FLOOR); this.cfS = 1; }
+    set(prm) { const c = HIEND_CLASSES[hiendClassOf(prm)], p = Object.assign({}, prm || {}, { room_spk_az: c.az, field_fc: c.fc, field_depth: hiendXt(prm) }); super.set(p); this.tone.set(p); this.cfS = hiendLm(prm); }
+    block(a, b, c, d, n) { super.block(a, b, c, d, n); if (this.eng) { this.tone.process(c, d, n); this.cf.process(c, d, n, this.cfS); } }
   }
   // ===== AIR 9 (試験中): 「AIR 9 Pure」(距離感は追わず AIR 8 の延長) の設計をそのまま載せたもの =====
   // AIR 8 からの変更: 初期反射を左右 2x2 の FIR に事前計算 (横に振れた楽器も音源側の壁から返る)・ぼかしを頭の処理の前に・
@@ -9152,6 +9208,7 @@ const SPEC = {
   pro20_center_db: ['中央スピーカーの大きさ', -9, 6, 0.5, 0, ' dB', 1],
   pro20_lfsan: ['低域の整え (LFSan)', 0, 2, 0.05, 0, '', 2],
   pro20_lfsan_r0: ['LFSanの壁までの距離', 3, 12, 0.5, 10, ' m', 1],
+  pro20_lmfix: ['中低域 (400〜800 Hz) の逆相の補正', 0, 1, 0.05, 1, '', 2],
   bauer_depth: ['深さ (回り込む量)', 0, 1.2, 0.01, 0.5, '', 2],
   bauer_fc: ['境目の高さ', 200, 1500, 5, 500, ' Hz', 0],
   bauer_angle: ['スピーカーの角度', 20, 90, 1, 30, ' °', 0],
@@ -9217,6 +9274,8 @@ const SPEC = {
   hiend_height: ['音像の高さ (HI-END)', 0, 1, 0.01, 0, '', 2],
   hiend_rt: ['響きの長さ (HI-END)', 0.2, 0.5, 0.01, 0.3, ' 秒', 2],
   hiend_side: ['横の反射 (HI-END)', 0, 12, 0.5, 8, ' dB', 1],
+  hiend_xt: ['スピーカーの回り込み (HI-END)', 0, 1.6, 0.05, 0.7, '', 2],
+  hiend_lmfix: ['中低域 (320〜800 Hz) の逆相の補正 (HI-END)', 0, 1, 0.05, 1, '', 2],
   field_adapt: ['響きの自動調整 (響きの多い曲で控える)', 0, 1, 0.01, 0.6, '', 2],
   field_clarity: ['アタックを守る (打楽器の頭で響きを引く)', 0, 1, 0.01, 0.5, '', 2],
   tu_master_drive: ['ドライブ (歪みの量)', 0.5, 2, 0.05, 1, ' 倍', 2],
@@ -9299,14 +9358,14 @@ const MODES = {
       'air4_head', 'air4_pinna', 'air6_head_v2', 'air6_hf_shadow_db', 'air6_n2', 'air7_contra_db', 'air7_el_tilt', 'air7_ic_model', 'air7_ic_link',
       'air4_unmask', 'air5_unmask_spread', 'air4_late_coh', 'air4_direct_ext'] },
   pro20: { name: 'Pro 20', replace: true,
-    note: '曲を「直接音」と「録音に入っている響き」に分け、直接音は左・中央・右の3本の仮想スピーカー、響きは横と後ろの仮想スピーカーから鳴らし、響きに AIR5 の部屋を足します。正面の音が頭の中に入りやすいのを防ぐため、中央の音に左右の壁の初期反射 (CER) を足し、響きの少ない曲では響きを自動で持ち上げます。PC版の Pro20 と同じ計算です (頭の追従は除く)。音は約 21 ms 遅れて鳴ります。クロスフィードは使いません。プリセットを 0 以外にすると、プリセットの値が一部のつまみより優先されます。「部屋の種類」を 1 にすると、AIR5 の代わりに AIR 8 の部屋 (AIR 8 モードで決めた設定、AIR 8 の CER と LFSan は除く) で響きを作ります。こちらは PC の Pro 20 とは違う音です。',
+    note: '曲を「直接音」と「録音に入っている響き」に分け、直接音は左・中央・右の3本の仮想スピーカー、響きは横と後ろの仮想スピーカーから鳴らし、響きに AIR5 の部屋を足します。正面の音が頭の中に入りやすいのを防ぐため、中央の音に左右の壁の初期反射 (CER) を足し、響きの少ない曲では響きを自動で持ち上げます。PC版の Pro20 と同じ計算です (頭の追従は除く)。音は約 21 ms 遅れて鳴ります。400〜1100 Hz の左右の相関が負になったときだけ、その帯域の左右の差を絞って補正します (「中低域の逆相の補正」)。クロスフィードは使いません。プリセットを 0 以外にすると、プリセットの値が一部のつまみより優先されます。「部屋の種類」を 1 にすると、AIR5 の代わりに AIR 8 の部屋 (AIR 8 モードで決めた設定、AIR 8 の CER と LFSan は除く) で響きを作ります。こちらは PC の Pro 20 とは違う音です。',
     main: ['pro19_amb_gain_db', 'pro19_bloom', 'pro20_cer', 'pro19_center'],
     ctl: ['pro19_preset', 'pro19_amb_gain_db', 'pro19_bloom', 'pro20_room', 'pro19_er_profile', 'pro19_synth', 'pro20_cer', 'pro20_cer_ms', 'pro20_cer_comp',
       'pro20_auto_amb', 'pro20_amb_target', 'pro20_auto_max_db', 'pro20_amb_delay_ms',
       'pro19_center', 'pro20_center_db', 'pro20_spk_deg', 'pro19_direct_render', 'pro19_direct_gain_db',
       'pro19_width', 'pro19_layout', 'pro19_rear', 'pro19_diffuse', 'pro19_corr_clamp', 'pro19_low_bypass_hz', 'pro19_wet_trim_db',
       'pro19_extract', 'pro19_low_hz', 'pro19_transient_guard', 'pro19_smooth_ms', 'pro19_direct_floor_db', 'pro19_smear_gate',
-      'pro19_head', 'pro19_hf_shadow_db', 'pro19_rear_eq_db', 'pro19_notch', 'pro19_n2', 'pro19_p1', 'pro20_lfsan', 'pro20_lfsan_r0',
+      'pro19_head', 'pro19_hf_shadow_db', 'pro19_rear_eq_db', 'pro19_notch', 'pro19_n2', 'pro19_p1', 'pro20_lfsan', 'pro20_lfsan_r0', 'pro20_lmfix',
       'fdn_mix', 'pro15_low_cutoff', 'pro15_darkness', 'pro15_airiness', 'pro15_air_asw', 'pro15_air_lev', 'pro15_air_tep', 'pro15_air_natural'] },
   pro21: { name: 'Pro 21', bauer: true, dir: true, extra: 'p21',
     note: '部屋の寸法と、左右2本の仮想スピーカー・聴き手の位置から、壁・床・天井の反射(1回と2回、最大48本)を計算します。残響は Pro 11 v3 と同じです。クロスフィードは直接音に掛けます。',
@@ -9317,16 +9376,18 @@ const MODES = {
       'p21_head_radius', 'p21_head_shadow', 'p21_elevation_strength',
       'late_db', 'rt_low', 'rt_high', 'coh_lf', 'coh_hf'] },
   hiend: { name: 'HI-END (試験中)', replace: true, extra: 'hiend',
-    note: '良いスピーカーを、吸音した専用の試聴室で聴く音を目指す試験中のモードです。部屋ではなくスピーカーが主役で、直接音は FIELD と同じ (左右の差の部分だけに頭の回り込み)、部屋の反射と残響は控えめ (初期 −10 dB、残響 約 0.3 秒 (「響きの長さ」で 0.2〜0.5 秒)、吸音は低音から高音まで平ら) です。左右の壁からの最初の反射は響きの上に足して強め (「横の反射」初期 +8 dB)、床と天井の反射は控えめにしています (研究で、横からの反射は音像の幅と包まれ感を増やし、床・天井の反射は好まれにくいため)。スピーカーの大きさで、部屋の広さ・距離・低音の下限 (45 / 35 / 25 Hz) に加えて、スピーカーの性格 (音の広がり方 = 指向性・左右の開き・部屋に届く低音の下限 110 / 80 / 55 Hz) が変わります。小さいほど音が広く放射されて音像がまとまり、大きいほど軸外が抑えられて見通しよく、左右に広く、低い音まで部屋の空気が動きます。音の高さ (耳と同じ 1.2 m) は変えていません。「部屋で聴く音色」は、部屋で良いスピーカーを聴いたときの特性 (低音が少し厚く、高音がなだらかに下がる) を足します。ROOM・FIELD の部屋の設定は使いません。遅れはありません。',
+    note: '良いスピーカーを、吸音した専用の試聴室で聴く音を目指す試験中のモードです。部屋ではなくスピーカーが主役で、直接音は FIELD と同じ作り (左右の差の部分だけに頭の回り込み、量は「スピーカーの回り込み」で変えられます)、部屋の反射と残響は控えめ (初期 −10 dB、残響 約 0.3 秒 (「響きの長さ」で 0.2〜0.5 秒)、吸音は低音から高音まで平ら) です。左右の壁からの最初の反射は響きの上に足して強め (「横の反射」初期 +8 dB)、床と天井の反射は控えめにしています (研究で、横からの反射は音像の幅と包まれ感を増やし、床・天井の反射は好まれにくいため)。スピーカーの大きさで、部屋の広さ・距離・低音の下限 (45 / 35 / 25 Hz) に加えて、スピーカーの性格 (音の広がり方 = 指向性・左右の開き・部屋に届く低音の下限 110 / 80 / 55 Hz) が変わります。小さいほど音が広く放射されて音像がまとまり、大きいほど軸外が抑えられて見通しよく、左右に広く、低い音まで部屋の空気が動きます。音の高さ (耳と同じ 1.2 m) は変えていません。「部屋で聴く音色」は、部屋で良いスピーカーを聴いたときの特性 (低音が少し厚く、高音がなだらかに下がる) を足します。ROOM・FIELD の部屋の設定は使いません。遅れはありません。',
     easy: [['hiend_room_db', '部屋の響きの量', '0 dB で部屋の計算どおり。初期値 −10 dB はスピーカーの音が主役になる量です。上げると部屋らしさが増え、音色の凸凹も増えます。'],
       ['hiend_tone', '部屋で聴く音色', '0 = 足さない。0.5 = 低音 +0.75 dB (100 Hz 以下)・高音 −1.5 dB (5 kHz 以上)。1 = 低音 +1.5 dB・高音 −3 dB。いちばん低い音は部屋の響き (スピーカーの大きさで変わります) が受け持ちます。'],
       ['hiend_body', '中低音の厚み', '「響きを足す」が入っているときの設定。0 = 足さない。0.5 = 160 Hz 付近を +1.5 dB。1 = +3 dB。超低音は膨らませず、チェロ・男性ボーカル・キックの胴鳴り (100〜250 Hz) だけを足します。ドライで痩せて聞こえるときに上げます。'],
       ['hiend_dist', 'スピーカーまでの距離', 'スピーカーの大きさを選ぶと、その部屋の標準の距離になります。'],
       ['hiend_height', '音像の高さ (下げる)', '音が頭の上・おでこに来るときに上げます。0 = 今のまま。1 = 8 kHz 付近を −3.5 dB、4.5 kHz 付近を +2 dB。上に聞こえる帯域を抑え、前に聞こえる帯域を足して、耳の高さ・正面へ寄せます。上げすぎると音がこもります。'],
       ['hiend_ceil', '天井の反射を抑える', '頭の上から音が来る (デコに来る) ときに上げます。0 = 今のまま。1 = 天井を吸音に寄せます (響きは少し減ります)。'],
+      ['hiend_xt', 'スピーカーの回り込み', '直接音のうち、左スピーカーの音が右耳にも届く量です (低音ほど多く届きます)。初期 0.7。0.45 = これまでの値。上げると低音が頭の周りに広がって、スピーカーで聴く感じに近づきます。上げるほど 320〜640 Hz が少し厚くなり (1.3 で約 +2 dB)、左右に振った音の近い側の耳が少し小さくなります。中央の音は変わりません。'],
+      ['hiend_lmfix', '中低域の逆相の補正', '320〜800 Hz の左右の相関が +0.15 を下回ったときだけ、その帯域の左右の差を絞ります。負になると音像が頭の中や後ろに浮くためです。0 = 補正しない。相関が足りている曲には何もしません (音量の変化は 0.5 dB 以内)。'],
       ['hiend_side', '横の反射 (広がり)', '左右の壁からの最初の反射を、響きの上に足す量です。0 dB = 足さない。初期 +8 dB (横の反射が直接音の約 −14 dB)。上げるほど音像が横に広がり、包まれる感じが増えます。上げすぎると 250 Hz 付近がふくらんだり、ボーカルの芯がぼやけます。'],
       ['hiend_rt', '響きの長さ', '試聴室の残響時間です。初期 0.3 秒。研究で好まれた長さは曲で違い、ドラム・打ち込み 約 0.2 秒、ポップス・ボーカル 約 0.3〜0.4 秒、クラシック・室内楽 0.4〜0.5 秒が目安です (研究では室内楽・オルガン 約 0.7 秒)。長くするほど部屋の響きが増えます。']],
-    ctl: ['hiend_room_db', 'hiend_side', 'hiend_rt', 'hiend_tone', 'hiend_body', 'hiend_dist', 'hiend_height', 'hiend_ceil', 'field_depth', 'field_adapt', 'field_clarity'] },
+    ctl: ['hiend_room_db', 'hiend_side', 'hiend_rt', 'hiend_tone', 'hiend_body', 'hiend_dist', 'hiend_height', 'hiend_ceil', 'hiend_xt', 'hiend_lmfix', 'field_adapt', 'field_clarity'] },
   field: { name: 'FIELD (試験中)', replace: true, extra: 'room', simple: ['r_distance', 'room_mix_db'],
     note: 'ROOM と同じ部屋の設定から、軽い部屋を作る試験中のモードです。直接音は左右の差の部分だけに頭の回り込みを掛け (中央の音は手つかず)、初期反射は ROOM の鏡像と散乱を短く切り出して畳み込み、残響は部屋の計算どおりの長さ・量の 8 本の FDN で作ります。響きの多い曲では響きを自動で控え、打楽器の頭では響きを少し引きます。作成は約 0.3 秒、遅れはありません。',
     ctl: ['room_mix_db', 'field_depth', 'field_adapt', 'field_clarity', 'p21_room_width', 'p21_room_front', 'p21_room_back', 'p21_room_height', 'r_distance', 'room_spk_az', 'room_spk_z', 'room_offset_m', 'room_ceiling_scatter', 'room_bass_trap', 'room_dir', 'room_order', 'air_temp', 'air_humidity'] },
