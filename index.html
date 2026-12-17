@@ -6579,7 +6579,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
         if (!this.altCache[mode]) this.altCache[mode] = new MODE_CLASSES[mode](this.fs);
         this.alt = this.altCache[mode];
         this.alt.set(e, cal);
-        const cerK = mode === 'pro14v2' ? 'p14v2_cer' : mode === 'air9' ? 'air9_cer' : mode === 'airlite' ? 'airl_cer' : '';   // centre early reflections on the whole output
+        const cerK = mode === 'pro14v2' ? 'p14v2_cer' : mode === 'air9' ? 'air9_cer' : mode === 'airlite' ? 'airl_cer' : mode === 'hiend' ? 'hiend_cer' : '';   // centre early reflections on the whole output
         this.cerSn = cerK ? { cer: clip(Number(e[cerK]) || 0, 0, 1.5), cerMs: clip(Number(e[cerK + '_ms']) || 16, 5, 20), cerComp: 1.0,
           notchHz: Number(e.air4_notch_hz) > 0 ? Number(e.air4_notch_hz) : 0.0, headA: headRadiusOf(e) } : null;
         const generic = !this.alt.replaces && !this.alt.nativeDir;
@@ -6776,6 +6776,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       if (!this.cerStage) this.cerStage = new CerStage(this.fs);
       this.cerStage.process(n, inL, inR, outL, outR, cs || { cer: 0 }, this.mixBypass * this.mixSpace * this.gainNow, cerMix0);
     }
+    if (alt.post) alt.post(outL, outR, n, this.mixBypass * this.mixSpace);   // HI-END: the low-mid correlation floor, after CER (it also catches what CER takes below +0.15)
   };
   WetShaper.exact = false;
   class CfOnly { constructor() { this.replaces = false; this.nativeDir = true; } set() {} step(xl, xr, w) { w[0] = 0.0; w[1] = 0.0; } }
@@ -7648,7 +7649,8 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   class HiendAlt extends FieldAlt {
     constructor(fs) { super(fs); this.tone = new HiendTone(fs); this.cf = new CorrFloor(fs, HIEND_CF_BANDS, P20_LM_Q, HIEND_CF_FLOOR); this.cfS = 1; }
     set(prm) { const c = HIEND_CLASSES[hiendClassOf(prm)], p = Object.assign({}, prm || {}, { room_spk_az: c.az, field_fc: c.fc, field_depth: hiendXt(prm) }); super.set(p); this.tone.set(p); this.cfS = hiendLm(prm); }
-    block(a, b, c, d, n) { super.block(a, b, c, d, n); if (this.eng) { this.tone.process(c, d, n); this.cf.process(c, d, n, this.cfS); } }
+    block(a, b, c, d, n) { super.block(a, b, c, d, n); if (this.eng) this.tone.process(c, d, n); }
+    post(l, r, n, mix) { if (this.eng) this.cf.process(l, r, n, this.cfS * clip(mix, 0, 1)); }   // (called by the engine after CER, on the output; 原音 / 空間オフ: 0)
   }
   // ===== AIR 9 (試験中): 「AIR 9 Pure」(距離感は追わず AIR 8 の延長) の設計をそのまま載せたもの =====
   // AIR 8 からの変更: 初期反射を左右 2x2 の FIR に事前計算 (横に振れた楽器も音源側の壁から返る)・ぼかしを頭の処理の前に・
@@ -9166,6 +9168,8 @@ const SPEC = {
   air9_spread: ['広がり (AIR 9)', 0, 12, 0.5, 9, ' dB', 1],
   air9_cer: ['正面の初期反射 (CER・AIR 9)', 0, 1.5, 0.05, 0.5, '', 2],
   air9_cer_ms: ['CERの遅れ (AIR 9)', 5, 20, 0.5, 16, ' ms', 1],
+  hiend_cer: ['正面の初期反射 (CER・HI-END)', 0, 1.5, 0.05, 0, '', 2],
+  hiend_cer_ms: ['CERの遅れ (HI-END)', 5, 20, 0.5, 16, ' ms', 1],
   air8_main_db: ['主な反射 (8〜28 ms) の持ち上げ', 0, 18, 0.5, 6, ' dB', 1],
   air8_tail_db: ['後半の反射 (22〜85 ms) の持ち上げ', 0, 12, 0.5, 3, ' dB', 1],
   air8_lf_decor: ['低域の左右のばらつき', 0, 1, 0.01, 0, '', 2],
@@ -9313,7 +9317,7 @@ const LOAD_EXTRA = { hiend: 'FIELD とほぼ同じ重さです。部屋を作り
   pro20: '「部屋 (AIR5) の量」を 0 にすると約半分 (Pro 11 v4 の約 4 倍) になります。' };
 // the centre early reflections (CER) cost about 1.1 x Pro 11 v4 on top of the mode itself (measured: AIR Lite 0.7 -> 1.8,
 // Pro 14 v2 1.3-1.5 -> 2.5, AIR 9 3.5 -> 4.6)
-const CER_KEY = { pro14v2: 'p14v2_cer', air9: 'air9_cer', airlite: 'airl_cer' };
+const CER_KEY = { pro14v2: 'p14v2_cer', air9: 'air9_cer', airlite: 'airl_cer', hiend: 'hiend_cer' };
 function loadText(k) {
   const L = LOADS[k]; if (!L) return '';
   const ck = CER_KEY[k], cer = !!ck && Number(S[ck]) > 0;
@@ -9394,8 +9398,9 @@ const MODES = {
       ['hiend_xt', 'スピーカーの回り込み', '直接音のうち、左スピーカーの音が右耳にも届く量です (低音ほど多く届きます)。初期 0.7。0.45 = これまでの値。上げると低音が頭の周りに広がって、スピーカーで聴く感じに近づきます。上げるほど 320〜640 Hz が少し厚くなり (1.3 で約 +2 dB)、左右に振った音の近い側の耳が少し小さくなります。中央の音は変わりません。'],
       ['hiend_lmfix', '中低域の逆相の補正', '320〜800 Hz の左右の相関が +0.15 を下回ったときだけ、その帯域の左右の差を絞ります。負になると音像が頭の中や後ろに浮くためです。0 = 補正しない。相関が足りている曲には何もしません (音量の変化は 0.5 dB 以内)。'],
       ['hiend_side', '横の反射 (広がり)', '左右の壁からの最初の反射を、響きの上に足す量です。0 dB = 足さない。初期 +8 dB (横の反射が直接音の約 −14 dB)。上げるほど音像が横に広がり、包まれる感じが増えます。上げすぎると 250 Hz 付近がふくらんだり、ボーカルの芯がぼやけます。'],
+      ['hiend_cer', '正面の初期反射 (CER)', '中央の声のまわりに、正面寄りの左右の壁から返る反射を足して、声を頭の中から前へ出します (AIR 9 と同じもの)。初期 0 = 足さない (これまでの HI-END と同じ音)。0.3〜0.5 から試してください。0.5 で広がり (IACC_E3) 0.70 → 0.39、音色の変化は 0.8 dB 以内。1.0 では低音 −2 dB・2.5〜5 kHz +2 dB と音色が変わります。CER で 400〜800 Hz の左右の相関が下がった分は「中低域の逆相の補正」が戻します。処理は重くなります。'],
       ['hiend_rt', '響きの長さ', '試聴室の残響時間です。初期 0.3 秒。研究で好まれた長さは曲で違い、ドラム・打ち込み 約 0.2 秒、ポップス・ボーカル 約 0.3〜0.4 秒、クラシック・室内楽 0.4〜0.5 秒が目安です (研究では室内楽・オルガン 約 0.7 秒)。長くするほど部屋の響きが増えます。']],
-    ctl: ['hiend_room_db', 'hiend_side', 'hiend_rt', 'hiend_tone', 'hiend_body', 'hiend_dist', 'hiend_height', 'hiend_ceil', 'hiend_xt', 'hiend_lmfix', 'field_adapt', 'field_clarity'] },
+    ctl: ['hiend_room_db', 'hiend_side', 'hiend_cer', 'hiend_cer_ms', 'hiend_rt', 'hiend_tone', 'hiend_body', 'hiend_dist', 'hiend_height', 'hiend_ceil', 'hiend_xt', 'hiend_lmfix', 'field_adapt', 'field_clarity'] },
   field: { name: 'FIELD (試験中)', replace: true, extra: 'room', simple: ['r_distance', 'room_mix_db'],
     note: 'ROOM と同じ部屋の設定から、軽い部屋を作る試験中のモードです。直接音は左右の差の部分だけに頭の回り込みを掛け (中央の音は手つかず)、初期反射は ROOM の鏡像と散乱を短く切り出して畳み込み、残響は部屋の計算どおりの長さ・量の 8 本の FDN で作ります。響きの多い曲では響きを自動で控え、打楽器の頭では響きを少し引きます。作成は約 0.3 秒、遅れはありません。',
     ctl: ['room_mix_db', 'field_depth', 'field_adapt', 'field_clarity', 'p21_room_width', 'p21_room_front', 'p21_room_back', 'p21_room_height', 'r_distance', 'room_spk_az', 'room_spk_z', 'room_offset_m', 'room_ceiling_scatter', 'room_bass_trap', 'room_dir', 'room_order', 'air_temp', 'air_humidity'] },
