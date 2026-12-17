@@ -11187,6 +11187,7 @@ async function importFiles(files, fromDir) {
   libMsg(`取り込み完了: 追加 ${added} 曲` + (skipped ? `、すでにある ${skipped} 曲` : '') + (failed ? `、失敗 ${failed} 曲` : '') + '。');
   renderLib(); updateStore();
   if (firstId !== null && queue.length === 0) { const vis = visibleTracks(); const k = vis.findIndex((m) => m.id === firstId); startQueue(vis, k < 0 ? 0 : k, false); }
+  if (fromDir && added && fl[0].webkitRelativePath) toFolderList(fl[0].webkitRelativePath.split('/')[0]);   // (sort it into 男性ボーカル / BGM … right away, or close)
 }
 function libMsg(t) { const m = $('libMsg'); m.textContent = t || ''; m.hidden = !t; }
 async function updateStore() {
@@ -11307,6 +11308,7 @@ async function refScan(r, src) {                    // src: a FileSystemDirector
   renderLib(); updateStore();
   if (firstId !== null && queue.length === 0) { const vis = visibleTracks(); const k = vis.findIndex((m) => m.id === firstId); startQueue(vis, k < 0 ? 0 : k, false); }
   else if (refPending >= 0 && refPending === cur) setTrack(cur, false);
+  if (added && !playlists.some((x) => x.kind === 'folders' && x.folders.includes(r.name))) toFolderList(r.name);
 }
 async function refRootFor(h, name) {             // the root this folder already is (same folder chosen again), or a new one
   for (const r of Ref.roots.values()) {
@@ -11443,13 +11445,27 @@ function folderTop() {                             // where the folder tab start
   const root = commonDir(lib.map((m) => m.folder)); return root;
 }
 const byFolderName = (a, b) => nat.compare(a.folder, b.folder) || nat.compare(a.name, b.name);
+// ---- フォルダーリスト (男性ボーカル・女性ボーカル・BGM …): a list of folders, not of songs. Its songs are every song in those folders
+// (folders inside them too), so songs added to a folder later belong to it by themselves. Kept in the playlist store: { kind: 'folders', folders: [key…], ids: [] }
+function folderListTracks(pl) {
+  const seen = new Set(), out = [];
+  for (const k of pl.folders || []) for (const m of lib.filter((x) => inFolder(x, k)).sort(byFolderName)) if (!seen.has(m.id)) { seen.add(m.id); out.push(m); }
+  return out;
+}
+function toFolderList(key) {                       // put a folder into a folder list (or a new one)
+  const nm = key.split('/').pop() || key, fls = playlists.filter((x) => x.kind === 'folders').sort((a, b) => nat.compare(a.name, b.name));
+  const put = async (pl) => { if (!pl.folders.includes(key)) pl.folders.push(key); await savePl(pl); libMsg(`フォルダー「${nm}」を「${pl.name}」に入れました。`); renderLib(); };
+  const items = fls.map((pl) => [pl.name + (pl.folders.includes(key) ? ' (入っています)' : ` (フォルダー ${pl.folders.length})`), () => put(pl)]);
+  items.unshift(['＋ 新しいフォルダーリストを作って入れる', () => { askName('新しいフォルダーリスト', '', (n2) => put({ name: n2, kind: 'folders', folders: [], ids: [], t: Date.now() }), 'フォルダーリストの名前 (例: 女性ボーカル・BGM)'); return true; }]);
+  sheet('フォルダーリストに入れる', `フォルダー「${nm}」`, items);
+}
 function tracksOfOpen() {                          // the tracks of what is opened, in playing order
   const o = libOpen; if (!o) return [];
   if (o.type === 'album') return lib.filter((m) => artKeyOf(m) === o.key).sort(byDiscTrack);
   if (o.type === 'artist') { const al = artistAlbums(o.key), one = o.sub && al.find((a) => a.key === o.sub); return one ? one.tracks : al.flatMap((a) => a.tracks); }
   if (o.type === 'folder') return lib.filter((m) => inFolder(m, o.key)).sort(byFolderName);   // (with the folders inside it)
   if (o.type === 'fav') return lib.filter((m) => m.fav).sort((a, b) => (a.favT || 0) - (b.favT || 0));
-  if (o.type === 'list') { const pl = playlists.find((x) => x.id === o.key); return pl ? pl.ids.map(metaOf).filter(Boolean) : []; }
+  if (o.type === 'list') { const pl = playlists.find((x) => x.id === o.key); return !pl ? [] : pl.kind === 'folders' ? folderListTracks(pl) : pl.ids.map(metaOf).filter(Boolean); }
   return [];
 }
 function fillFolders() {
@@ -11510,7 +11526,7 @@ function renderLib() {
     }
     else if (o.type === 'folder') {
       const fk = folderKids(o.key, all);
-      head.innerHTML = headHtml(o.key.split('/').pop() || o.key, o.key.split('/').join(' / ') + ' · ' + all.length + ' 曲' + (fk.kids.length ? ' (中のフォルダー ' + fk.kids.length + ' も含む)' : ''), null, [['play', '▶ すべて再生'], ['shuf', 'シャッフル'], ['qnext', '⤴ 次に再生'], ['addlist', 'プレイリストに追加'], ['delall', 'フォルダーの曲を消す']]);
+      head.innerHTML = headHtml(o.key.split('/').pop() || o.key, o.key.split('/').join(' / ') + ' · ' + all.length + ' 曲' + (fk.kids.length ? ' (中のフォルダー ' + fk.kids.length + ' も含む)' : ''), null, [['play', '▶ すべて再生'], ['shuf', 'シャッフル'], ['qnext', '⤴ 次に再生'], ['tofl', 'フォルダーリストに入れる'], ['addlist', 'プレイリストに追加'], ['delall', 'フォルダーの曲を消す']]);
       if (!q && fk.kids.length) {                  // the folders inside first, then the songs of this folder itself (tapping a song plays on through the rest)
         fillArt(head);
         for (const [k, t, g] of fk.kids) frag.append(openRow('folder', k, t, folderSub(k, g)));
@@ -11522,7 +11538,19 @@ function renderLib() {
     }
     else if (o.type === 'fav') head.innerHTML = headHtml('★ お気に入り', all.length + ' 曲 (曲の ☆ で入れたり外したりできます)', null, [['play', '▶ すべて再生'], ['shuf', 'シャッフル'], ['qnext', '⤴ 次に再生']]);
     else { const pl = playlists.find((x) => x.id === o.key); if (!pl) { libOpen = null; return renderLib(); }
-      head.innerHTML = headHtml(pl.name, all.length + ' 曲 (↑ ↓ で並べ替え)', null, [['play', '▶ すべて再生'], ['shuf', 'シャッフル'], ['qnext', '⤴ 次に再生'], ['rename', '名前を変える'], ['dellist', 'プレイリストを消す']]); }
+      if (pl.kind === 'folders') {
+        head.innerHTML = headHtml(pl.name, `フォルダーリスト · フォルダー ${pl.folders.length} · ${all.length} 曲`, null, [['play', '▶ すべて再生'], ['shuf', 'シャッフル'], ['qnext', '⤴ 次に再生'], ['rename', '名前を変える'], ['dellist', 'フォルダーリストを消す']]);
+        if (!q) {                                  // its folders (tap to open, 外す to take one out); songs only while searching
+          fillArt(head);
+          if (!pl.folders.length) box.insertAdjacentHTML('beforeend', '<div class="hint" style="padding:10px 2px">まだフォルダーがありません。「フォルダー」タブでフォルダーを開き、「フォルダーリストに入れる」で入れてください。</div>');
+          for (const k of pl.folders) {
+            const g = lib.filter((m) => inFolder(m, k)), row = openRow('folder', k, k.split('/').join(' / '), g.length ? folderSub(k, g) : '0 曲 (ライブラリにありません)');
+            const rm = document.createElement('button'); rm.type = 'button'; rm.className = 'btn small'; rm.textContent = '外す'; rm.dataset.fdrop = k; rm.setAttribute('aria-label', `フォルダー「${k.split('/').pop()}」をこのリストから外す`);
+            row.lastChild.replaceWith(rm); frag.append(row);
+          }
+          box.append(frag); return;
+        }
+      } else head.innerHTML = headHtml(pl.name, all.length + ' 曲 (↑ ↓ で並べ替え)', null, [['play', '▶ すべて再生'], ['shuf', 'シャッフル'], ['qnext', '⤴ 次に再生'], ['rename', '名前を変える'], ['dellist', 'プレイリストを消す']]); }
     fillArt(head);
     if (o.type === 'artist' && !o.sub) {           // all albums: a heading at each one
       let last = null; const al = artistAlbums(o.key);
@@ -11571,9 +11599,12 @@ function renderLib() {
     }
     box.append(frag);
   } else {                                         // プレイリスト: お気に入り, then the user's lists
-    head.innerHTML = '<div class="row" style="margin:6px 0"><button class="btn small" type="button" data-act="newlist">＋ 新しいプレイリスト</button></div>';
+    head.innerHTML = '<div class="row" style="margin:6px 0"><button class="btn small" type="button" data-act="newflist">＋ 新しいフォルダーリスト</button><button class="btn small" type="button" data-act="newlist">＋ 新しいプレイリスト</button></div>';
+    const all2 = playlists.slice().sort((a, b) => nat.compare(a.name, b.name)).filter((pl) => !q || pl.name.toLowerCase().includes(q)), fls = all2.filter((pl) => pl.kind === 'folders'), pls = all2.filter((pl) => pl.kind !== 'folders');
+    const hd = (t) => { const h = document.createElement('div'); h.className = 'fh'; h.textContent = t; frag.append(h); };
+    if (fls.length) { hd('フォルダーリスト'); for (const pl of fls) frag.append(openRow('list', pl.id, pl.name, `フォルダー ${pl.folders.length} · ${folderListTracks(pl).length} 曲`)); hd('プレイリスト'); }
     frag.append(openRow('fav', 'fav', '★ お気に入り', lib.filter((m) => m.fav).length + ' 曲'));
-    for (const pl of playlists.slice().sort((a, b) => nat.compare(a.name, b.name))) if (!q || pl.name.toLowerCase().includes(q)) frag.append(openRow('list', pl.id, pl.name, pl.ids.filter((id) => metaOf(id)).length + ' 曲'));
+    for (const pl of pls) frag.append(openRow('list', pl.id, pl.name, pl.ids.filter((id) => metaOf(id)).length + ' 曲'));
     box.append(frag);
   }
 }
@@ -11650,7 +11681,7 @@ function confirmRemove(ids, what) {
   sheet(`${what}を消しますか?`, `${ids.length} 曲をこのアプリのライブラリから消します。元のファイルは消えません。プレイリストからも外れます。`, [[`${ids.length} 曲を消す`, () => removeTracks(ids), 'danger']]);
 }
 function songMenu(m, i) {
-  const inList = libOpen && libOpen.type === 'list' ? playlists.find((x) => x.id === libOpen.key) : null;
+  const inList0 = libOpen && libOpen.type === 'list' ? playlists.find((x) => x.id === libOpen.key) : null, inList = inList0 && inList0.kind !== 'folders' ? inList0 : null;
   const items = [
     ['▶ ここから再生', () => startQueue(shownList, i, true)],
     ['⤴ 次に再生', () => queueInsert([m.id], 'next')],
@@ -11665,6 +11696,8 @@ function songMenu(m, i) {
   sheet(titleOf(m), [m.artist, m.album, m.folder].filter(Boolean).join(' · '), items);
 }
 $('libList').addEventListener('click', async (ev) => {
+  const fd = ev.target.closest('button[data-fdrop]');
+  if (fd && libOpen && libOpen.type === 'list') { const pl = playlists.find((x) => x.id === libOpen.key); if (pl) { pl.folders = pl.folders.filter((k) => k !== fd.dataset.fdrop); await savePl(pl); libMsg(`フォルダー「${fd.dataset.fdrop.split('/').pop()}」を「${pl.name}」から外しました (曲はライブラリに残ります)。`); renderLib(); } return; }
   const op = ev.target.closest('[data-open]'), go = ev.target.closest('button.go'), mn = ev.target.closest('button[data-menu]'), mv = ev.target.closest('button[data-mv]'), fv = ev.target.closest('button[data-fav]');
   if (fv) { const m = metaOf(+fv.dataset.fav); if (m) setFav(m, !m.fav); }
   else if (op) openView(op.dataset.open, op.dataset.open === 'list' ? Number(op.dataset.key) : op.dataset.key);
@@ -11682,13 +11715,15 @@ $('libHead').addEventListener('click', async (ev) => {
   if (sb && libOpen && libOpen.type === 'artist') { libOpen.sub = sb.dataset.sub; renderLib(); return; }
   const a = ac.dataset.act, all = tracksOfOpen(), o = libOpen;
   if (a === 'newlist') askName('新しいプレイリスト', '', async (nm) => { await savePl({ name: nm, ids: [], t: Date.now() }); renderLib(); });
+  else if (a === 'newflist') askName('新しいフォルダーリスト', '', async (nm) => { const pl = { name: nm, kind: 'folders', folders: [], ids: [], t: Date.now() }; await savePl(pl); openView('list', pl.id); }, 'フォルダーリストの名前 (例: 女性ボーカル・BGM)');
+  else if (a === 'tofl') toFolderList(o.key);
   else if (a === 'play' || a === 'shuf') { if (!all.length) return; if (a === 'shuf' && !shuffleOn) $('shuf').onclick(); if (a === 'play' && shuffleOn) $('shuf').onclick(); startQueue(all, a === 'shuf' ? Math.floor(Math.random() * all.length) : 0, true); }
   else if (a === 'addlist') addToList(all.map((m) => m.id));
   else if (a === 'qnext') queueInsert(all.map((m) => m.id), 'next');
   else if (a === 'openalbum' && o.sub) openView('album', o.sub);
   else if (a === 'delall') confirmRemove(all.map((m) => m.id), o.type === 'album' ? 'アルバム「' + albumOf(all[0]) + '」' : 'フォルダー「' + o.key + '」の曲 (中のフォルダーも含む)');
   else if (a === 'rename') { const pl = playlists.find((x) => x.id === o.key); if (pl) askName('名前を変える', pl.name, async (nm) => { pl.name = nm; await savePl(pl); renderLib(); }); }
-  else if (a === 'dellist') { const pl = playlists.find((x) => x.id === o.key); if (pl) sheet(`プレイリスト「${pl.name}」を消しますか?`, '入っている曲はライブラリに残ります。', [['プレイリストを消す', async () => { try { await DB.delPl(pl.id); } catch (e) { /* ignore */ } playlists = playlists.filter((x) => x !== pl); libOpen = null; renderLib(); }, 'danger']]); }
+  else if (a === 'dellist') { const pl = playlists.find((x) => x.id === o.key); if (pl) sheet(`${pl.kind === 'folders' ? 'フォルダーリスト' : 'プレイリスト'}「${pl.name}」を消しますか?`, pl.kind === 'folders' ? '入っているフォルダーと曲はライブラリに残ります。' : '入っている曲はライブラリに残ります。', [[pl.kind === 'folders' ? 'フォルダーリストを消す' : 'プレイリストを消す', async () => { try { await DB.delPl(pl.id); } catch (e) { /* ignore */ } playlists = playlists.filter((x) => x !== pl); libOpen = null; renderLib(); }, 'danger']]); }
 });
 // the library folds away (remembered): a long list need not sit between the player and the settings
 $('libDet').open = !S.libClosed;
