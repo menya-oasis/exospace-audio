@@ -11327,11 +11327,11 @@ function refUi() {                                 // the bar above the list (wh
     const mk = (cls, html, btns) => { const d = document.createElement('div'); d.className = 'rb'; d.innerHTML = '<div>' + html + '</div>'; const row = document.createElement('div'); row.className = 'row';
       for (const [t, k, c] of btns) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn small' + (c ? ' ' + c : ''); b.textContent = t; b.dataset.ref = k; b.dataset.root = r.id; row.append(b); } d.append(row); return d; };
     const nm = `参照しているフォルダー「<b>${esc(r.name)}</b>」(${ms.length} 曲)`;
-    if (st === 'access') bar.append(mk('', nm + ': アプリを開き直したので、もう一度読む許可が必要です。', [['許可する', 'grant']]));
+    if (st === 'access') bar.append(mk('', nm + ': アプリを開き直したので、もう一度読む許可が必要です。', [['許可する', 'grant'], ['コピーに切り替える (許可が要らなくなる)', 'tocopy']]));
     else if (st === 'repick') bar.append(mk('', nm + ': アプリを開き直したので、同じフォルダーを選び直すとつながります。', [['フォルダーを選び直す', 'repick']]));
     else if (miss) bar.append(mk('', nm + `: 元のファイルが見つからない曲が ${miss} 曲あります。`, [[r.handle ? '再スキャン' : '選び直して再スキャン', r.handle ? 'scan' : 'repick']]));
-    lst.append(mk('', nm + (miss ? ` · 見つからない ${miss} 曲` : '') + '<br><span class="hint" style="margin:0">元のファイルはこの端末にコピーされていません。新しい曲を足したとき・ファイルを動かしたときは再スキャンしてください。</span>',
-      [[r.handle ? '再スキャン' : '選び直して再スキャン', r.handle ? 'scan' : 'repick'], ['ライブラリから外す', 'drop', 'danger']]));
+    lst.append(mk('', nm + (miss ? ` · 見つからない ${miss} 曲` : '') + '<br><span class="hint" style="margin:0">元のファイルはこの端末にコピーされていません。新しい曲を足したとき・ファイルを動かしたときは再スキャンしてください。アプリを開き直すたびの許可が面倒なら「コピーに切り替える」(この端末の容量を使います)。</span>',
+      [[r.handle ? '再スキャン' : '選び直して再スキャン', r.handle ? 'scan' : 'repick'], ['コピーに切り替える', 'tocopy'], ['ライブラリから外す', 'drop', 'danger']]));
   }
   bar.hidden = !bar.children.length;
 }
@@ -11406,6 +11406,28 @@ async function refFromPick(files, asFolder) {
   const list = fl.map((f) => { const rel = asFolder && f.webkitRelativePath ? f.webkitRelativePath.split('/').slice(1).join('/') : f.name; return [rel || f.name, f]; });
   refScan(r, list);
 }
+async function refToCopy(r) {                       // 参照 -> コピー: each song is read once (now, with the tap's permission) and kept in the library; no more permission after a restart
+  if (importing) { libMsg('いま別の取り込み中です。終わってからもう一度押してください。'); return; }
+  const ms = lib.filter((m) => m.ref === r.id && !m.missing);
+  if (!ms.length) { libMsg('コピーできる曲がありません。'); return; }
+  if (r.handle && Ref.perm.get(r.id) !== 'granted' && !(await Ref.grant(r))) { libMsg(`フォルダー「${r.name}」を読む許可がもらえませんでした。もう一度押してください。`); return; }
+  const need = ms.reduce((a, m) => a + (m.size || 0), 0);
+  try { if (navigator.storage && navigator.storage.estimate) { const e = await navigator.storage.estimate(); if (e.quota && e.quota - e.usage < need * 1.1) { libMsg(`この端末の空き容量が足りないようです (必要 約 ${(need / 1e9).toFixed(2)} GB、空き 約 ${((e.quota - e.usage) / 1e9).toFixed(2)} GB)。コピーに切り替えませんでした。`); return; } } } catch (e) { /* ignore */ }
+  importing = true; let done = 0, failed = 0;
+  for (const m of ms) {
+    libMsg(`コピーに切り替え中: ${done + failed + 1} / ${ms.length} 曲`);
+    try {
+      const f = await Ref.blob(m, true), name = m.rpath.split('/').pop(), mm = Object.assign({}, m);
+      delete mm.ref; delete mm.rpath; delete mm.missing; mm.key = m.folder + '/' + name + '/' + (f.size || m.size);   // (the same key a copy import makes: it is not added twice later)
+      await DB.tx(['meta', 'blob'], 'readwrite', (t) => { t.objectStore('blob').put(f, m.id); t.objectStore('meta').put(mm); });
+      delete m.ref; delete m.rpath; delete m.missing; m.key = mm.key; Ref.files.delete(m.id); done++;
+    } catch (e) { failed++; if (e && e.ref === 'access') break; }
+  }
+  importing = false;
+  if (!lib.some((m) => m.ref === r.id)) { try { await DB.delRoot(r.id); } catch (e) { /* ignore */ } Ref.roots.delete(r.id); Ref.perm.delete(r.id); }
+  libMsg(`フォルダー「${r.name}」: ${done} 曲をコピーに切り替えました。` + (failed ? `切り替えられなかった曲 ${failed} 曲 (参照のままです)。` : '') + (done ? '許可は聞かれなくなりました。' : ''));
+  renderLib(); updateStore();
+}
 async function refDrop(r) {                         // 参照をやめる: its songs leave the library (the files stay)
   const ids = lib.filter((m) => m.ref === r.id).map((m) => m.id);
   if (ids.length) await removeTracks(ids);
@@ -11418,6 +11440,10 @@ async function refBtn(b) {
   if (k === 'grant') { if (await Ref.grant(r)) { refChanged(); if (refPending >= 0 && refPending === cur) setTrack(cur, false); } else libMsg(`フォルダー「${r.name}」を読む許可がもらえませんでした。もう一度押すか、「フォルダーを参照」から選び直してください。`); }
   else if (k === 'repick') refPick(r);
   else if (k === 'scan') { if (!r.handle) { refPick(r); return; } if (Ref.perm.get(r.id) !== 'granted' && !(await Ref.grant(r))) { libMsg('フォルダーを読む許可が必要です。'); return; } refScan(r, r.handle); }
+  else if (k === 'tocopy') {
+    const ms = lib.filter((m) => m.ref === r.id && !m.missing), mb = ms.reduce((a, m) => a + (m.size || 0), 0) / 1e6;
+    sheet(`フォルダー「${r.name}」の ${ms.length} 曲をコピーに切り替えますか?`, `この端末に約 ${mb >= 1000 ? (mb / 1000).toFixed(1) + ' GB' : mb.toFixed(0) + ' MB'} のコピーを作ります。コピーしたあとは、アプリを開き直しても許可を聞かれません。元のファイルは消えません。曲の数によっては時間がかかります (アプリを開いたままにしてください)。` + (r.handle ? '' : ' このあと一度、同じフォルダーを選び直す必要があります。'), [['コピーに切り替える', () => { closeSheet(); refToCopy(r); }]]);
+  }
   else if (k === 'drop') sheet(`参照しているフォルダー「${r.name}」をライブラリから外しますか?`, '元のファイルは消えません。プレイリストからも外れます。', [['ライブラリから外す', () => refDrop(r), 'danger']]);
 }
 $('refBar').onclick = (ev) => { const b = ev.target.closest('button[data-ref]'); if (b) refBtn(b); };
