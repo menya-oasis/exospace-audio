@@ -11728,12 +11728,12 @@ function openRow(type, key, title, sub) {
 }
 let libStack = [];                                 // where 「戻る」 goes: the view opened before this one
 function openView(type, key, sub) { $('libDet').open = true; if (libOpen) libStack.push(libOpen); libOpen = { type, key, sub: sub || '' }; shown = 200; $('libQ').value = ''; renderLib(); libToTop(); }
-// the library's own top (title, import buttons, tabs, ← 戻る) in view. PC (two columns): the left column is scrolled at once — a smooth scroll
-// could stop half way (the list grows while it moves), leaving the top cut off; the phone: the page scrolls as before
+// what was opened, from its 「← 戻る」 at the top. PC (two columns): the left column is scrolled at once to 「← 戻る」 (the import buttons
+// and tabs above it go out of view; a smooth scroll could stop half way while the list grows); the phone: the page scrolls as before
 function libToTop() {
   const sec = $('libSec'), col = sec.closest('#colL');
   if (col && col.scrollHeight > col.clientHeight + 1 && getComputedStyle(col).overflowY !== 'visible') {
-    const go = () => { col.scrollTop += sec.getBoundingClientRect().top - col.getBoundingClientRect().top; };
+    const go = () => { const t = $('libHead').querySelector('[data-back]') || sec; col.scrollTop += t.getBoundingClientRect().top - col.getBoundingClientRect().top - 12; };
     go(); requestAnimationFrame(go);
   } else sec.scrollIntoView({ block: 'start', behavior: 'smooth' });
 }
