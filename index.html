@@ -6898,6 +6898,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     this.altCache.room = port ? new RemoteRoomAlt(this.fs, port, C, D) : new RoomAlt(this.fs);
     if (this.mode === 'room') this.alt = this.altCache.room;
   };
+  Engine.prototype.modeDiag = function () { const a = this.alt; return a && typeof a.diag === 'function' ? a.diag() : null; };   // (Pro 23: what it measured)
   Engine.prototype.rtStats = function () { const a = this.altCache.room; return a && a.remote ? a.stats() : null; };
   /** the response a ROOM / Pro22 build made on the main thread (roomConvPlan) */
   Engine.prototype.setRoom = function (mode, plan) {
@@ -8800,7 +8801,765 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     return { AirLiteAlt, AirLite, AL_DEFAULTS };
   })();
   const AirLiteAlt = AirLiteMode.AirLiteAlt;
-  const MODE_CLASSES = { airlite: AirLiteAlt, air9: Air9Alt, hiend: HiendAlt, field: FieldAlt, room: RoomAlt, pro22: Pro22Alt, cfonly: CfOnly, pro10v3: Pro10V3, pro12v2: Pro12V2, pro13: Pro13, pro14v2: Pro14V2, pro15: Pro15, pro16: Pro16, pro17: Pro17, air8: Air8, pro21: Pro21, pro20: Pro20 };
+  // ---- Pro 23 恒常場 HOMEOSTAT (試験中): homeostat.js v3 as it is (a closed loop on the measured room of the song) ----------
+  const HomeostatMode = (function () {
+  'use strict';
+
+  const PI = Math.PI;
+  const C_SOUND = 343.0;
+  const clip = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+  const pyRound = (x) => { const r = Math.round(x); return (Math.abs(x % 1) === 0.5 && r % 2 !== 0) ? r - 1 : r; };
+  const alpha1 = (fc, fs) => 1.0 - Math.exp(-2.0 * PI * Math.min(fc, 0.45 * fs) / fs);
+  const isPrime = (n) => { if (n < 2) return false; if (n % 2 === 0) return n === 2; for (let k = 3; k * k <= n; k += 2) if (n % k === 0) return false; return true; };
+  const nearPrime = (n) => { n = Math.trunc(n); for (let d = 0; d < 2048; d++) { if (isPrime(n + d)) return n + d; if (n - d > 2 && isPrime(n - d)) return n - d; } return n; };
+  const pow2 = (n) => { let p = 1; while (p < n) p <<= 1; return p; };
+  const db2lin = (db) => Math.pow(10.0, db / 20.0);
+
+  // ---- 2 軸のプリセット定義（録音環境 × 守るもの） ----
+  // cap: 生成する場の相対上限 (studio = 1.0)
+  // erW / lateW: 初期反射と後期残響の配分比, cerCap: 正面反射上限
+  // itdgOff: 最初の反射の遅れ補正 (ms), rtHiMul: 高域残響の減衰比 (小さいほど屋外的な空気減衰)
+  const SOURCE_CFG = {
+    auto:     { cap: 1.00, lowConfCap: 0.45, erW: 1.00, lateW: 1.00, cerCap: 1.00, itdgOff: 0.0, rtHiMul: 0.62, maxBoostDb: 4.0, maxLateUpDb: 3.5 },
+    studio:   { cap: 1.00, lowConfCap: 0.80, erW: 1.15, lateW: 0.90, cerCap: 1.00, itdgOff: 0.0, rtHiMul: 0.62, maxBoostDb: 4.0, maxLateUpDb: 3.5 },
+    live:     { cap: 0.42, lowConfCap: 0.30, erW: 0.95, lateW: 0.16, cerCap: 0.55, itdgOff: 0.0, rtHiMul: 0.58, maxBoostDb: 0.0, maxLateUpDb: 0.0 },
+    outdoor:  { cap: 0.62, lowConfCap: 0.45, erW: 0.45, lateW: 0.65, cerCap: 0.30, itdgOff: 8.5, rtHiMul: 0.42, maxBoostDb: 2.0, maxLateUpDb: 2.0 },
+    binaural: { cap: 0.12, lowConfCap: 0.00, erW: 0.35, lateW: 0.10, cerCap: 0.00, itdgOff: 0.0, rtHiMul: 0.60, maxBoostDb: 0.0, maxLateUpDb: 0.0 },
+  };
+  // 守るもの: 帯域別センド重み [B1(120-500), B2(500-1.5k), B3(1.5-4.5k), B4(>4.5k)] と RT/ダッキング係数
+  const PROTECT_CFG = {
+    auto:    { bandW: [0.90, 1.00, 0.92, 0.45], duckMul: 1.00, rtMul: 1.00, cerMul: 1.00, corrHi: 0.32 },
+    vocal:   { bandW: [0.85, 0.82, 0.72, 0.38], duckMul: 1.15, rtMul: 0.88, cerMul: 1.25, corrHi: 0.38 },
+    melody:  { bandW: [0.85, 0.90, 0.80, 0.40], duckMul: 1.25, rtMul: 0.90, cerMul: 1.00, corrHi: 0.35 },
+    punch:   { bandW: [0.55, 0.95, 0.88, 0.42], duckMul: 1.45, rtMul: 0.72, cerMul: 0.85, corrHi: 0.35 },
+    envelop: { bandW: [1.10, 1.05, 0.95, 0.48], duckMul: 0.80, rtMul: 1.18, cerMul: 0.90, corrHi: 0.22 },
+  };
+
+  const DEFAULTS = {
+    p23_source: 'auto',       // auto | studio | live | outdoor | binaural
+    p23_protect: 'auto',      // auto | vocal | melody | punch | envelop
+    p23_closeness: 0.55,      // 近さ (0: 遠い .. 1: 近い)
+    p23_envelop: 0.55,        // 包まれ感 (0..1)
+    p23_clarity: 0.60,        // 明瞭さ (0..1)
+    p23_vocal_front: 0.50,    // 声の前 (0..1)
+    p23_control: 0.70,        // 制御の強さ (0 = 固定モード, 1 = 最大追従)
+    p23_xfeed: 0.00,          // 直接音クロスフィード (任意, 0 = 直接音完全無加工)
+    p23_lmfix: 1.00,          // 400-800 Hz 負相関ガード (0..1)
+    head_a: 0.0875,           // 頭の等価球半径 (m)
+  };
+
+  // ---- RBJ / Butterworth 2次フィルタ補助 ----
+  function rbjBp1(f0, q, fs) {
+    const w = 2.0 * PI * Math.min(f0, 0.45 * fs) / fs, al = Math.sin(w) / (2.0 * q), a0 = 1.0 + al;
+    return [al / a0, 0.0, -al / a0, -2.0 * Math.cos(w) / a0, (1.0 - al) / a0];
+  }
+  function butterBp2(f1, f2, fs) {
+    const fs2 = 2.0 * fs, w1 = fs2 * Math.tan(PI * f1 / fs), w2 = fs2 * Math.tan(PI * f2 / fs);
+    const bw = w2 - w1, wo = Math.sqrt(w1 * w2), poles = [];
+    for (const ang of [3 * PI / 4, 5 * PI / 4]) {
+      const pr = Math.cos(ang) * bw / 2, pi = Math.sin(ang) * bw / 2;
+      const qr = pr * pr - pi * pi - wo * wo, qi = 2 * pr * pi, m = Math.hypot(qr, qi);
+      const sr = Math.sqrt((m + qr) / 2), si = (qi >= 0 ? 1 : -1) * Math.sqrt(Math.max(0, (m - qr) / 2));
+      poles.push([pr + sr, pi + si], [pr - sr, pi - si]);
+    }
+    let kr = 1, ki = 0;
+    const pz = poles.map(([pr, pi]) => {
+      const nr = fs2 + pr, ni = pi, dr = fs2 - pr, di = -pi, dd = dr * dr + di * di;
+      const t = kr * dr - ki * di; ki = kr * di + ki * dr; kr = t;
+      return [(nr * dr + ni * di) / dd, (ni * dr - nr * di) / dd];
+    });
+    const kz = bw * bw * fs2 * fs2 * (kr / (kr * kr + ki * ki));
+    return pz.filter((p) => p[1] > 0).slice(0, 2).map((p, i) => [
+      i === 0 ? kz : 1, 0, i === 0 ? -kz : -1, -2 * p[0], p[0] * p[0] + p[1] * p[1]
+    ]);
+  }
+  class Biq {
+    constructor(c) { this.c = c; this.z1 = 0; this.z2 = 0; }
+    tick(x) { const c = this.c, y = c[0] * x + this.z1; this.z1 = c[1] * x - c[3] * y + this.z2; this.z2 = c[2] * x - c[4] * y; return y; }
+  }
+
+  // ---- 任意クロスフィード（直接音のサイド成分のみ、中央ボーカルの音色は不変） ----
+  class SideDirect {
+    constructor(fs, headA) {
+      this.fs = fs; this.mask = 255;
+      this.bl = new Float64Array(256); this.br = new Float64Array(256); this.by = new Float64Array(256);
+      this.p = 0; this.st = [new Float64Array(6), new Float64Array(6), new Float64Array(6)];
+      this.feed = 0; this.feedT = 0; this.fa = 1 - Math.exp(-1 / (0.010 * fs));
+      this.out = new Float64Array(2);
+      this.updateHead(headA);
+    }
+    updateHead(headA) {
+      const fs = this.fs, a = clip(headA || 0.0875, 0.06, 0.13), deg = 30.0, th = deg * PI / 180.0;
+      const itd = Math.max(2.0, (a / C_SOUND) * (th + Math.sin(th)) * fs);
+      const kuhn = Math.max(1.0, (3 * Math.sin(th)) / Math.max(th + Math.sin(th), 1e-6));
+      const ex = (kuhn - 1.0) * itd;
+      this.ap = (1 - ex) / (1 + ex);
+      this.di = Math.floor(itd);
+      const dd = (itd - this.di) + 1.0;
+      this.w0 = -(dd - 1) * (dd - 2) * (dd - 3) / 6;
+      this.w1 = dd * (dd - 2) * (dd - 3) / 2;
+      this.w2 = -dd * (dd - 1) * (dd - 3) / 2;
+      this.w3 = dd * (dd - 1) * (dd - 2) / 6;
+      const bdA = (t) => 1.05 + 0.95 * Math.cos((t / 150) * PI);
+      const w0 = C_SOUND / a, ai = bdA(90 - deg), ac = bdA(90 + deg), k = fs / w0, a0 = 1 + ai * k;
+      this.hs = [(1 + ac * k) / a0, (1 - ac * k) / a0, (1 - ai * k) / a0];
+      const K = Math.tan(PI * 650 / fs), n = 1 / (1 + K / 0.5 + K * K);
+      this.lp = [K * K * n, 2 * K * K * n, K * K * n, 2 * (K * K - 1) * n, (1 - K / 0.5 + K * K) * n];
+    }
+    setDepth(d) { this.feedT = 0.55 * clip(d, 0, 1.0); }
+    _cross(buf, p, r) {
+      const m = this.mask, di = this.di, st = this.st[r];
+      const x = this.w0 * buf[(p - di + 1) & m] + this.w1 * buf[(p - di) & m] + this.w2 * buf[(p - di - 1) & m] + this.w3 * buf[(p - di - 2) & m];
+      const y1 = this.ap * x + st[0] - this.ap * st[1]; st[0] = x; st[1] = y1;
+      const hs = this.hs, y2 = hs[0] * y1 + st[2]; st[2] = hs[1] * y1 - hs[2] * y2;
+      const lp = this.lp, y3 = lp[0] * y2 + st[3];
+      st[3] = lp[1] * y2 - lp[3] * y3 + st[4]; st[4] = lp[2] * y2 - lp[4] * y3;
+      return this.feed * y3;
+    }
+    step(xl, xr) {
+      this.feed += (this.feedT - this.feed) * this.fa;
+      if (this.feed < 1e-6 && this.feedT < 1e-6) { this.out[0] = xl; this.out[1] = xr; return this.out; }
+      const p = this.p, m = this.mask;
+      this.bl[p] = xl; this.br[p] = xr;
+      const cl = this._cross(this.bl, p, 0), cr = this._cross(this.br, p, 1);
+      const mid = 0.5 * (xl + xr), u = 0.5 * (xl - xr) - 0.5 * (cl - cr);
+      const side = u - this._cross(this.by, p, 2);
+      this.by[p] = side;
+      this.out[0] = mid + side; this.out[1] = mid - side;
+      this.p = (p + 1) & m;
+      return this.out;
+    }
+  }
+
+  // ---- 400-800 Hz 負相関ガード（遅れゼロ閉ループ・エネルギー保存） ----
+  class LowMidCorrGuard {
+    constructor(fs) {
+      this.fs = fs;
+      this.floor = 0.18;
+      this.bands = [450.0, 565.0, 710.0].map((f0) => {
+        const c = rbjBp1(f0, 3.5, fs);
+        return {
+          inL: new Biq(c), inR: new Biq(c), outL: new Biq(c), outR: new Biq(c), srcL: new Biq(c), srcR: new Biq(c),
+          pL: 0, pR: 0, pX: 0, oL: 0, oR: 0, oX: 0, sL: 0, sR: 0, sX: 0, beta: 0, floor: this.floor,
+          bl: new Float64Array(128), br: new Float64Array(128),
+        };
+      });
+    }
+    // srcL / srcR: the input of the mode. The floor of a band is never above the input's own correlation there (minus
+    // 0.02), so a recording that is itself anti-phase is left as it is; only what the processing pulls below it is lifted.
+    process(l, r, n, strength, srcL, srcR) {
+      const a = Math.exp(-n / (this.fs * 0.15)), step = 2.0 * n / this.fs, bmax = 0.88 * clip(strength, 0, 1);
+      for (const b of this.bands) {
+        if (srcL) {
+          let q0 = 0, q1 = 0, q2 = 0;
+          for (let i = 0; i < n; i++) { const x = b.srcL.tick(srcL[i]), y = b.srcR.tick(srcR[i]); q0 += x * x; q1 += y * y; q2 += x * y; }
+          b.sL = a * b.sL + (1 - a) * (q0 / n); b.sR = a * b.sR + (1 - a) * (q1 / n); b.sX = a * b.sX + (1 - a) * (q2 / n);
+          b.floor = (b.sL + b.sR) > 1e-12 ? Math.min(this.floor, b.sX / Math.sqrt(b.sL * b.sR + 1e-30) - 0.02) : this.floor;
+        }
+        if (b.bl.length < n) { b.bl = new Float64Array(n); b.br = new Float64Array(n); }
+        let s0 = 0, s1 = 0, s2 = 0;
+        for (let i = 0; i < n; i++) {
+          const x = b.inL.tick(l[i]), y = b.inR.tick(r[i]);
+          b.bl[i] = x; b.br[i] = y;
+          s0 += x * x; s1 += y * y; s2 += x * y;
+        }
+        b.pL = a * b.pL + (1 - a) * (s0 / n); b.pR = a * b.pR + (1 - a) * (s1 / n); b.pX = a * b.pX + (1 - a) * (s2 / n);
+        if (b.beta >= 1e-4) {
+          const em = Math.max(0.5 * (b.pL + b.pR + 2 * b.pX), 1e-30);
+          const es = Math.max(0.5 * (b.pL + b.pR - 2 * b.pX), 0.0);
+          const gs = 1.0 - b.beta, gm = Math.min(Math.sqrt((em + es * (1 - gs * gs)) / em), 1.45);
+          const hm = 0.5 * (gm - 1.0), hs = 0.5 * (gs - 1.0);
+          for (let i = 0; i < n; i++) {
+            const m = hm * (b.bl[i] + b.br[i]), d = hs * (b.bl[i] - b.br[i]);
+            l[i] += m + d; r[i] += m - d;
+          }
+        }
+        let o0 = 0, o1 = 0, o2 = 0;
+        for (let i = 0; i < n; i++) {
+          const x = b.outL.tick(l[i]), y = b.outR.tick(r[i]);
+          o0 += x * x; o1 += y * y; o2 += x * y;
+        }
+        b.oL = a * b.oL + (1 - a) * (o0 / n); b.oR = a * b.oR + (1 - a) * (o1 / n); b.oX = a * b.oX + (1 - a) * (o2 / n);
+        const corr = b.oX / Math.sqrt(b.oL * b.oR + 1e-30);
+        b.beta = (b.oL + b.oR) > 1e-12 ? clip(b.beta + step * (b.floor - corr), 0.0, bmax) : Math.max(0.0, b.beta - step * 0.5);
+      }
+    }
+  }
+
+  // ---- 軽量 CER（正面の初期反射：中央成分 150 Hz-8 kHz から 4 本の斜め前方反射を生成） ----
+  class LightCer {
+    constructor(fs, headA) {
+      this.fs = fs;
+      const bp = butterBp2(150.0, Math.min(8000.0, 0.45 * fs), fs);
+      this.bp = bp.map((c) => new Biq(c));
+      this.len = pow2(Math.ceil(0.060 * fs) + 8); this.mask = this.len - 1;
+      this.ring = new Float64Array(this.len); this.pos = 0;
+      this.taps = [
+        { az: -55, tr: 1.000, g: 1.0, sh: 0 },
+        { az: +55, tr: 1.218, g: 1.0, sh: 0 },
+        { az: -80, tr: 1.564, g: 0.6, sh: 0 },
+        { az: +80, tr: 1.782, g: 0.6, sh: 0 },
+      ];
+      this.baseMs = 13.0;
+      this.update(headA, this.baseMs);
+    }
+    update(headA, baseMs) {
+      const fs = this.fs, a = clip(headA || 0.0875, 0.06, 0.13);
+      this.baseMs = clip(baseMs, 7.0, 24.0);
+      let eSum = 0;
+      for (const t of this.taps) {
+        const th = Math.abs(t.az) * PI / 180, s = Math.sin(th), itd = (a / C_SOUND) * (th + s);
+        t.dN = Math.max(2, pyRound(t.tr * this.baseMs * 1e-3 * fs));
+        t.dF = Math.max(2, t.dN + pyRound(itd * fs));
+        t.shA = Math.exp(-2 * PI * (1800 - 650 * s) / fs);
+        t.lf = Math.pow(10, -(1.0 * s) / 20);
+        t.hf = Math.pow(10, -(11.0 * s) / 20);
+        t.right = t.az > 0;
+        eSum += t.g * t.g;
+      }
+      this.norm = 0.24 / Math.sqrt(Math.max(eSum, 1e-9));
+    }
+    step(mid, out) {
+      const x = this.bp[1].tick(this.bp[0].tick(mid));
+      const m = this.mask, p = this.pos;
+      this.ring[p & m] = x;
+      let oL = 0, oR = 0;
+      for (const t of this.taps) {
+        const yn = this.ring[(p - t.dN) & m] * t.g;
+        const xf = this.ring[(p - t.dF) & m];
+        t.sh = t.shA * t.sh + (1 - t.shA) * xf;
+        const yf = (t.lf * t.sh + t.hf * (xf - t.sh)) * t.g;
+        if (t.right) { oR += yn; oL += yf; } else { oL += yn; oR += yf; }
+      }
+      this.pos = p + 1;
+      out[0] = oL * this.norm; out[1] = oR * this.norm;
+    }
+  }
+
+  // ---- 完全加算 5 帯域フィルタバンク状態（120 / 500 / 1500 / 4500 Hz） ----
+  class Bank5 {
+    constructor(fs) {
+      this.a = [120, 500, 1500, 4500].map((f) => alpha1(f, fs));
+      this.sL = new Float64Array(4); this.sR = new Float64Array(4);
+      this.bL = new Float64Array(5); this.bR = new Float64Array(5);
+    }
+    step(xl, xr) {
+      const a = this.a, sL = this.sL, sR = this.sR, bL = this.bL, bR = this.bR;
+      let pL = 0, pR = 0;
+      for (let j = 0; j < 4; j++) {
+        sL[j] += a[j] * (xl - sL[j]); sR[j] += a[j] * (xr - sR[j]);
+        bL[j] = sL[j] - pL; bR[j] = sR[j] - pR;
+        pL = sL[j]; pR = sR[j];
+      }
+      bL[4] = xl - pL; bR[4] = xr - pR;
+    }
+  }
+
+  // ---- Pro 23 HOMEOSTAT コアエンジン ----
+  const ER_T_MS = [11.5, 14.3, 17.6, 21.4, 26.2, 32.8, 41.5, 53.0];
+  const ER_SIDE = [1, -1, -1, 1, 1, -1, 1, -1];
+  const ER_AZ   = [52, 60, 56, 74, 64, 82, 70, 78];
+  const FDN_MS  = [17.3, 21.1, 25.7, 30.7, 36.1, 41.9, 48.7, 55.7];
+  const AP_MS   = [[1.7, 2.9, 4.3, 6.1], [1.9, 3.1, 4.7, 6.7]];
+
+  class Homeostat {
+    constructor(fs) {
+      this.fs = fs;
+      this.replaces = true;
+      this.nativeDir = true;
+      this.cfg = Object.assign({}, DEFAULTS);
+
+      // 1) 直接音（任意クロスフィード）
+      this.direct = new SideDirect(fs, DEFAULTS.head_a);
+
+      // 2) 入力解析（5 帯域 + パン不変拡散度 u_diff + 2-16 Hz 変調深さ + アタック検出）
+      this.inBank = new Bank5(fs);
+      this.outBank = new Bank5(fs);
+      const bp = butterBp2(300, Math.min(4000, 0.45 * fs), fs);
+      this.bpL = bp.map((c) => new Biq(c)); this.bpR = bp.map((c) => new Biq(c));
+      this.lags = [-0.5, -0.25, 0, 0.25, 0.5].map((ms) => Math.round(ms * 1e-3 * (fs / 4)));
+      this.maxLag = Math.max(1, ...this.lags.map(Math.abs));
+      this.rL = new Float64Array(32); this.rR = new Float64Array(32); this.rp = 0;
+      this.cLag = new Float64Array(this.lags.length);
+      this.pL = 0; this.pR = 0; this.uDiff = 0.25;
+      this.aStat4 = 1 - Math.exp(-4 / (2.5 * fs));
+
+      // 2-16 Hz 変調深さ推定（4 サンプル間引き: 12 kHz）
+      this.aEnv16 = alpha1(16.0, fs / 4);
+      this.aEnv2  = alpha1(2.0, fs / 4);
+      this.aModAvg = 1 - Math.exp(-4 / (2.5 * fs));
+      this.env16 = 0; this.env2 = 0; this.modVar = 0; this.modMean = 0; this.modDepth = 0.35;
+
+      // 入力 5 帯域アタック保護（オープンループ）
+      this.aAttF = 1 - Math.exp(-1 / (0.0025 * fs));
+      this.aAttS = 1 - Math.exp(-1 / (0.065 * fs));
+      this.aDuckA = 1 - Math.exp(-1 / (0.002 * fs));
+      this.aDuckR = 1 - Math.exp(-1 / (0.090 * fs));
+      this.attF = new Float64Array(5); this.attS = new Float64Array(5);
+      this.duckG = new Float64Array(5).fill(1.0);
+      this.attPeak = 0;
+
+      // 入力 M/S 比・レベル・立ち上がり
+      this.inMidP = 0; this.inSideP = 0; this.inRms = 0;
+      this.aMs = 1 - Math.exp(-1 / (1.2 * fs));
+      this.ageSec = 0;
+
+      // 3) CER（正面初期反射）
+      this.cer = new LightCer(fs, DEFAULTS.head_a);
+      this.cerOut = new Float64Array(2);
+
+      // 4) 横の立体初期反射（8 本・整数遅延+頭影）
+      this.erLen = pow2(Math.ceil(0.110 * fs) + 8); this.erMask = this.erLen - 1;
+      this.erBufL = new Float64Array(this.erLen); this.erBufR = new Float64Array(this.erLen);
+      this.erDN = new Int32Array(8); this.erDF = new Int32Array(8);
+      this.erGN = new Float64Array(8); this.erGF = new Float64Array(8);
+      this.erShA = new Float64Array(8); this.erShLf = new Float64Array(8); this.erShHf = new Float64Array(8);
+      this.erShS = new Float64Array(8);
+      this.wLpL = 0; this.wLpR = 0; this.aWall = alpha1(7500, fs);
+
+      // 5) 8 系統 Householder FDN + 4 段 AP + 4 系統微細変調
+      this.preLen = pow2(Math.ceil(0.060 * fs) + 8); this.preMask = this.preLen - 1;
+      this.preL = new Float64Array(this.preLen); this.preR = new Float64Array(this.preLen);
+      this.preD = Math.max(2, pyRound(0.016 * fs));
+      this.apLen = Int32Array.from([].concat(...AP_MS).map((m) => nearPrime(Math.max(2, pyRound(m * 1e-3 * fs)))));
+      this.apStride = Math.max(...this.apLen) + 1;
+      this.apBuf = new Float64Array(8 * this.apStride);
+      this.fdnDly = Int32Array.from(FDN_MS, (m) => nearPrime(pyRound(m * 1e-3 * fs)));
+      this.modMax = Math.ceil(0.0003 * fs) + 2;
+      this.fdnLen = pow2(Math.max(...this.fdnDly) + 8 + this.modMax); this.fdnMask = this.fdnLen - 1;
+      this.fdnBuf = new Float64Array(8 * this.fdnLen);
+      this.fdnY = new Float64Array(8); this.fdnLp = new Float64Array(8);
+      this.fdnGb = new Float64Array(8); this.fdnA = new Float64Array(8);
+      this.aFlp = alpha1(2500, fs);
+      const nf = 1 / Math.sqrt(8);
+      this.inM = Float64Array.from([1, -1, 1, -1, 1, -1, 1, -1], (v) => v * nf);
+      this.inS = Float64Array.from([1, 1, -1, -1, 1, 1, -1, -1], (v) => v * nf);
+      this.outL8 = Float64Array.from([1, 1, 1, 1, -1, -1, -1, -1], (v) => v * nf);
+      this.outR8 = Float64Array.from([1, -1, -1, 1, -1, 1, 1, -1], (v) => v * nf);
+      this.modPh = Float64Array.from([0, 0.25, 0.5, 0.75]);
+      this.modRate = Float64Array.from([1.3, 1.9, 2.6, 3.1]);
+      this.modOff = new Float64Array(4); this.modD = new Float64Array(4);
+      this.fdnModDepth = 0.00025 * fs;   // (was this.modDepth: overwritten by the 2-16 Hz analysis below)
+
+      // 出力 FDN の 3 帯域コヒーレンス（低域は無相関化しない）
+      this.aCoh1 = alpha1(250, fs); this.aCoh2 = alpha1(1200, fs);
+      this.cm1 = 0; this.cm2 = 0; this.cs1 = 0; this.cs2 = 0;
+
+      // 6) 耳元 400-800 Hz 負相関ガード
+      this.guard = new LowMidCorrGuard(fs);
+
+      // 7) 閉ループ状態（ブロック単位更新、dB 空間で速度制限）
+      this.outPL = new Float64Array(5); this.outPR = new Float64Array(5); this.outPX = new Float64Array(5);
+      this.outCorr = new Float64Array(5);
+      this.sumOL = new Float64Array(5); this.sumOR = new Float64Array(5); this.sumOX = new Float64Array(5);
+      this.inPL = new Float64Array(5); this.inPR = new Float64Array(5); this.inPX = new Float64Array(5); this.inCorr = new Float64Array(5);
+      this.sumIL = new Float64Array(5); this.sumIR = new Float64Array(5); this.sumIX = new Float64Array(5);
+      this.lateI = new Float64Array(4); this.lateCeil = new Float64Array(4);   // the late loop: integrator / ceiling (dB)
+      this.loopErDb = 0.0;
+      this.loopLateDb = new Float64Array(4);   // B1..B4
+      this.loopCerDb = 0.0;
+      this.curErG = 1.0; this.curLateG = new Float64Array([1, 1, 1, 1]); this.curCerG = 0.0;
+      this.gSmooth = 1 - Math.exp(-1 / (0.040 * fs));
+      this.conf = 0.0;
+      this.mismatchSec = 0.0;
+      this.mismatch = '';
+      this.itdgMs = 12.5;
+      this.rtMid = 0.65;
+      this.rtHi = 0.40;
+      this.idx = 0;
+
+      this.set(DEFAULTS);
+    }
+
+    set(prm) {
+      const c = this.cfg;
+      const num = (k, d) => { const v = Number(prm && prm[k]); return prm && prm[k] != null && v === v ? v : d; };
+      c.p23_source = SOURCE_CFG[prm && prm.p23_source] ? prm.p23_source : 'auto';
+      c.p23_protect = PROTECT_CFG[prm && prm.p23_protect] ? prm.p23_protect : 'auto';
+      c.p23_closeness = clip(num('p23_closeness', DEFAULTS.p23_closeness), 0, 1);
+      c.p23_envelop = clip(num('p23_envelop', DEFAULTS.p23_envelop), 0, 1);
+      c.p23_clarity = clip(num('p23_clarity', DEFAULTS.p23_clarity), 0, 1);
+      c.p23_vocal_front = clip(num('p23_vocal_front', DEFAULTS.p23_vocal_front), 0, 1);
+      c.p23_control = clip(num('p23_control', DEFAULTS.p23_control), 0, 1);
+      c.p23_xfeed = clip(num('p23_xfeed', DEFAULTS.p23_xfeed), 0, 1);
+      c.p23_lmfix = clip(num('p23_lmfix', DEFAULTS.p23_lmfix), 0, 1);
+      const ha = clip(num('head_a', DEFAULTS.head_a), 0.06, 0.13);
+      const headChanged = Math.abs(ha - c.head_a) > 1e-4;
+      c.head_a = ha;
+
+      const src = SOURCE_CFG[c.p23_source], pro = PROTECT_CFG[c.p23_protect];
+      this.direct.setDepth(c.p23_xfeed);
+      if (headChanged) this.direct.updateHead(ha);
+
+      // 近さ -> ITDG（野外ライブは +8.5 ms して狭い壁の圧迫感を消す）
+      const itdgMs = (17.5 - 9.0 * c.p23_closeness) + src.itdgOff;
+      this.itdgMs = itdgMs;
+      this.cer.update(ha, clip(itdgMs + 1.5, 9.0, 24.0));
+      this.preD = Math.max(2, pyRound((itdgMs + 6.0) * 1e-3 * this.fs));
+
+      // 横 ER 8 本の設計（野外は壁のカットオフも少し下げて遠くの空気感を出す）
+      const fs = this.fs;
+      this.aWall = alpha1(c.p23_source === 'outdoor' ? 5200 : 7500, fs);
+      let eSum = 0; const rawG = new Float64Array(8);
+      for (let k = 0; k < 8; k++) { const t = ER_T_MS[k] + (itdgMs - 11.5); rawG[k] = Math.exp(-t / 38.0); eSum += rawG[k] * rawG[k]; }
+      const erNorm = 0.20 / Math.sqrt(Math.max(eSum, 1e-12));
+      for (let k = 0; k < 8; k++) {
+        const tMs = Math.max(4.0, ER_T_MS[k] + (itdgMs - 11.5));
+        const az = ER_AZ[k] * PI / 180.0, s = Math.sin(az);
+        const itd = (ha / C_SOUND) * (az + s), dN = Math.max(2, pyRound(tMs * 1e-3 * fs));
+        this.erDN[k] = dN; this.erDF[k] = Math.max(2, dN + pyRound(itd * fs));
+        this.erGN[k] = rawG[k] * erNorm; this.erGF[k] = rawG[k] * erNorm * Math.pow(10, -(1.5 * s) / 20);
+        this.erShA[k] = Math.exp(-2 * PI * (1800 - 700 * s) / fs);
+        this.erShLf[k] = Math.pow(10, -(1.0 * s) / 20);
+        this.erShHf[k] = Math.pow(10, -(11.0 * s) / 20);
+      }
+
+      // FDN の RT60（包まれ感 × 守るもの、高域は録音環境の rtHiMul で空気減衰を反映）
+      const rtMid = clip((0.35 + 0.55 * c.p23_envelop) * pro.rtMul, 0.22, 1.10);
+      const rtHi = rtMid * src.rtHiMul;
+      this.rtMid = rtMid; this.rtHi = rtHi;
+      const wRef = 2 * PI * 6000 / fs, aFlp = this.aFlp;
+      const dRe = 1 - (1 - aFlp) * Math.cos(wRef), dIm = (1 - aFlp) * Math.sin(wRef), dd = dRe * dRe + dIm * dIm;
+      const h6r = aFlp * dRe / dd, h6i = -aFlp * dIm / dd;
+      for (let j = 0; j < 8; j++) {
+        const dS = this.fdnDly[j] / fs;
+        const gLo = Math.min(Math.pow(10, -3 * dS / rtMid), 0.96);
+        const rho6 = clip(Math.pow(10, -3 * dS * (1 / rtHi - 1 / rtMid)), 0.05, 1.0);
+        const kr = 1 - h6r, ki = -h6i, qa = kr * kr + ki * ki, qb = kr * h6r + ki * h6i, qc = h6r * h6r + h6i * h6i - rho6 * rho6;
+        const disc = qb * qb - qa * qc;
+        const r = (disc >= 0 && qa > 0) ? clip((-qb + Math.sqrt(disc)) / qa, 0, rho6) : rho6;
+        this.fdnGb[j] = gLo * r; this.fdnA[j] = gLo * (1 - r);
+      }
+
+      // 基準ゲイン（制御の強さ = 0 のときの固定モード基準）
+      const nearFactor = 0.65 + 0.70 * (1.0 - c.p23_closeness);
+      this.baseErG = (0.55 + 0.55 * c.p23_envelop) * src.erW * src.cap;
+      this.baseLateG = (0.12 + 0.24 * c.p23_envelop) * nearFactor * src.lateW * src.cap;
+      this.baseCerG = (0.15 + 0.85 * c.p23_vocal_front) * pro.cerMul * src.cerCap * src.cap;
+      this.bandW = pro.bandW;
+      this.duckDepth = clip(0.55 * c.p23_clarity * pro.duckMul, 0, 0.82);
+
+      if (this.idx === 0) {
+        this.curErG = this.baseErG;
+        this.curCerG = this.baseCerG;
+        for (let b = 0; b < 4; b++) this.curLateG[b] = this.baseLateG * this.bandW[b];
+      }
+
+      // FDN 出力の 3 帯域コヒーレンス（低域 250 Hz 以下は相関 0.82 以上を保ち濁らせない）
+      const gLo = 0.82, gMid = clip(0.30 - 0.22 * c.p23_envelop, 0.05, 0.35);
+      this.cMLo = Math.sqrt(1 + gLo); this.cSLo = Math.sqrt(1 - gLo);
+      this.cMMid = Math.sqrt(1 + gMid); this.cSMid = Math.sqrt(1 - gMid);
+    }
+
+    // ---- ブロック単位の閉ループ制御更新（低速・不感帯・非対称安全上限） ----
+    _updateClosedLoop(n) {
+      const c = this.cfg, src = SOURCE_CFG[c.p23_source], pro = PROTECT_CFG[c.p23_protect];
+      const dt = n / this.fs;
+      this.ageSec += dt;
+
+      // 1. 推定の自信度（無音 / 起動直後 / 強いアタック中は止める）
+      const rms = Math.sqrt(Math.max(this.inRms, 1e-18));
+      const lvlOk = clip((20 * Math.log10(rms) + 55.0) / 15.0, 0, 1);
+      const warmOk = clip((this.ageSec - 0.35) / 0.65, 0, 1);
+      const attOk = clip(1.0 - (this.attPeak - 1.8) / 2.2, 0, 1);
+      this.conf = lvlOk * warmOk * attOk;
+
+      // 2. 入力の「既存の響き」スコア（0 = 完全ドライ .. 1 = 非常にウェット）
+      const wetFromDiff = clip((this.uDiff - 0.14) / 0.56, 0, 1);
+      const wetFromMod = clip((0.36 - this.modDepth) / 0.26, 0, 1);
+      const measWet = clip(0.70 * wetFromDiff + 0.30 * wetFromMod, 0, 1);
+      this.measWet = measWet;
+
+      // 3. 録音環境選択と解析の食い違い監視（黙って上限を超えず、UI 通知用フラグを立てる）
+      if (c.p23_source !== 'studio' && c.p23_source !== 'live') { this.mismatch = ''; this.mismatchSec = 0; }
+      else if (this.conf > 0.5) {
+        const dryInLive = c.p23_source === 'live' && measWet < 0.22;
+        const wetInStudio = c.p23_source === 'studio' && measWet > 0.68;
+        if (dryInLive || wetInStudio) {
+          this.mismatchSec = Math.min(10.0, this.mismatchSec + dt);
+          if (this.mismatchSec > 3.0) this.mismatch = dryInLive ? 'dry_in_live' : 'wet_in_studio';
+        } else {
+          this.mismatchSec = Math.max(0.0, this.mismatchSec - dt * 1.5);
+          if (this.mismatchSec < 0.5) this.mismatch = '';
+        }
+      }   // (low confidence: hold - an attack must not reset the timer)
+
+      // 4. 出力側 5 帯域相関の算出 (制御 0 でも診断に出す)
+      for (let b = 0; b < 5; b++) {
+        this.outCorr[b] = this.outPX[b] / Math.sqrt(this.outPL[b] * this.outPR[b] + 1e-30);
+      }
+
+      // 5. 制御の強さ = 0 なら固定モードへ戻す
+      const ctrl = c.p23_control;
+      if (ctrl <= 1e-4) {
+        this.loopErDb = 0; this.loopCerDb = 0;
+        for (let b = 0; b < 4; b++) { this.loopLateDb[b] = 0; this.lateI[b] = 0; this.lateCeil[b] = 0; }
+        return;
+      }
+
+      // 6. 自信度が低いときは制御をホールド（動かさない）
+      if (this.conf < 0.25) return;
+      const upStep = 0.6 * dt * this.conf;    // 増やす方向は慎重 (+0.6 dB/s)
+      const dnStep = 1.5 * dt * this.conf;    // 減らす方向は安全側 (-1.5 dB/s)
+      const move = (cur, tgt, loDb, hiDb) => {
+        const t = clip(tgt, loDb, hiDb), d = t - cur;
+        return cur + clip(d, -dnStep, upStep);
+      };
+
+      // 非対称安全則: すでにウェットな曲では「スタジオ」選択時でも二重残響を避けるため下げる
+      const autoSafetyDb = -10.0 * clip((measWet - 0.30) / 0.60, 0, 1) * ctrl;
+      const dryBoostDb = (src.maxBoostDb * ctrl) * clip((0.35 - measWet) / 0.35, 0, 1);
+
+      // モノラル寄り判定（中央成分比率が高いほど CER を上限内で強める）
+      const monoRatio = this.inMidP / (this.inMidP + this.inSideP + 1e-18);
+      const cerUpMax = Math.min(4.0, src.maxBoostDb) * ctrl;
+      const tgtCerDb = (monoRatio > 0.78 ? 3.5 * clip((monoRatio - 0.78) / 0.20, 0, 1) : -3.0 * clip((0.58 - monoRatio) / 0.30, 0, 1)) * ctrl + 0.5 * autoSafetyDb;
+      this.loopCerDb = move(this.loopCerDb, tgtCerDb, -12.0, cerUpMax);
+
+      // ER 全体（野外ライブでは増やしすぎを抑えて狭い部屋感を避ける）
+      const tgtErDb = dryBoostDb + 0.45 * autoSafetyDb;
+      this.loopErDb = move(this.loopErDb, tgtErDb, -9.0, src.maxBoostDb * ctrl);
+
+      // FDN 帯域別閉ループ（B1:120-500, B2:500-1.5k, B3:1.5-4.5k, B4:>4.5k）: 積分型。
+      // 直接音は無加工なので、足す響きで動かせる耳元の相関は小さい (ドライな曲で 24 dB 動かして 0.95 -> 0.84)。
+      // 目標の上側は届く値に置く (包まれ感・守るもので動く)。上側より相関が高ければゆっくり足し、下側より低ければ
+      // ゆっくり引き、間では止まる。上限は録音環境の上限に、響きの多い曲では二重残響回避の分だけ下げた値。
+      const shift = -0.10 * (c.p23_envelop - 0.55) + 0.5 * (pro.corrHi - 0.32);
+      const hiTgt = [0.92 + shift, 0.88 + shift, 0.88 + shift, 2.0];   // (B4 は足さない)
+      // 下側は入力の相関より上げない (逆相・広い録音そのものの相関のせいで響きを引かない)。
+      const loTgt = [0.20, 0.05, 0.00, 0.00].map((v, b) => Math.min(v, this.inCorr[b + 1] - 0.05));
+      const confBias = (c.p23_source === 'auto' && this.conf < 0.7) ? -4.0 * (1.0 - this.conf) : 0.0;
+      const kI = 20.0 * ctrl;                                           // dB/s per unit of correlation error
+      for (let b = 0; b < 4; b++) {
+        const oc = this.outCorr[b + 1], cap = b === 3 ? 0.0 : src.maxLateUpDb * ctrl;
+        const err = oc > hiTgt[b] ? oc - hiTgt[b] : oc < loTgt[b] ? oc - loTgt[b] : 0.0;
+        this.lateI[b] = clip(this.lateI[b] + clip(kI * err * dt, -dnStep, upStep), -18.0, cap);   // 積分 (相関のずれだけで動く)
+        const ceilT = cap + autoSafetyDb + confBias;                                               // 上限 (響きの多さ・自信度)
+        this.lateCeil[b] = move(this.lateCeil[b], ceilT, -18.0, cap);                              // 下げは速く、戻しはゆっくり
+        this.loopLateDb[b] = Math.max(-18.0, Math.min(this.lateI[b], this.lateCeil[b]));
+      }
+    }
+
+    block(inL, inR, outL, outR, n) {
+      for (let o = 0; o < n; o += 128) {
+        const m = Math.min(128, n - o);
+        this._subBlock(inL.subarray(o, o + m), inR.subarray(o, o + m), outL.subarray(o, o + m), outR.subarray(o, o + m), m);
+      }
+    }
+
+    _subBlock(inL, inR, outL, outR, n) {
+      const c = this.cfg;
+      const inB = this.inBank, outB = this.outBank;
+      const erMask = this.erMask, erBufL = this.erBufL, erBufR = this.erBufR;
+      const preMask = this.preMask, preL = this.preL, preR = this.preR, preD = this.preD;
+      const apBuf = this.apBuf, apLen = this.apLen, apStride = this.apStride;
+      const fdnBuf = this.fdnBuf, fdnLen = this.fdnLen, fdnMask = this.fdnMask, fdnDly = this.fdnDly;
+      const fdnY = this.fdnY, fdnLp = this.fdnLp, fdnGb = this.fdnGb, fdnA = this.fdnA;
+      const aFlp = this.aFlp, aWall = this.aWall;
+      const tgtErG = this.baseErG * db2lin(this.loopErDb);
+      const tgtCerG = this.baseCerG * db2lin(this.loopCerDb);
+      const tgtLateG0 = this.baseLateG * this.bandW[0] * db2lin(this.loopLateDb[0]);
+      const tgtLateG1 = this.baseLateG * this.bandW[1] * db2lin(this.loopLateDb[1]);
+      const tgtLateG2 = this.baseLateG * this.bandW[2] * db2lin(this.loopLateDb[2]);
+      const tgtLateG3 = this.baseLateG * this.bandW[3] * db2lin(this.loopLateDb[3]);
+      const gs = this.gSmooth;
+
+      let attPeakBlk = 0;
+      const sumOL = this.sumOL, sumOR = this.sumOR, sumOX = this.sumOX; sumOL.fill(0); sumOR.fill(0); sumOX.fill(0);
+      const sumIL = this.sumIL, sumIR = this.sumIR, sumIX = this.sumIX; sumIL.fill(0); sumIR.fill(0); sumIX.fill(0);
+
+      for (let i = 0; i < n; i++) {
+        const xl = inL[i], xr = inR[i], idx = this.idx;
+        const mid = 0.5 * (xl + xr), side = 0.5 * (xl - xr);
+
+        // ---- 1. 入力解析 ----
+        this.inMidP += this.aMs * (mid * mid - this.inMidP);
+        this.inSideP += this.aMs * (side * side - this.inSideP);
+        this.inRms += this.aMs * (0.5 * (xl * xl + xr * xr) - this.inRms);
+
+        // パン不変拡散度 u_diff & 2-16 Hz 変調深さ（4 サンプル間引き）
+        const fl = this.bpL[1].tick(this.bpL[0].tick(xl));
+        const fr = this.bpR[1].tick(this.bpR[0].tick(xr));
+        if ((idx & 3) === 0) {
+          const wp = this.rp; this.rL[wp] = fl; this.rR[wp] = fr;
+          const cp = wp - this.maxLag, flc = this.rL[cp & 31], frc = this.rR[cp & 31];
+          const pw = flc * flc + frc * frc;
+          if (pw > 1e-7) {
+            this.pL += this.aStat4 * (flc * flc - this.pL);
+            this.pR += this.aStat4 * (frc * frc - this.pR);
+            let maxC = 0;
+            for (let k = 0; k < this.lags.length; k++) {
+              const v = flc * this.rR[(cp - this.lags[k]) & 31];
+              this.cLag[k] += this.aStat4 * (v - this.cLag[k]);
+              const av = Math.abs(this.cLag[k]); if (av > maxC) maxC = av;
+            }
+            this.uDiff = clip(1.0 - Math.hypot(this.pL - this.pR, 2 * maxC) / (this.pL + this.pR + 1e-18), 0, 1);
+
+            const env = Math.sqrt(0.5 * pw);
+            this.env16 += this.aEnv16 * (env - this.env16);
+            this.env2  += this.aEnv2  * (env - this.env2);
+            const bpEnv = this.env16 - this.env2;
+            this.modVar  += this.aModAvg * (bpEnv * bpEnv - this.modVar);
+            this.modMean += this.aModAvg * (env - this.modMean);
+            this.modDepth = clip(Math.sqrt(Math.max(this.modVar, 0)) / (this.modMean + 1e-6), 0, 1);
+          }
+          this.rp = (wp + 1) & 31;
+        }
+
+        // 5 帯域分割+アタック保護（オープンループ）
+        inB.step(xl, xr);
+        for (let b = 1; b < 5; b++) { const ql = inB.bL[b], qr = inB.bR[b]; sumIL[b] += ql * ql; sumIR[b] += qr * qr; sumIX[b] += ql * qr; }
+        let sendErL = 0, sendErR = 0, sendLateL = 0, sendLateR = 0;
+        this.curErG += gs * (tgtErG - this.curErG);
+        this.curCerG += gs * (tgtCerG - this.curCerG);
+        this.curLateG[0] += gs * (tgtLateG0 - this.curLateG[0]);
+        this.curLateG[1] += gs * (tgtLateG1 - this.curLateG[1]);
+        this.curLateG[2] += gs * (tgtLateG2 - this.curLateG[2]);
+        this.curLateG[3] += gs * (tgtLateG3 - this.curLateG[3]);
+
+        for (let b = 0; b < 5; b++) {
+          const bl = inB.bL[b], br = inB.bR[b], p = 0.5 * (bl * bl + br * br);
+          this.attF[b] += this.aAttF * (p - this.attF[b]);
+          this.attS[b] += this.aAttS * (p - this.attS[b]);
+          const ratio = this.attF[b] / (this.attS[b] + 1e-12);
+          if (b >= 1 && b <= 3 && ratio > attPeakBlk) attPeakBlk = ratio;
+          const tr = clip((ratio - 2.0) / 3.0, 0, 1);
+          const dgT = 1.0 - this.duckDepth * tr;
+          this.duckG[b] += (dgT < this.duckG[b] ? this.aDuckA : this.aDuckR) * (dgT - this.duckG[b]);
+          if (b >= 1) { // B0 (<120 Hz) は空間へ送らず低域相関を守る
+            const dl = bl * this.duckG[b], dr = br * this.duckG[b];
+            const erBW = b === 4 ? 0.55 : 1.0;
+            sendErL += dl * erBW; sendErR += dr * erBW;
+            const lg = this.curLateG[b - 1];
+            sendLateL += dl * lg; sendLateR += dr * lg;
+          }
+        }
+
+        // ---- 2. 直接音（原則そのまま、任意クロスフィード） ----
+        const dOut = this.direct.step(xl, xr);
+
+        // ---- 3. 正面の初期反射 (CER) ----
+        this.cer.step(mid * this.duckG[2], this.cerOut);
+        const cerL = this.cerOut[0] * this.curCerG, cerR = this.cerOut[1] * this.curCerG;
+
+        // ---- 4. 横の立体初期反射 (8 本) ----
+        this.wLpL += aWall * ((0.85 * sendErL + 0.15 * sendErR) - this.wLpL);
+        this.wLpR += aWall * ((0.15 * sendErL + 0.85 * sendErR) - this.wLpR);
+        erBufL[idx & erMask] = this.wLpL; erBufR[idx & erMask] = this.wLpR;
+        let erL = 0, erR = 0;
+        for (let k = 0; k < 8; k++) {
+          const right = ER_SIDE[k] > 0, buf = right ? erBufR : erBufL;
+          const yn = buf[(idx - this.erDN[k]) & erMask] * this.erGN[k];
+          const xf = buf[(idx - this.erDF[k]) & erMask];
+          const a = this.erShA[k], st = a * this.erShS[k] + (1 - a) * xf; this.erShS[k] = st;
+          const yf = (this.erShLf[k] * st + this.erShHf[k] * (xf - st)) * this.erGF[k];
+          if (right) { erR += yn; erL += yf; } else { erL += yn; erR += yf; }
+        }
+        erL *= this.curErG; erR *= this.curErG;
+
+        // ---- 5. 横・後方の 8 系統 FDN 残響 ----
+        preL[idx & preMask] = sendLateL; preR[idx & preMask] = sendLateR;
+        const pL = preL[(idx - preD) & preMask], pR = preR[(idx - preD) & preMask];
+        let fm = 0.5 * (pL + pR), fs = 0.5 * (pL - pR);
+        for (let j = 0; j < 4; j++) { const d = apLen[j], q = j * apStride + (idx % d), wd = apBuf[q], w = fm + 0.55 * wd; apBuf[q] = w; fm = -0.55 * w + wd; }
+        for (let j = 4; j < 8; j++) { const d = apLen[j], q = j * apStride + (idx % d), wd = apBuf[q], w = fs + 0.55 * wd; apBuf[q] = w; fs = -0.55 * w + wd; }
+        if ((idx & 15) === 0) {
+          for (let q = 0; q < 4; q++) {
+            this.modPh[q] += this.modRate[q] * 16 / this.fs; this.modPh[q] -= Math.floor(this.modPh[q]);
+            this.modD[q] = (this.fdnModDepth * (0.5 + 0.5 * Math.sin(2 * PI * this.modPh[q])) - this.modOff[q]) / 16;
+          }
+        }
+        let sum = 0;
+        for (let j = 0; j < 8; j++) {
+          let v;
+          const q = j === 0 ? 0 : j === 3 ? 1 : j === 5 ? 2 : j === 6 ? 3 : -1;
+          if (q >= 0) {
+            this.modOff[q] += this.modD[q];
+            const rd = idx - fdnDly[j] - this.modOff[q], i0 = Math.floor(rd), fr = rd - i0, row = j * fdnLen;
+            v = fdnBuf[row + (i0 & fdnMask)] * (1 - fr) + fdnBuf[row + ((i0 + 1) & fdnMask)] * fr;
+          } else v = fdnBuf[j * fdnLen + ((idx - fdnDly[j]) & fdnMask)];
+          const lpj = fdnLp[j] + aFlp * (v - fdnLp[j]); fdnLp[j] = lpj;
+          const yj = fdnGb[j] * v + fdnA[j] * lpj; fdnY[j] = yj; sum += yj;
+        }
+        const hh = 0.25 * sum, tiny = (idx & 1) ? 1e-18 : -1e-18;
+        let lL = 0, lR = 0;
+        for (let j = 0; j < 8; j++) {
+          fdnBuf[j * fdnLen + (idx & fdnMask)] = (fdnY[j] - hh) + (this.inM[j] * fm + this.inS[j] * fs) + tiny;
+          lL += this.outL8[j] * fdnY[j]; lR += this.outR8[j] * fdnY[j];
+        }
+        // FDN 出力の帯域別コヒーレンス整形
+        const wm = 0.5 * (lL + lR), ws = 0.5 * (lL - lR);
+        this.cm1 += this.aCoh1 * (wm - this.cm1); this.cm2 += this.aCoh2 * (wm - this.cm2);
+        this.cs1 += this.aCoh1 * (ws - this.cs1); this.cs2 += this.aCoh2 * (ws - this.cs2);
+        const M = this.cMLo * this.cm1 + this.cMMid * (this.cm2 - this.cm1) + (wm - this.cm2);
+        const S = this.cSLo * this.cs1 + this.cSMid * (this.cs2 - this.cs1) + (ws - this.cs2);
+
+        outL[i] = dOut[0] + cerL + erL + (M + S);
+        outR[i] = dOut[1] + cerR + erR + (M - S);
+        this.idx = idx + 1;
+      }
+
+      // ---- 6. 耳元最終出力の 400-800 Hz 負相関ガード ----
+      if (c.p23_lmfix > 0) this.guard.process(outL, outR, n, c.p23_lmfix, inL, inR);
+
+      // ---- 7. 出力側 5 帯域相関の計測 -> 閉ループ更新 ----
+      for (let i = 0; i < n; i++) {
+        outB.step(outL[i], outR[i]);
+        for (let b = 0; b < 5; b++) {
+          const l = outB.bL[b], r = outB.bR[b];
+          sumOL[b] += l * l; sumOR[b] += r * r; sumOX[b] += l * r;
+        }
+      }
+      const ao = Math.exp(-n / (this.fs * 0.6));
+      for (let b = 0; b < 5; b++) {
+        this.outPL[b] = ao * this.outPL[b] + (1 - ao) * (sumOL[b] / n);
+        this.outPR[b] = ao * this.outPR[b] + (1 - ao) * (sumOR[b] / n);
+        this.outPX[b] = ao * this.outPX[b] + (1 - ao) * (sumOX[b] / n);
+        this.inPL[b] = ao * this.inPL[b] + (1 - ao) * (sumIL[b] / n);
+        this.inPR[b] = ao * this.inPR[b] + (1 - ao) * (sumIR[b] / n);
+        this.inPX[b] = ao * this.inPX[b] + (1 - ao) * (sumIX[b] / n);
+        this.inCorr[b] = this.inPX[b] / Math.sqrt(this.inPL[b] * this.inPR[b] + 1e-30);
+      }
+      this.attPeak = attPeakBlk;
+      this._updateClosedLoop(n);
+    }
+
+    /** 検証・UI 表示用の現在状態 */
+    diagnostics() {
+      return {
+        source: this.cfg.p23_source,
+        protect: this.cfg.p23_protect,
+        itdgMs: +this.itdgMs.toFixed(1),
+        rtMid: +this.rtMid.toFixed(2),
+        rtHi: +this.rtHi.toFixed(2),
+        uDiff: +this.uDiff.toFixed(3),
+        modDepth: +this.modDepth.toFixed(3),
+        monoRatio: +(this.inMidP / (this.inMidP + this.inSideP + 1e-18)).toFixed(3),
+        conf: +this.conf.toFixed(2),
+        mismatch: this.mismatch,
+        measWet: +(this.measWet || 0).toFixed(3),
+        loopErDb: +this.loopErDb.toFixed(2),
+        loopCerDb: +this.loopCerDb.toFixed(2),
+        loopLateDb: Array.from(this.loopLateDb, (v) => +v.toFixed(2)),
+        outCorr: Array.from(this.outCorr, (v) => +v.toFixed(3)),
+        lmGuardBeta: this.guard.bands.map((b) => +b.beta.toFixed(2)),
+      };
+    }
+  }
+
+  return { Homeostat, DEFAULTS, SOURCE_CFG, PROTECT_CFG };
+})();
+  class Pro23Alt {
+    constructor(fs) { this.fs = fs; this.replaces = true; this.nativeDir = true; this.sig = ''; this.h = new HomeostatMode.Homeostat(fs); }
+    set(prm) {
+      const c = {}; for (const k of Object.keys(HomeostatMode.DEFAULTS)) if (prm && prm[k] != null) c[k] = prm[k];
+      const sig = JSON.stringify(c); if (sig === this.sig) return;
+      this.sig = sig; this.h.set(c);
+    }
+    block(inL, inR, outL, outR, n) { this.h.block(inL, inR, outL, outR, n); }
+    diag() { return this.h.diagnostics(); }
+  }
+  const MODE_CLASSES = { pro23: Pro23Alt, airlite: AirLiteAlt, air9: Air9Alt, hiend: HiendAlt, field: FieldAlt, room: RoomAlt, pro22: Pro22Alt, cfonly: CfOnly, pro10v3: Pro10V3, pro12v2: Pro12V2, pro13: Pro13, pro14v2: Pro14V2, pro15: Pro15, pro16: Pro16, pro17: Pro17, air8: Air8, pro21: Pro21, pro20: Pro20 };
   function stepTo(cur, tgt, step) { return cur < tgt ? Math.min(tgt, cur + step) : Math.max(tgt, cur - step); }
 
   // ---- the current ROOM / Pro22 chain as an impulse response file, for a phone-wide convolver (JamesDSP) --------------
@@ -9092,6 +9851,7 @@ const LS = 'exospace-mobile-v1';
 
 // ---- settings (the PC engine's defaults) ------------------------------------------------------------------------
 const DEFAULTS = {
+  p23_source: 'auto', p23_protect: 'auto',
   bauerOn: true, bauer_depth: 0.5, spatialOn: true, bypass: false, gain_db: 0, headOn: true,
   er_db: -22, late_db: -24, rt_low: 1.2, rt_high: 0.6, vert: 0.3,
   geom: 'ovoid_torus', dist: 1.2, itd_ms: 0.9, coh_lf: 0.7, coh_hf: 0.15,
@@ -9215,6 +9975,13 @@ const SPEC = {
   air9_cer: ['正面の初期反射 (CER・AIR 9)', 0, 1.5, 0.05, 0.5, '', 2],
   air9_cer_ms: ['CERの遅れ (AIR 9)', 5, 20, 0.5, 16, ' ms', 1],
   hiend_cer: ['正面の初期反射 (CER・HI-END)', 0, 1.5, 0.05, 0, '', 2],
+  p23_envelop: ['包まれ感 (Pro 23)', 0, 1, 0.01, 0.55, '', 2],
+  p23_closeness: ['近さ (Pro 23)', 0, 1, 0.01, 0.55, '', 2],
+  p23_control: ['曲への追従 (0 = 決まった量)', 0, 1, 0.01, 0.70, '', 2],
+  p23_vocal_front: ['声の前 (正面の初期反射 CER)', 0, 1, 0.01, 0.50, '', 2],
+  p23_clarity: ['明瞭さ (打楽器の頭で響きを引く)', 0, 1, 0.01, 0.60, '', 2],
+  p23_xfeed: ['直接音の回り込み (0 = 手を加えない)', 0, 1, 0.01, 0, '', 2],
+  p23_lmfix: ['400〜800 Hz の逆相の補正 (Pro 23)', 0, 1, 0.05, 1, '', 2],
   hiend_cer_ms: ['CERの遅れ (HI-END)', 5, 20, 0.5, 16, ' ms', 1],
   air8_main_db: ['主な反射 (8〜28 ms) の持ち上げ', 0, 18, 0.5, 6, ' dB', 1],
   air8_tail_db: ['後半の反射 (22〜85 ms) の持ち上げ', 0, 12, 0.5, 3, ' dB', 1],
@@ -9356,7 +10123,7 @@ for (const [k, v] of Object.entries(SPEC)) if (!(k in DEFAULTS)) DEFAULTS[k] = v
 const LOADS = {
   cfonly: [0, 0.2], pro10v3: [1, 0.6],
   pro12v2: [2, 0.9], pro13: [2, 0.9], pro11v4: [2, 1], pro14v2: [2, 1.3], pro21: [2, 1.2],
-  pro22: [3, 3], field: [3, 2.2], hiend: [3, 2.3], room: [4, 4], air8: [4, 4], air9: [4, 3.5], airlite: [1, 0.7], pro20: [4, 7],
+  pro22: [3, 3], field: [3, 2.2], pro23: [2, 1.6], hiend: [3, 2.3], room: [4, 4], air8: [4, 4], air9: [4, 3.5], airlite: [1, 0.7], pro20: [4, 7],
 };
 const LOAD_NAMES = ['とても軽い', '軽い', 'ふつう', '重い', 'とても重い'];
 const LOAD_EXTRA = { hiend: 'FIELD とほぼ同じ重さです。部屋を作り直すたびに計算が約 0.2 秒かかります。', field: 'ROOM の約 6 割の重さです。部屋を作り直すたびに計算が約 0.3 秒かかります (ROOM は約 3 秒)。', pro22: '部屋を作り直すたびに計算が約 1 秒かかります。', room: '部屋を作り直すたびに計算が約 3 秒かかり、中央スピーカーの分離も動きます。',
@@ -9397,6 +10164,13 @@ const MODES = {
       ['p14v2_cer', '正面の初期反射 (CER・試験)', '中央の声のまわりに、正面から返る反射を足します。数字が上がるほど左右の音の似かた（IACC）が下がり、声のまわりに空間が出ます。実際の部屋の正面の声は約 0.55 です。<br>・0 = 切（左右の似かた 0.94）<br>・0.25 = 0.86<br>・0.5 = 0.68（音量 +0.3 dB）<br>・<b>0.75 = 0.50（実際の部屋に近い・+0.5 dB）</b><br>・1.0 = 0.35（+0.8 dB）<br>・1.5 = 0.23（+1.2 dB）<br>上げるほど声の音色の凸凹も少し増えます（0.5 で 0.85 dB、1.0 で 1.1 dB）。おすすめは 0.5〜1.0。0 より上にすると、処理が約 1.1 倍ぶん重くなります（Pro 11 v4 に対して 1.3 倍 → 2.4 倍。上の「処理の重さ」に今の値が出ます）。']],
     ctl: ['geom_morph', 'field_trans', 'field_vol', 'adaptive_transient_sensitivity', 'pro14_spectral_sens', 'pro14_edvn_decay_darkness',
       'pro14_fdn_send', 'p14v2_er', 'p14v2_er_db', 'p14v2_late_db', 'p14v2_velvet_decor', 'p14v2_cer', 'p14v2_cer_ms'] },
+  pro23: { name: 'Pro 23 恒常場 (試験中)', replace: true, extra: 'p23',
+    note: '曲ごとに、録音に入っている響きの多さと左右の広がりを測り、足す響きの量をゆっくり変えるモードです (試験中)。ドライな曲には初期反射と残響を足し、響きの多い曲では二重残響にならないよう減らします。直接音には手を加えません。録音環境を選ぶと、足す量の上限が決まります。',
+    easy: [['p23_envelop', '包まれ感', '横と後ろの響きの量と、目標にする左右の似かたを動かします。上げるほど包まれます。'],
+      ['p23_closeness', '近さ', '上げるほど最初の反射が早く来て (約 17.5 ms → 8.5 ms)、音が近く明瞭になります。'],
+      ['p23_control', '曲への追従', '0 にすると曲を測らず、決まった量だけ足します。上げるほど、ドライな曲と響きの多い曲の差を大きく補います。']],
+    main: ['p23_envelop', 'p23_closeness', 'p23_control', 'p23_vocal_front', 'p23_clarity'],
+    ctl: ['p23_envelop', 'p23_closeness', 'p23_control', 'p23_vocal_front', 'p23_clarity', 'p23_xfeed', 'p23_lmfix'] },
   airlite: { name: 'AIR Lite (試験中)', replace: true,
     note: 'スマホ向けに軽くした AIR です (試験中のモード)。正面の初期反射 (CER) を 0 にすると AIR 8 の約 6 分の 1 の重さ (Pro 11 v4 の約 0.7 倍) です。初期の CER 0.5 では約 1.8 倍になります。直接音は手を加えず、初期反射 10 本 (横に振れた楽器は音源側の壁から返る)・残響 8 本・空気感の層で、近さや音色の平らさは AIR 8 に近い値です。残響の本数が半分なので、響きの尾が金属っぽく鳴らないよう、8 本のうち 4 本をわずかに揺らしています (「残響の揺らぎ」、0 で切)。正面の初期反射 (CER、初期 0.5)・距離・響きの多い曲で自動で控える機能つき。',
     easy: [['airl_cer', '正面の初期反射 (CER)', '中央の声のまわりに、正面寄りの左右の壁から返る反射を足して、頭の中で鳴る感じを前へ出します。0 = 切。0.5 (初期) で響きの割合が約 10 dB 増えます。上げるほど前に出ますが、声が少しこもり、処理が約 1.1 倍ぶん重くなります。']],
@@ -10622,7 +11396,7 @@ class ExoProc extends AudioWorkletProcessor {
     this.lim.process(oL, oR, oL, oR, n);
     this.busy += Date.now() - t0; this.frames += n;
     if (this.frames >= sampleRate) {          // once a second: how much of the time budget the engine used, and the limiter
-      this.port.postMessage({ type: 'load', pct: this.busy / (this.frames / sampleRate * 1000) * 100, lim: this.lim.reduction, rt: this.e.rtStats() });
+      this.port.postMessage({ type: 'load', pct: this.busy / (this.frames / sampleRate * 1000) * 100, lim: this.lim.reduction, rt: this.e.rtStats(), md: this.e.modeDiag() });
       this.busy = 0; this.frames = 0; this.lim.reduction = 1;
     }
     return true;
@@ -10694,7 +11468,7 @@ async function initAudio(sink, live) {
     await ctx.audioWorklet.addModule(url);
     node = new AudioWorkletNode(ctx, 'exo-proc', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { up: UPN } });
     inGain.connect(node); node.connect(ctx.destination);
-    node.port.onmessage = (ev) => { const m = ev.data; if (m && m.type === 'load') { liveLoad = m.pct; loadNote(m.pct); limDb = 20 * Math.log10(Math.max(1e-6, m.lim)); rtNote(m.rt); updateStatus(); }
+    node.port.onmessage = (ev) => { const m = ev.data; if (m && m.type === 'load') { liveLoad = m.pct; loadNote(m.pct); limDb = 20 * Math.log10(Math.max(1e-6, m.lim)); rtNote(m.rt); p23Note(m.md); updateStatus(); }
       else if (m && m.type === 'caps') { directOk = !!m.direct; if (capsDone) capsDone(); }
       else if (m && (m.type === 'tpos' || m.type === 'tend' || m.type === 'tswap')) audio.fromWorklet(m); };
     mode = 'AudioWorklet';
@@ -12385,7 +13159,7 @@ function syncUi() {
 }
 // modes: the select, the per-mode controls, what is shown for the chosen one
 // the list in two groups (the full-screen player copies the same markup); a mode not named here goes into a last group
-const MODE_GROUPS = [['よく使う', ['pro14v2', 'pro13', 'pro11v4', 'air8', 'room', 'pro20', 'pro22', 'cfonly']], ['試験中', ['air9', 'airlite', 'field', 'hiend']], ['その他', ['pro10v3', 'pro12v2', 'pro21']]];
+const MODE_GROUPS = [['よく使う', ['pro14v2', 'pro13', 'pro11v4', 'air8', 'room', 'pro20', 'pro22', 'cfonly']], ['試験中', ['pro23', 'air9', 'airlite', 'field', 'hiend']], ['その他', ['pro10v3', 'pro12v2', 'pro21']]];
 function fillModes() {
   const m = $('mode'); m.innerHTML = '';
   const seen = new Set(), add = (box, k) => { const v = MODES[k]; if (!v || seen.has(k)) return; seen.add(k);
@@ -12491,6 +13265,13 @@ function renderMode() {
         add('<div class="hint">中央スピーカー (Ver 3・4、並びに中央があるとき): 左右で同じ音 (主にボーカル) を正面 0° の 3 本目から鳴らします。2 本で作る中央の音像は上に上がりやすいため。遅れが約 11 ms 増えます。強さは下の「中央スピーカーの強さ」。</div>');
       }
     }
+    if (M.extra === 'p23') {
+      const easy = (html) => $('modeEasy').insertAdjacentHTML('beforeend', html);
+      easy('<div class="ctl"><label for="p23Src">録音環境</label><span></span><select id="p23Src"><option value="auto">自動 — 曲を測って決める</option><option value="studio">スタジオ — 響きの少ない録音</option><option value="live">ライブ (屋内) — 会場の響きが入った録音</option><option value="outdoor">野外ライブ — 壁のない広い会場</option><option value="binaural">バイノーラル・ASMR — ほぼそのまま</option></select></div>'
+        + '<div class="hint">選んだ録音環境で、足す響きの上限が決まります。実際の量は曲を測って、その範囲の中で変えます。響きの多い曲では、スタジオを選んでいても足す量を下げます。</div>'
+        + '<div class="ctl"><label for="p23Prot">守るもの</label><span></span><select id="p23Prot"><option value="auto">自動</option><option value="vocal">声の近さ</option><option value="melody">主旋律の明瞭さ</option><option value="punch">低音とアタック</option><option value="envelop">包まれ感</option></select></div>'
+        + '<div class="msg" id="p23Info">再生を始めると、曲の響きを測ります。</div><div class="msg err" id="p23Warn" hidden></div>');
+    }
     if (M.extra === 'hiend') {
       const easy = (html) => $('modeEasy').insertAdjacentHTML('beforeend', html);
       easy('<div class="msg" id="roomInfo">再生を始めると、部屋の応答を作ります。</div>');
@@ -12532,6 +13313,11 @@ function renderMode() {
   if (MODE_PLUS[S.mode] && $('plusOn')) $('plusOn').setAttribute('aria-pressed', String(!!S[MODE_PLUS[S.mode][0]]));
   if (M.fdn) $('fdnOn').setAttribute('aria-pressed', String(!!S.fdn_enabled));
   if (M.extra === 'p21') renderWalls();
+  if (M.extra === 'p23' && $('p23Src')) {
+    $('p23Src').value = S.p23_source || 'auto'; $('p23Prot').value = S.p23_protect || 'auto';
+    $('p23Src').onchange = () => { S.p23_source = $('p23Src').value; save(); pushParams(); p23Note(null); };
+    $('p23Prot').onchange = () => { S.p23_protect = $('p23Prot').value; save(); pushParams(); };
+  }
   if (M.extra === 'hiend' && $('hiendClass')) {
     $('hiendClass').value = DSP.hiendClassOf(S);
     if ($('hiendF2')) { $('hiendF2').setAttribute('aria-pressed', String(DSP.hiendFaces2On(S))); $('hiendF2').onclick = () => { S.hiend_faces2 = !DSP.hiendFaces2On(S); $('hiendF2').setAttribute('aria-pressed', String(DSP.hiendFaces2On(S))); save(); refreshCtls(); pushParams(); }; }
@@ -12556,6 +13342,22 @@ function renderMode() {
   builtForCf = S.mode;
 }
 let builtForCf = '';
+// Pro 23: what the mode measured (once a second from the audio thread), and a note when it disagrees with the choice
+function p23Note(md) {
+  const info = $('p23Info'), warn = $('p23Warn'); if (!info || S.mode !== 'pro23') return;
+  if (!md || md.measWet === undefined) { if (!node && !engineMain) { info.textContent = '再生を始めると、曲の響きを測ります。'; warn.hidden = true; } return; }
+  const w = md.measWet, lvl = w < 0.25 ? '少ない' : w < 0.6 ? 'ふつう' : '多い', f = (v) => (v >= 0 ? '+' : '') + v.toFixed(1);
+  const late = md.loopLateDb, src = { auto: '自動', studio: 'スタジオ', live: 'ライブ', outdoor: '野外ライブ', binaural: 'バイノーラル・ASMR' }[md.source] || md.source;
+  info.textContent = `録音の響き: ${lvl} (推定 ${Math.round(w * 100)} %、確かさ ${Math.round(md.conf * 100)} %) ｜ ${src}の範囲で足している量: 初期反射 ${f(md.loopErDb)} dB・正面の反射 ${f(md.loopCerDb)} dB・残響 ${f(late[0])} / ${f(late[1])} / ${f(late[2])} / ${f(late[3])} dB (低〜高)`;
+  const mm = md.mismatch;
+  if (mm === 'dry_in_live' || mm === 'wet_in_studio') {
+    const to = mm === 'dry_in_live' ? 'studio' : 'live';
+    warn.innerHTML = (mm === 'dry_in_live' ? 'ライブを選んでいますが、響きの少ない録音として測れています。' : 'スタジオを選んでいますが、響きの多い録音として測れています (二重残響にならないよう、足す量は下げています)。')
+      + ` <button class="btn small" id="p23Switch" type="button">${to === 'studio' ? 'スタジオ' : 'ライブ'}に切り替える</button>`;
+    warn.hidden = false; $('p23Switch').onclick = () => { S.p23_source = to; save(); if ($('p23Src')) $('p23Src').value = to; pushParams(); warn.hidden = true; };
+  } else warn.hidden = true;
+}
+setInterval(() => { if (engineMain && !node && S.mode === 'pro23') p23Note(engineMain.modeDiag()); }, 1000);   // (the rare main-thread fallback)
 // ---- this mode's settings back to the start values (only its own sliders / switches; other modes keep theirs, except
 // the settings two modes share, e.g. AIR 8 and Pro 20's space amount). Two taps, the first only asks.
 function modeResetKeys(mode) {
@@ -12566,6 +13368,7 @@ function modeResetKeys(mode) {
   if (M.dir) { ks.add('mat_dir_on'); ks.add('mat_dir_strength'); }
   if (MODE_PLUS[mode]) ks.add(MODE_PLUS[mode][0]);
   if (M.extra === 'hiend') { ks.add('hiend_class'); ks.add('hiend_live'); ks.add('hiend_faces2'); }
+  if (M.extra === 'p23') { ks.add('p23_source'); ks.add('p23_protect'); }
   if (M.extra === 'room') for (const k of ['room_material', 'room_version', 'room_layout', 'wall_faces_6d', 'audience_absorb_low']) ks.add(k);   // the faces: deleted = the start values (null = 面ごとの材質を外した状態)
   if (M.extra === 'p21') { for (const w of DSP.P21_SURF) ks.add('p21_reflect_' + w); ks.add('p21_air_db_per_m'); }
   return [...ks];
