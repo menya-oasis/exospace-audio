@@ -533,6 +533,11 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     </div>
     <div id="ancBox" hidden></div>
     <div class="sw">
+      <div class="t"><b>小音量の補正 (ラウドネス補正)</b><span>小さい音量で聴くと低音が薄く聞こえる分を、等ラウドネス曲線 (ISO 226) の差だけ足します。どのモードでも最後に掛かり、原音で聴くときも掛かります。</span></div>
+      <button class="tog" id="loudOn" aria-pressed="false" aria-label="小音量の補正"></button>
+    </div>
+    <div id="loudBox" hidden></div>
+    <div class="sw">
       <div class="t"><b>ギャップレス再生 (試験中)</b><span id="gaplessTxt"></span></div>
       <button class="tog" id="gaplessOn" aria-pressed="false" aria-label="ギャップレス再生"></button>
     </div>
@@ -6930,6 +6935,47 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       if (this.g === 0 && this.tg === 0) z.fill(0);   // (back to off: the filter was flat for this block)
     }
   }
+  // 小音量の補正 (loudness compensation): listening `db` below the usual level (80 phon), the bass is heard thinner. This adds
+  // the difference of two ISO 226:2003 equal-loudness contours, L_p(f, 80 - X) - L_p(f, 80) + X, as two first-order low
+  // shelves (bilinear, prewarped at their centres) whose gains grow in proportion to X: 0.2358·X dB at 34.9 Hz and
+  // 0.3515·X dB at 213.1 Hz, fitted over X = 1..30 (max error 20 Hz-1 kHz: 0.16 dB at X = 10, 0.34 at 20, 0.57 at 30;
+  // 200-500 Hz under 0.2 dB). Above 1 kHz it stays flat. The whole output is lowered by the full boost (0.587·X dB) so the
+  // limiter is not kept busy. Last in the chain (after the mode, the EQ, the HRTF, ノイキャン補正; also on 原音); X glides
+  // 0.25 dB per 128 samples, so it never clicks. Off (or X = 0): the samples pass untouched.
+  class LoudStage {
+    constructor(fs) { this.fs = fs; this.x = 0; this.tx = 0; this.c = null; this.z = new Float64Array(4); this.g = 1; }
+    set(p) {
+      const on = !!(p && p.loud_on), db = Number(p && p.loud_db);
+      this.tx = on ? Math.max(0, Math.min(30, isFinite(db) ? db : 10)) : 0;
+    }
+    static shelf(g, fc, fs) {                      // H(s) = (s + z) / (s + p), centre fc, DC gain g dB, 0 dB above
+      const K = Math.pow(10, g / 20), z = fc * Math.sqrt(K), p = fc / Math.sqrt(K), c = fc / Math.tan(Math.PI * fc / fs);
+      return [(c + z) / (c + p), (z - c) / (c + p), (p - c) / (c + p)];
+    }
+    coefs() {
+      const x = this.x, g1 = LoudStage.K1 * x, g2 = LoudStage.K2 * x;
+      this.c = LoudStage.shelf(g1, LoudStage.F1, this.fs).concat(LoudStage.shelf(g2, LoudStage.F2, this.fs));
+    }
+    process(l, r, n) {
+      if (this.x === 0 && this.tx === 0) return;
+      if (this.x !== this.tx) { const d = this.tx - this.x, st = 0.25 * n / 128; this.x = Math.abs(d) <= st ? this.tx : this.x + Math.sign(d) * st; this.c = null; }
+      if (!this.c) this.coefs();
+      const c = this.c, a0 = c[0], a1 = c[1], aa = c[2], b0 = c[3], b1 = c[4], ba = c[5], z = this.z;
+      const g0 = this.g, g1 = Math.pow(10, -(LoudStage.K1 + LoudStage.K2) * this.x / 20), dg = (g1 - g0) / n;   // the overall cut glides sample by sample
+      for (let ch = 0; ch < 2; ch++) {
+        const y = ch ? r : l; let s1 = z[2 * ch], s2 = z[2 * ch + 1];
+        for (let i = 0; i < n; i++) { const x = y[i], u = a0 * x + s1; s1 = a1 * x - aa * u; const v = b0 * u + s2; s2 = b1 * u - ba * v; y[i] = v * (g0 + dg * (i + 1)); }
+        z[2 * ch] = s1; z[2 * ch + 1] = s2;
+      }
+      this.g = g1;
+      if (this.x === 0 && this.tx === 0) { z.fill(0); this.g = 1; }
+    }
+    static db(x, f) {                              // the level change at f Hz for X = x (the overall cut included)
+      const sh = (g, fc) => { const K = Math.pow(10, g / 20), z = fc * Math.sqrt(K), p = fc / Math.sqrt(K); return 10 * Math.log10((f * f + z * z) / (f * f + p * p)); };
+      return sh(LoudStage.K1 * x, LoudStage.F1) + sh(LoudStage.K2 * x, LoudStage.F2) - (LoudStage.K1 + LoudStage.K2) * x;
+    }
+  }
+  LoudStage.K1 = 0.23576; LoudStage.F1 = 34.880; LoudStage.K2 = 0.35146; LoudStage.F2 = 213.088;
   // Does nothing until the output would pass full scale. Then a 1.5 ms look-ahead, linked-stereo gain ramps down exactly
   // in time for the peak and recovers over ~80 ms, instead of the hard clipping the browser would do.
   // truePeak (used when there is no 4x-or-more upsampling): the peak between the samples, as the DAC will rebuild the
@@ -9026,7 +9072,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   return {
     fieldBuild, fieldPlan, FieldAlt, FieldEngine, FieldDirect, FieldSend, FieldFdn8, HIEND_CLASSES, hiendClassOf, hiendLive, hiendFaces2On, hiendConfig, hiendPlan, HiendTone, HiendAlt, air9Plan, air9Config,
     TUBE_MODELS, TubeStage, TubeCore, tubeMakeup, AtmosStage, atPlan, atDesign, atDescribe, atSeason, atGeometry, atShadowDb,
-    Engine, Limiter, AncStage, MODE_CLASSES, Air9Mode, AirLiteMode, buildSpeakerIr, EqFirStage, designFirPair, parseEqPc, fpDpss, fpRfft, fpIrfft, fpPchip, fpWindow, ExStage, exHilbert, exButterHp2,
+    Engine, Limiter, AncStage, LoudStage, MODE_CLASSES, Air9Mode, AirLiteMode, buildSpeakerIr, EqFirStage, designFirPair, parseEqPc, fpDpss, fpRfft, fpIrfft, fpPchip, fpWindow, ExStage, exHilbert, exButterHp2,
     RemoteRoomAlt, RoomRtServer, buildBrir, rmAssemble, CenterUpmix, CenterConv, rmCenterOf, rmCenterDelta, rmDefaultsFor, rmLayoutOf, rmRearShareOf, rmApplyRear, rmImagePart, rmTorsoReflection, RM_LAYOUTS, roomResponse, pro22Response, roomBuild, roomCoreConfig, roomConvPlan, RoomConv, RoomMode, rmRfft, rmIrfft, rmFft, sphereTable, sphBessel, rmParams, rmFaceMaterial, rmEyring, rmLayout, rmButterResp, rmMinPhase, ROOM_DEFAULTS, P22_DEFAULTS, Pro10V3, Pro12V2, Pro13, Pro14V2, Pro15, Pro16, Pro17, Air8, Pro21, Pro20, WetShaper, wetShapeFir, directivityNodesDb, chValue, GainRamp,
     BauerV3, Bs2b, Fdn, TapSet: makeTapSet, VertTaps, Cascade, calibrationScale,
     designBauerV3, normaliseParams, normaliseV4, headRadiusOf, levelsDb, rtScale, butterHP2, peaking, shelf, lowpass1,
@@ -9053,7 +9099,7 @@ const DEFAULTS = {
   mode: 'pro11v4', mat_dir_on: true, mat_dir_strength: 1.0, ch_enabled: true, p_front: 75, p_height: 50, fdn_enabled: true,
   pro17_dither_on: false,
   bauer_method: 'exo',
-  anc_on: false, eqOn: false, eqPre: true, eqName: '', hrOn: false, hrSync: true, hrName: '', hr_mode: 'keep',
+  anc_on: false, loud_on: false, loud_db: 10, eqOn: false, eqPre: true, eqName: '', hrOn: false, hrSync: true, hrName: '', hr_mode: 'keep',
   p21_air_db_per_m: [0.0, 0.01, 0.04, 0.10],
   eq_first: true, eq_engine: 'min', pc_hpf: '', pc_phase: '', pc_window: '', pc_taps: '', pcfir: { taps: 43200, window_idx: '1', kaiser_beta: 8.6, hpf: 20.0, lpf: 20000.0, filter_ver: 2, interp_mode: 'hermite', phase_mode: 'pure', norm_mode: 'off', h4_ha_weight: 1.0, h4_pa_depth: 1.0, h5_min_hz: 80.0, mix_mode: 'avg' },
   ex_enabled: false, ex_mode: 'standard', room_material: 'standard', room_version: 4, room_layout: '3-2', room_rt: 0,
@@ -9234,6 +9280,7 @@ const SPEC = {
   hrAmt: ['補正の量', 0, 150, 1, 100, ' %', 0],
   anc_db: ['下げる量', -6, 0, 0.5, -2, ' dB', 1],
   anc_hz: ['シャリつく高さ', 5000, 10000, 100, 7000, ' Hz', 0],
+  loud_db: ['普段より小さく聴いている量', 0, 30, 1, 10, ' dB', 0],
   late_db: ['残響の大きさ', -45, 0, 0.5, -24, ' dB', 1],
   rt_low: ['残響の長さ 低域', 0.2, 6, 0.05, 1.2, ' 秒', 2],
   rt_high: ['残響の長さ 高域', 0.1, 6, 0.05, 0.6, ' 秒', 2],
@@ -10317,7 +10364,7 @@ function pushParams() {
   pushTimer = setTimeout(() => {
     const { prm, geo, cal } = buildParams();
     if (node) node.port.postMessage({ type: 'params', params: prm, geo, cal });
-    else if (engineMain) { engineMain.setParams(prm, geo, cal); if (ancMain) ancMain.set(prm); }
+    else if (engineMain) { engineMain.setParams(prm, geo, cal); if (ancMain) ancMain.set(prm); if (loudMain) loudMain.set(prm); }
     drawScope(); p21Msgs(prm); roomRequest(prm); atmosPush();
   }, 40);
 }
@@ -10502,7 +10549,7 @@ class ExoProc extends AudioWorkletProcessor {
     super();
     const N = (opt && opt.processorOptions && opt.processorOptions.up) || 1;
     this.N = N; this.fsE = sampleRate / N;
-    this.e = new ExoDSP.Engine(this.fsE); this.anc = new ExoDSP.AncStage(this.fsE); this.lim = new ExoDSP.Limiter(sampleRate, 0, N < 4);   // (no 4x upsampling: the peaks between the samples are watched too, -1 dBTP)
+    this.e = new ExoDSP.Engine(this.fsE); this.anc = new ExoDSP.AncStage(this.fsE); this.loud = new ExoDSP.LoudStage(this.fsE); this.lim = new ExoDSP.Limiter(sampleRate, 0, N < 4);   // (no 4x upsampling: the peaks between the samples are watched too, -1 dBTP)
     if (N > 1) {
       this.u = new ExoUp(N, this.fsE);
       this.bi = [new Float32Array(128), new Float32Array(128)]; this.bn = 0;          // input gathered into one engine block
@@ -10515,7 +10562,7 @@ class ExoProc extends AudioWorkletProcessor {
     this.trk = null; this.tid = -1; this.tpos = 0; this.tplay = false; this.tnext = 0;
     this.nxt = null; this.tloop = false;           // gapless: the next song (handed over ahead); 1 曲リピート without a gap
     this.z = new Float32Array(128); this.busy = 0; this.frames = 0;
-    this.port.onmessage = (ev) => { const m = ev.data; if (m.type === 'params') { this.e.setParams(m.params, m.geo, m.cal); this.anc.set(m.params); } else if (m.type === 'post') this.e.setPost(m.spec); else if (m.type === 'room') this.e.setRoom(m.mode, m.plan); else if (m.type === 'eqfir') this.e.setEqFir(m.plan, m.delay); else if (m.type === 'atmos') this.e.setAtmos(m.plan); else if (m.type === 'roomRemote') this.e.setRoomRemote(m.port, m.C, m.D);
+    this.port.onmessage = (ev) => { const m = ev.data; if (m.type === 'params') { this.e.setParams(m.params, m.geo, m.cal); this.anc.set(m.params); this.loud.set(m.params); } else if (m.type === 'post') this.e.setPost(m.spec); else if (m.type === 'room') this.e.setRoom(m.mode, m.plan); else if (m.type === 'eqfir') this.e.setEqFir(m.plan, m.delay); else if (m.type === 'atmos') this.e.setAtmos(m.plan); else if (m.type === 'roomRemote') this.e.setRoomRemote(m.port, m.C, m.D);
       else if (m.type === 'trk') { this.trk = m.L ? { L: m.L, R: m.R, len: m.L.length } : null; this.tid = m.id; this.tpos = 0; this.tplay = false; this.nxt = null; this.tloop = false; }
       else if (m.type === 'trkNext') this.nxt = m.L ? { id: m.id, L: m.L, R: m.R, len: m.L.length } : null;
       else if (m.type === 'tnextGo') {
@@ -10556,7 +10603,7 @@ class ExoProc extends AudioWorkletProcessor {
       else { u.down(l, 0, this.bi[0], bn); u.down(r, 1, this.bi[1], bn); }
       this.bn += m;
       if (this.bn >= 128) {                    // a full block at B: the engine, exactly as without upsampling, then up to R
-        this.e.process(this.bi[0], this.bi[1], this.bo[0], this.bo[1], 128); this.anc.process(this.bo[0], this.bo[1], 128); this.bn = 0;
+        this.e.process(this.bi[0], this.bi[1], this.bo[0], this.bo[1], 128); this.anc.process(this.bo[0], this.bo[1], 128); this.loud.process(this.bo[0], this.bo[1], 128); this.bn = 0;
         u.upBlock(this.bo[0], 0, this.ub[0]); u.upBlock(this.bo[1], 1, this.ub[1]);
         const M = 128 * this.N, w = this.qw;
         for (let i = 0; i < M; i++) { Q[0][(w + i) % QM] = this.ub[0][i]; Q[1][(w + i) % QM] = this.ub[1][i]; }
@@ -10571,7 +10618,7 @@ class ExoProc extends AudioWorkletProcessor {
       this.fillTrack(a, b, 0, n);
       this.e.process(n === a.length ? a : a.subarray(0, n), n === b.length ? b : b.subarray(0, n), oL, oR, n);
     } else this.e.process(l, r, oL, oR, n);
-    this.anc.process(oL, oR, n);
+    if (this.N === 1 || n % this.N !== 0) { this.anc.process(oL, oR, n); this.loud.process(oL, oR, n); }
     this.lim.process(oL, oR, oL, oR, n);
     this.busy += Date.now() - t0; this.frames += n;
     if (this.frames >= sampleRate) {          // once a second: how much of the time budget the engine used, and the limiter
@@ -10586,16 +10633,17 @@ registerProcessor('exo-proc', ExoProc);`;
 // Last resort only: a page whose security policy refuses to load an AudioWorklet module from a blob (some embedded
 // viewers do) still plays, with the same engine on the main thread through the deprecated ScriptProcessorNode.
 // Everything else - every current browser on a normal page, GitHub Pages, the PWA - runs the AudioWorklet above.
-let ancMain = null;
+let ancMain = null, loudMain = null;
 function startMainThread() {
   UPN = 1;            // no upsampling here: the engine runs at the context's rate
-  engineMain = new DSP.Engine(ctx.sampleRate); ancMain = new DSP.AncStage(ctx.sampleRate); ancMain.set(S); const limMain = new DSP.Limiter(ctx.sampleRate);
+  engineMain = new DSP.Engine(ctx.sampleRate); ancMain = new DSP.AncStage(ctx.sampleRate); ancMain.set(S); loudMain = new DSP.LoudStage(ctx.sampleRate); loudMain.set(S); const limMain = new DSP.Limiter(ctx.sampleRate);
   fallback = ctx.createScriptProcessor(2048, 2, 2);
   fallback.onaudioprocess = (ev) => {
     const a = ev.inputBuffer, b = ev.outputBuffer, n = b.length;
     engineMain.process(a.getChannelData(0), a.numberOfChannels > 1 ? a.getChannelData(1) : a.getChannelData(0),
                        b.getChannelData(0), b.getChannelData(1), n);
     ancMain.process(b.getChannelData(0), b.getChannelData(1), n);
+    loudMain.process(b.getChannelData(0), b.getChannelData(1), n);
     limMain.process(b.getChannelData(0), b.getChannelData(1), b.getChannelData(0), b.getChannelData(1), n);
   };
   inGain.connect(fallback); fallback.connect(ctx.destination);
@@ -12793,6 +12841,16 @@ $('ancBox').innerHTML = ctlRow('anc_db', 'p_') + ctlRow('anc_hz', 'p_') + '<div 
 function ancUi() { $('ancOn').setAttribute('aria-pressed', String(!!S.anc_on)); $('ancBox').hidden = !S.anc_on; for (const k of ['anc_db', 'anc_hz']) for (const el of document.querySelectorAll('[data-k="' + k + '"]')) el.value = el.type === 'range' ? S[k] : fmtNum(k, S[k]); }
 $('ancOn').onclick = () => { S.anc_on = !S.anc_on; save(); ancUi(); pushParams(); };
 ancUi();
+$('loudBox').innerHTML = ctlRow('loud_db', 'p_') + '<div class="hint" id="loudHint"></div>';
+function loudUi() {
+  $('loudOn').setAttribute('aria-pressed', String(!!S.loud_on)); $('loudBox').hidden = !S.loud_on;
+  for (const el of document.querySelectorAll('[data-k="loud_db"]')) if (el !== document.activeElement) el.value = el.type === 'range' ? S.loud_db : fmtNum('loud_db', S.loud_db);
+  const x = Math.max(0, Math.min(30, Number(S.loud_db) || 0)), L = DSP.LoudStage, k = L.db(x, 1000), up = (f) => (L.db(x, f) - k).toFixed(1);
+  $('loudHint').textContent = `耳に届く音量が、普段の大きめの音量 (80 phon) より何 dB 小さいかを選びます。いまの値では 1 kHz に比べて 20 Hz が ${up(20)} dB、100 Hz が ${up(100)} dB 大きくなり、1 kHz より上はほとんど変わりません。音が割れないよう全体が小さくなる (1 kHz で ${(-k).toFixed(1)} dB) ので、聴きたい音量までボリュームで戻してください。低音が多すぎると感じたら値を下げます。`;
+}
+$('loudOn').onclick = () => { S.loud_on = !S.loud_on; save(); loudUi(); pushParams(); };
+document.addEventListener('input', (ev) => { if (ev.target && ev.target.dataset && ev.target.dataset.k === 'loud_db') loudUi(); });
+loudUi();
 $('eqClear').onclick = () => { EQ = null; EQ_TEXT = ''; S.eqOn = false; S.eqName = ''; postErr.eq = ''; lsSet(LS_EQ, ''); save(); pushPost(true); renderPost(); };
 // Take the loaded HRTF to another device: as a .txt file, or as a link that opens this app there with it already loaded.
 const hrXfer = (t) => { $('hrXferMsg').textContent = t; };
@@ -13360,7 +13418,7 @@ $('pcFile').onchange = async (ev) => {
 // Kept under LS + '-presets', so the settings file takes them along. The HRTF file and the head size are the listener's
 // own and stay shared; what belongs to this screen or this device (layout, PC devices, upsampling) is never switched.
 const LS_PRESETS = LS + '-presets';
-const PRESET_SKIP = new Set(['anc_on', 'anc_db', 'anc_hz', 'playerMode', 'pmFx', 'pmPre', 'gapless', 'shufNoRepeat', 'prevRestartSec', 'resumePos', 'bgPlay', 'themeBg', 'allOff', 'libClosed', 'easyClosed', 'lockFx', 'bypass', 'upsample', 'outBuf', 'pc_in', 'pc_out', 'protoOk', 'room_rt',
+const PRESET_SKIP = new Set(['anc_on', 'anc_db', 'anc_hz', 'loud_on', 'loud_db', 'playerMode', 'pmFx', 'pmPre', 'gapless', 'shufNoRepeat', 'prevRestartSec', 'resumePos', 'bgPlay', 'themeBg', 'allOff', 'libClosed', 'easyClosed', 'lockFx', 'bypass', 'upsample', 'outBuf', 'pc_in', 'pc_out', 'protoOk', 'room_rt',
   'cer15', 'roomPc4', 'hrName', 'head_a', 'headOn', '_hrEars']);
 let presets = { active: '', items: [] };
 try { const p = JSON.parse(localStorage.getItem(LS_PRESETS) || 'null'); if (p && Array.isArray(p.items)) presets = { active: p.active || '', items: p.items.filter((x) => x && x.id && x.s) }; } catch (e) { /* none */ }
