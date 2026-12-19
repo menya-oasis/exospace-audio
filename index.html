@@ -9155,6 +9155,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       this.inPL = new Float64Array(5); this.inPR = new Float64Array(5); this.inPX = new Float64Array(5); this.inCorr = new Float64Array(5);
       this.sumIL = new Float64Array(5); this.sumIR = new Float64Array(5); this.sumIX = new Float64Array(5);
       this.lateI = new Float64Array(4); this.lateCeil = new Float64Array(4);   // the late loop: integrator / ceiling (dB)
+      this.hiT = new Float64Array(4); this.loT = new Float64Array(4);
       this.loopErDb = 0.0;
       this.loopLateDb = new Float64Array(4);   // B1..B4
       this.loopCerDb = 0.0;
@@ -9325,15 +9326,16 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       // 目標の上側は届く値に置く (包まれ感・守るもので動く)。上側より相関が高ければゆっくり足し、下側より低ければ
       // ゆっくり引き、間では止まる。上限は録音環境の上限に、響きの多い曲では二重残響回避の分だけ下げた値。
       const shift = -0.10 * (c.p23_envelop - 0.55) + 0.5 * (pro.corrHi - 0.32);
-      const hiTgt = [0.92 + shift, 0.88 + shift, 0.88 + shift, 2.0];   // (B4 は足さない)
+      const hiTgt = this.hiT; hiTgt[0] = 0.92 + shift; hiTgt[1] = 0.88 + shift; hiTgt[2] = 0.88 + shift; hiTgt[3] = 2.0;   // (B4 は足さない)
       // 下側は入力の相関より上げない (逆相・広い録音そのものの相関のせいで響きを引かない)。
-      const loTgt = [0.20, 0.05, 0.00, 0.00].map((v, b) => Math.min(v, this.inCorr[b + 1] - 0.05));
+      const loTgt = this.loT; for (let b = 0; b < 4; b++) loTgt[b] = Math.min(b === 0 ? 0.20 : b === 1 ? 0.05 : 0.0, this.inCorr[b + 1] - 0.05);
       const confBias = (c.p23_source === 'auto' && this.conf < 0.7) ? -4.0 * (1.0 - this.conf) : 0.0;
       const kI = 20.0 * ctrl;                                           // dB/s per unit of correlation error
       for (let b = 0; b < 4; b++) {
         const oc = this.outCorr[b + 1], cap = b === 3 ? 0.0 : src.maxLateUpDb * ctrl;
         const err = oc > hiTgt[b] ? oc - hiTgt[b] : oc < loTgt[b] ? oc - loTgt[b] : 0.0;
-        this.lateI[b] = clip(this.lateI[b] + clip(kI * err * dt, -dnStep, upStep), -18.0, cap);   // 積分 (相関のずれだけで動く)
+        if (err !== 0.0) this.lateI[b] = clip(this.lateI[b] + clip(kI * err * dt, -dnStep, upStep), -18.0, cap);   // 積分 (相関のずれだけで動く)
+        else this.lateI[b] *= Math.exp(-dt / 12.0);                                                // 範囲内: 12 秒で 0 dB へ戻す
         const ceilT = cap + autoSafetyDb + confBias;                                               // 上限 (響きの多さ・自信度)
         this.lateCeil[b] = move(this.lateCeil[b], ceilT, -18.0, cap);                              // 下げは速く、戻しはゆっくり
         this.loopLateDb[b] = Math.max(-18.0, Math.min(this.lateI[b], this.lateCeil[b]));
