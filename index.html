@@ -251,7 +251,7 @@ body.pm #libTabs { flex-wrap: wrap; overflow: visible; }
 body.pm #libTabs button { padding: 5px 11px; min-height: 38px; }
 body.pm #asmrLink { display: none; }
 body.pm .lib .fh { top: calc(var(--pmTabsH, 96px) + env(safe-area-inset-top, 0px)); background: var(--bg); }
-@media (min-width: 1000px) { .pmSeg { display: none; } }
+@media (min-width: 1000px) { .pmSeg, .pmBar { display: none; } }
 /* no songs yet: the import buttons stay on screen (also in player mode, where they are otherwise behind ＋), search / sort go */
 body.pm #libSec.is-empty #libImport { display: flex; margin: 10px 0 4px; }
 #libSec.is-empty #libQ, #libSec.is-empty #libSongOpts { display: none; }
@@ -265,6 +265,21 @@ body.pm #libSec.is-empty #libImport { display: flex; margin: 10px 0 4px; }
 #pmDemoRow { margin-top: -4px; }
 @media (max-width: 420px) { .pmSeg button { font-size: 11px; letter-spacing: -0.03em; } }
 @media (max-width: 380px) { .pmSeg button { font-size: 10px; letter-spacing: -0.04em; } }
+/* phones / narrow windows: the four tabs (プレイヤー・音の設定・エフェクト・プリセット) stay pinned at the top while the page scrolls.
+   (.app is a column here, not a grid: a grid item cannot stick outside its own row; the header's three parts become items of it, so only the tabs are pinned, not the title) */
+@media (max-width: 999px) {
+  .app { display: flex; flex-direction: column; }
+  .app > header { display: contents; }
+  .app > header > .hdr-r { margin-top: -18px; }
+  /* the bar is the tabs plus 8 px of page colour above and below, as wide as the page (the gutters too), so nothing shows beside or over it */
+  .pmBar { margin: -18px calc(-1 * max(16px, env(safe-area-inset-right, 0px))) 0 calc(-1 * max(16px, env(safe-area-inset-left, 0px)));
+    padding: 8px max(16px, env(safe-area-inset-right, 0px)) 8px max(16px, env(safe-area-inset-left, 0px));
+    position: sticky; top: env(safe-area-inset-top, 0px); z-index: 30; background: var(--bg); }
+  .pmBar.pinned { box-shadow: 0 6px 10px -6px rgba(0, 0, 0, .22); }
+  html { scroll-padding-top: calc(var(--pinH, 52px) + env(safe-area-inset-top, 0px)); }   /* a jump or a focus lands under the pinned tabs, not behind them */
+  body.pm #libTabs { top: calc(var(--pinH, 52px) + env(safe-area-inset-top, 0px)); }
+  body.pm #libSec .lib .fh { top: calc(var(--pmTabsH, 96px) + var(--pinH, 52px) + env(safe-area-inset-top, 0px)); }
+}
 .libSum { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; }
 .libSum::-webkit-details-marker { display: none; }
 .libSum h2 { margin: 0; }
@@ -383,7 +398,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
 <div class="app">
   <header>
     <h1>ExoSpace Mobile</h1>
-    <div class="pmSeg" id="pmSeg" role="group" aria-label="画面"><button type="button" id="pmPlayer" aria-pressed="false"><span class="ic">♪ </span>プレイヤー</button><button type="button" id="pmSettings" aria-pressed="true"><span class="ic">⚙ </span>音の設定</button><button type="button" id="pmFx" aria-pressed="false"><span class="ic">✨ </span><span id="pmFxT">エフェクト</span></button><button type="button" id="pmPre" aria-pressed="false"><span class="ic">★ </span><span id="pmPreT">プリセット・​背景</span></button></div>
+    <div class="pmBar" id="pmBar"><div class="pmSeg" id="pmSeg" role="group" aria-label="画面"><button type="button" id="pmPlayer" aria-pressed="false"><span class="ic">♪ </span>プレイヤー</button><button type="button" id="pmSettings" aria-pressed="true"><span class="ic">⚙ </span>音の設定</button><button type="button" id="pmFx" aria-pressed="false"><span class="ic">✨ </span><span id="pmFxT">エフェクト</span></button><button type="button" id="pmPre" aria-pressed="false"><span class="ic">★ </span><span id="pmPreT">プリセット・​背景</span></button></div></div>
     <div class="hdr-r"><div class="status num" id="status">未起動</div><a class="applink" id="asmrLink" href="./asmr.html">ExoSpace ASMR へ →</a></div>
   </header>
 
@@ -13051,6 +13066,15 @@ $('toTop').onclick = () => {
 addEventListener('scroll', toTopSync, { passive: true }); addEventListener('resize', toTopSync);
 for (const id of ['pmPlayer', 'pmSettings', 'pmFx', 'pmPre']) $(id).addEventListener('click', () => setTimeout(toTopSync, 0));
 toTopSync();
+// the pinned tabs (#pmBar): --pinH is its height for the things that stick under them; .pinned adds a soft edge while they are stuck
+{ const seg = $('pmBar'), root = document.documentElement;
+  const sync = () => {
+    const h = seg.offsetHeight; if (h > 0) root.style.setProperty('--pinH', h + 'px');
+    const top = parseFloat(getComputedStyle(seg).top);   // 'auto' (NaN) where they are not sticky (a computer's wide layout)
+    seg.classList.toggle('pinned', h > 0 && !isNaN(top) && scrollY > 0 && seg.getBoundingClientRect().top <= top + 0.5);
+  };
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(sync).observe(seg);
+  addEventListener('scroll', sync, { passive: true }); addEventListener('resize', sync); sync(); }
 
 // ---- wide screens (a computer): the library on the left, the player and the settings on the right ----------------------
 {
