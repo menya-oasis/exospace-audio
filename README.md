@@ -35,6 +35,7 @@
 | | ROOM | 4 |
 | | Pro 20 | 7 |
 | 試験中 | AIR Lite | 0.7 |
+| | COUPLED 隣室 | 1.5 |
 | | Pro 23 恒常場 | 1.6 |
 | | FIELD | 2.2 |
 | | HI-END | 2.3 |
@@ -52,6 +53,7 @@
 - CIPIC データベース: 頭の高さの平均値
 - ISO 226: 音量による聞こえ方の補正
 - ISO 9613-1: ROOM の空気による高域の減衰
+- Das, Abel & Canfield-Dafilou, "Delay Network Architectures for Room and Coupled Space Modeling" (DAFx-20): COUPLED の残響 (GFDN)
 
 これらは考え方や数式を参考にしたもので、文献のデータそのものは含みません。
 

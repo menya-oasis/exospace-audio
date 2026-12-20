@@ -8921,9 +8921,219 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       }
       block(inL, inR, outL, outR, n) { this.core.block(inL, inR, outL, outR, n); }
     }
-    return { AirLiteAlt, AirLite, AL_DEFAULTS };
+    // ===== COUPLED (試験中): 手前の部屋の奥に大きな部屋がつながった響き =====
+    // AIR Lite の初期反射・入力拡散・空気感の層・アンマスキング・コヒーレンスはそのまま使い、後期残響だけを
+    // GFDN (Grouped FDN, Das, Abel & Canfield-Dafilou, DAFx-20) に替える: 手前の部屋 8 本 (13.7-37.3 ms) と奥の部屋 8 本
+    // (40.1-73.9 ms)。部屋ごとに減衰時間が違い、部屋どうしを回転 (cos/sin = つながり) で混ぜるので全体は損失なし (直交)。
+    // 音は手前の部屋にだけ入り、手前の部屋から聴く: 最初は手前の短い響き、そのあと奥の部屋の長く暗い残響が返る (二段の減衰)。
+    // 部屋の中は Hadamard + VFM (損失なし)、各部屋 4 本ずつ 0.3 ms まで揺らす (測定: 色付き 6.2 dB, 周期性 0.09)。
+    const CP_CAL = 0.88;   // late level: the near room's first 0.15 s as loud as AIR Lite's reverb
+    const CP_MS1 = [13.7, 16.3, 19.1, 22.3, 25.7, 29.3, 33.1, 37.3], CP_MS2 = [40.1, 44.3, 48.7, 53.3, 58.1, 63.1, 68.3, 73.9];
+    function cpFwht8(v, o) { for (let h = 1; h < 8; h <<= 1) for (let i = o; i < o + 8; i += h << 1) for (let j = i; j < i + h; j++) { const a = v[j], b = v[j + h]; v[j] = a + b; v[j + h] = a - b; } }
+    class AirCoupled extends AirLite {
+      _cpInit() {
+        const fs = this.fs, sc = fs / 48000;
+        this.cpDly = Int32Array.from([...CP_MS1, ...CP_MS2], (ms) => alPrime(pyRound(ms * 1e-3 * fs)));
+        this.cpLen = alPow2(Math.max(...this.cpDly) + 8 + Math.ceil(0.0003 * fs) + 2); this.cpMask = this.cpLen - 1;
+        this.cpBuf = new Float64Array(16 * this.cpLen); this.cpY = new Float64Array(16); this.cpLp = new Float64Array(16);
+        this.cpGb = new Float64Array(16); this.cpA = new Float64Array(16);
+        this.cpVd1 = Int32Array.from([0, 5, 2, 7, 4, 1, 6, 3, 3, 6, 0, 5, 1, 7, 2, 4], (p) => Math.round(p * 3 * sc));
+        this.cpVd2 = Int32Array.from([3, 6, 0, 5, 1, 7, 2, 4, 0, 5, 2, 7, 4, 1, 6, 3], (p) => Math.round(p * 25 * sc));
+        this.cpVLen = alPow2(Math.max(...this.cpVd2) + 2); this.cpVMask = this.cpVLen - 1;
+        this.cpV1 = new Float64Array(16 * this.cpVLen); this.cpV2 = new Float64Array(16 * this.cpVLen);
+        this.cpVEx = [0, 8].map((o) => { let t = 0; for (let j = o; j < o + 8; j++) t += this.cpVd1[j] + this.cpVd2[j]; return t / 8; });
+        this.cpModMap = new Int32Array(16).fill(-1); [0, 3, 5, 6, 8, 11, 13, 14].forEach((j, q) => { this.cpModMap[j] = q; });
+        this.cpModRate = Float64Array.from([1.3, 1.9, 2.6, 3.1, 1.1, 1.7, 2.3, 2.9]); this.cpModPh = Float64Array.from([0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875]);
+        this.cpModOff = new Float64Array(8); this.cpModD = new Float64Array(8); this.cpDepth = 0; this.cpDepthT = 0;
+        this.cpAl = 0; this.cpBe = 1; this.cpCal = 1;
+      }
+      set(userCfg) {
+        if (!this.cpBuf) this._cpInit();
+        super.set(userCfg);
+        const fs = this.fs, c = Object.assign({}, AL_DEFAULTS, { rt2: 2.0, couple: 0.25 }, userCfg || {});
+        const dens = clip(c.space_density, 0, 1), rt1 = (0.40 + 0.60 * dens) * c.rt_low_mult;
+        const hi1 = clip(1 - 0.33 * c.air_natural - 0.62 * c.darkness, 0.35, 1.0), rt2 = clip(c.rt2, 0.8, 5.0), hi2 = 0.40;
+        const wRef = 2 * PI * 6000 / fs, dRe = 1 - (1 - this.aFlp) * Math.cos(wRef), dIm = (1 - this.aFlp) * Math.sin(wRef), dd = dRe * dRe + dIm * dIm;
+        const h6r = this.aFlp * dRe / dd, h6i = -this.aFlp * dIm / dd;
+        for (let j = 0; j < 16; j++) {
+          const far = j >= 8, rt = far ? rt2 : rt1, rtH = rt * (far ? hi2 : hi1);
+          const dS = (this.cpDly[j] + this.cpVEx[far ? 1 : 0]) / fs, gLo = Math.pow(10, -3 * dS / rt), rho6 = Math.pow(10, -3 * dS * (1 / rtH - 1 / rt));
+          const r = alSolveShelf(rho6, h6r, h6i);
+          this.cpGb[j] = gLo * r; this.cpA[j] = gLo * (1 - r);
+        }
+        this.cpAl = clip(c.couple, 0, 0.5); this.cpBe = Math.sqrt(1 - this.cpAl * this.cpAl);
+        this.cpCal = CP_CAL;
+        this.cpDepthT = clip(c.mod, 0, 1) * 0.0003 * fs;
+        if (!this.n) this.cpDepth = this.cpDepthT;
+      }
+
+      block(inL, inR, outL, outR, n) {
+        const erBufL = this.erBufL, erBufR = this.erBufR, erMask = this.erMask;
+        const smBuf = this.smBuf, ssBuf = this.ssBuf, smMask = this.smMask;
+        const hlBuf = this.hlBuf, hrBuf = this.hrBuf, hfMask = this.hfMask;
+        const apBuf = this.apBuf, apLen = this.apLen, apStride = this.apStride;
+        const gBuf = this.cpBuf, gLen = this.cpLen, gMask = this.cpMask, gDly = this.cpDly, gY = this.cpY, gLp = this.cpLp;
+        const gGb = this.cpGb, gA = this.cpA, inM = this.inM, inS = this.inS, oL8 = this.outL, oR8 = this.outR;
+        const cAl = this.cpAl, cBe = this.cpBe, cv1 = this.cpV1, cv2 = this.cpV2, cvLen = this.cpVLen, cvMask = this.cpVMask, cd1 = this.cpVd1, cd2 = this.cpVd2;
+        const erDN = this.erDN, erDF = this.erDF, erGN = this.erGN, erGF = this.erGF;
+        const erShA = this.erShA, erShLf = this.erShLf, erShHf = this.erShHf, erShS = this.erShS, erSide = this.erSide;
+        const airDL = this.airDL, airGL = this.airGL, airDR = this.airDR, airGR = this.airGR;
+        const aLowM = this.aLowM, aLowS = this.aLowS, aWall = this.aWall, aHf = this.aHf, aFlp = this.aFlp;
+        const aEf = this.aEf, aEs = this.aEs, aDa = this.aDa, aDr = this.aDr, duckD = this.duckDepth;
+        const wNear = this.wNear, wFar = this.wFar, pre = this.pre, lvLate = this.lvLate, lvAir = this.lvAir, lateS = this.lateS;
+        const umDepth = this.umDepth, aUm1 = this.aUm1, aUm2 = this.aUm2, umEnvF = this.umEnvF, umEnvS = this.umEnvS, umG = this.umG;
+        const umAf = this.umAf, umAs = this.umAs, umRel = this.umRel, umAtt = this.umAtt;
+        const aCoh1 = this.aCoh1, aCoh2 = this.aCoh2, cMLo = this.cMLo, cSLo = this.cSLo, cMMid = this.cMMid, cSMid = this.cSMid;
+        const adapt = this.adapt;
+        let lpM = this.lpM, lpS = this.lpS, wLpL = this.wLpL, wLpR = this.wLpR, hfM = this.hfM, hfS = this.hfS;
+        let envF = this.envF, envS = this.envS, duck = this.duck;
+        let uL1 = this.uL1, uL2 = this.uL2, uR1 = this.uR1, uR2 = this.uR2;
+        let uwL1 = this.uwL1, uwL2 = this.uwL2, uwR1 = this.uwR1, uwR2 = this.uwR2;
+        let cm1 = this.cm1, cm2 = this.cm2, cs1 = this.cs1, cs2 = this.cs2;
+        let idx = this.n;
+        if (this.cpDepth !== this.cpDepthT) { const dd = this.cpDepthT - this.cpDepth, st = 0.01 * n / 16; this.cpDepth = Math.abs(dd) <= st ? this.cpDepthT : this.cpDepth + Math.sign(dd) * st; }
+        const modMap = this.cpModMap, modPh = this.cpModPh, modOff = this.cpModOff, modD = this.cpModD, modRate = this.cpModRate, modDepth = this.cpDepth;
+        let modOn = modDepth > 0; if (!modOn) for (let q = 0; q < 8; q++) if (modOff[q] !== 0) { modOn = true; break; }
+
+        for (let i = 0; i < n; i++) {
+          const xl = inL[i], xr = inR[i];
+          // 1. センド準備
+          const m = 0.5 * (xl + xr), s = 0.5 * (xl - xr);
+          lpM += aLowM * (m - lpM); lpS += aLowS * (s - lpS);
+          const mh = m - lpM, sh = s - lpS, pw = mh * mh + sh * sh;
+          envF += aEf * (pw - envF); envS += aEs * (pw - envS);
+          let tt = (envF / (envS + 1e-12) - 2.0) * (1 / 3);
+          if (tt < 0) tt = 0; else if (tt > 1) tt = 1;
+          const tgt = 1 - duckD * tt;
+          duck += (tgt < duck ? aDa : aDr) * (tgt - duck);
+          const gAuto = adapt > 0 ? this.autoDrr.step(xl, xr, adapt) : 1.0;
+          const sm = mh * duck * gAuto, ss = sh * duck * gAuto;
+          smBuf[idx & smMask] = sm; ssBuf[idx & smMask] = ss;
+
+          // 2. 10 本立体初期反射（整数遅延＋遠耳 1-pole 頭影）
+          const sL = sm + ss, sR = sm - ss;
+          wLpL += aWall * ((wNear * sL + wFar * sR) - wLpL);
+          wLpR += aWall * ((wFar * sL + wNear * sR) - wLpR);
+          erBufL[idx & erMask] = wLpL; erBufR[idx & erMask] = wLpR;
+          let erL = 0, erR = 0;
+          for (let k = 0; k < AL_N_ER; k++) {
+            const right = erSide[k] > 0;
+            const buf = right ? erBufR : erBufL;
+            const yn = buf[(idx - erDN[k]) & erMask] * erGN[k];
+            const xf = buf[(idx - erDF[k]) & erMask];
+            const a = erShA[k], st = a * erShS[k] + (1 - a) * xf; erShS[k] = st;
+            const yf = (erShLf[k] * st + erShHf[k] * (xf - st)) * erGF[k];
+            if (right) { erR += yn; erL += yf; } else { erL += yn; erR += yf; }
+          }
+
+          // 3. 入力 4 段 AP x 2 -> GFDN 8+8 本 (手前の部屋 8 本・奥の部屋 8 本)
+          let fm = smBuf[(idx - pre) & smMask], fsd = ssBuf[(idx - pre) & smMask];
+          for (let j = 0; j < 4; j++) { const d = apLen[j], q = j * apStride + (idx % d), wd = apBuf[q], w = fm + 0.55 * wd; apBuf[q] = w; fm = -0.55 * w + wd; }
+          for (let j = 4; j < 8; j++) { const d = apLen[j], q = j * apStride + (idx % d), wd = apBuf[q], w = fsd + 0.55 * wd; apBuf[q] = w; fsd = -0.55 * w + wd; }
+          if (modOn && (idx & 15) === 0) {                 // every 16 samples: the next LFO target, reached by a straight line (4 lines per room)
+            for (let q = 0; q < 8; q++) {
+              modPh[q] += modRate[q] * 16 / this.fs; modPh[q] -= Math.floor(modPh[q]);
+              modD[q] = (modDepth * (0.5 + 0.5 * Math.sin(2 * PI * modPh[q])) - modOff[q]) / 16;
+            }
+          }
+          for (let j = 0; j < 16; j++) {
+            let v;
+            const q = modMap[j], row = j * gLen;
+            if (modOn && q >= 0) {
+              modOff[q] += modD[q];
+              const rd = idx - gDly[j] - modOff[q], i0 = Math.floor(rd), fr = rd - i0;
+              v = gBuf[row + (i0 & gMask)] * (1 - fr) + gBuf[row + ((i0 + 1) & gMask)] * fr;
+            } else v = gBuf[row + ((idx - gDly[j]) & gMask)];
+            const lpj = gLp[j] + aFlp * (v - gLp[j]); gLp[j] = lpj;
+            gY[j] = gGb[j] * v + gA[j] * lpj;
+          }
+          let lateL = 0, lateR = 0;
+          for (let j = 0; j < 8; j++) { lateL += oL8[j] * gY[j]; lateR += oR8[j] * gY[j]; }   // the listener is in the near room
+          // inside each room: Hadamard, then the velvet feedback matrix (U·D2·U·D1·U, lossless); between the rooms: a rotation by the coupling
+          const nf8 = 0.35355339059327373;
+          for (let j = 0; j < 16; j++) gY[j] *= nf8;
+          cpFwht8(gY, 0); cpFwht8(gY, 8);
+          for (let j = 0; j < 16; j++) { cv1[j * cvLen + (idx & cvMask)] = gY[j]; gY[j] = cv1[j * cvLen + ((idx - cd1[j]) & cvMask)] * nf8; }
+          cpFwht8(gY, 0); cpFwht8(gY, 8);
+          for (let j = 0; j < 16; j++) { cv2[j * cvLen + (idx & cvMask)] = gY[j]; gY[j] = cv2[j * cvLen + ((idx - cd2[j]) & cvMask)] * nf8; }
+          cpFwht8(gY, 0); cpFwht8(gY, 8);
+          const tiny = (idx & 1) ? 1e-18 : -1e-18, wp = idx & gMask, lvIn = lvLate * this.cpCal;
+          for (let k = 0; k < 8; k++) {
+            const q1 = gY[k], q2 = gY[k + 8];
+            gBuf[k * gLen + wp] = (cBe * q1 - cAl * q2) + (inM[k] * fm + inS[k] * lateS * fsd) * lvIn + tiny;   // the music goes into the near room only
+            gBuf[(k + 8) * gLen + wp] = (cAl * q1 + cBe * q2) + tiny;
+          }
+
+          // 4. 12 タップ Air 層 (5.5 kHz+)
+          hfM += aHf * (sm - hfM); hfS += aHf * (ss - hfS);
+          const hm = sm - hfM, hs = ss - hfS;
+          hlBuf[idx & hfMask] = hm + hs; hrBuf[idx & hfMask] = hm - hs;
+          let aL = 0, aR = 0;
+          for (let k = 0; k < AL_N_AIR; k++) { aL += airGL[k] * hlBuf[(idx - airDL[k]) & hfMask]; aR += airGR[k] * hrBuf[(idx - airDR[k]) & hfMask]; }
+          let wl = lateL + aL * lvAir, wr = lateR + aR * lvAir;
+
+          // 5. 3 帯域ステレオ監視アンマスキング（8 サンプル間引き制御）
+          if (umDepth > 0) {
+            uL1 += aUm1 * (xl - uL1); uL2 += aUm2 * (xl - uL2);
+            uR1 += aUm1 * (xr - uR1); uR2 += aUm2 * (xr - uR2);
+            uwL1 += aUm1 * (wl - uwL1); uwL2 += aUm2 * (wl - uwL2);
+            uwR1 += aUm1 * (wr - uwR1); uwR2 += aUm2 * (wr - uwR2);
+            if ((i & 7) === 0) {
+              const p0 = 0.5 * (uL1 * uL1 + uR1 * uR1);
+              const mL = uL2 - uL1, mR = uR2 - uR1, p1 = 0.5 * (mL * mL + mR * mR);
+              const hL = xl - uL2, hR = xr - uR2, p2 = 0.5 * (hL * hL + hR * hR);
+              const ps = [p0, p1, p2]; let r1 = 0;
+              for (let j = 0; j < 3; j++) {
+                umEnvF[j] += umAf[j] * (ps[j] - umEnvF[j]);
+                umEnvS[j] += umAs[j] * (ps[j] - umEnvS[j]);
+                const t2 = clip((umEnvF[j] / (umEnvS[j] + 1e-14) - 1.8) * 0.5, 0, 1);
+                const te = Math.max(t2, 0.35 * r1); r1 = t2;
+                const tg = 1 - umDepth * te;
+                umG[j] += (tg < umG[j] ? umAtt : umRel[j]) * (tg - umG[j]);
+              }
+            }
+            const g0 = umG[0], g1 = umG[1], g2 = umG[2];
+            wl = g2 * wl + (g0 - g1) * uwL1 + (g1 - g2) * uwL2;
+            wr = g2 * wr + (g0 - g1) * uwR1 + (g1 - g2) * uwR2;
+          }
+
+          // 6. 3 帯域 IIR 剛体球コヒーレンス（パワー保存・FFT ゼロ）
+          const wm = 0.5 * (wl + wr), ws = 0.5 * (wl - wr);
+          cm1 += aCoh1 * (wm - cm1); cm2 += aCoh2 * (wm - cm2);
+          cs1 += aCoh1 * (ws - cs1); cs2 += aCoh2 * (ws - cs2);
+          const M = cMLo * cm1 + cMMid * (cm2 - cm1) + (wm - cm2);
+          const S = cSLo * cs1 + cSMid * (cs2 - cs1) + (ws - cs2);
+          outL[i] = xl + erL + (M + S);
+          outR[i] = xr + erR + (M - S);
+          idx++;
+        }
+        this.lpM = lpM; this.lpS = lpS; this.wLpL = wLpL; this.wLpR = wLpR; this.hfM = hfM; this.hfS = hfS;
+        this.envF = envF; this.envS = envS; this.duck = duck;
+        this.uL1 = uL1; this.uL2 = uL2; this.uR1 = uR1; this.uR2 = uR2;
+        this.uwL1 = uwL1; this.uwL2 = uwL2; this.uwR1 = uwR1; this.uwR2 = uwR2;
+        this.cm1 = cm1; this.cm2 = cm2; this.cs1 = cs1; this.cs2 = cs2;
+        this.n = idx;
+      }
+    }
+    class AirCoupledAlt {
+      constructor(fs) { this.fs = fs; this.replaces = true; this.nativeDir = true; this.sig = ''; this.core = new AirCoupled(fs, {}); }
+      set(prm) {
+        const num = (k, d) => { const v = Number(prm && prm[k]); return prm && prm[k] != null && v === v ? v : d; };
+        const c = {
+          space_density: clip(num('cpl_space', 0.45), 0, 1), airiness: clip(num('cpl_airiness', 0.55), 0, 1),
+          distance: clip(num('cpl_distance', 1.2), 0.5, 4), adapt: clip(num('cpl_adapt', 0.5), 0, 1), lf_decor: clip(num('cpl_lf_decor', 0.3), 0, 1),
+          mod: clip(num('cpl_mod', 1), 0, 1), rt2: clip(num('cpl_rt2', 2.0), 0.8, 5), couple: clip(num('cpl_couple', 0.25), 0, 0.4),
+        };
+        if (prm && prm.head_a != null) c.head_a = prm.head_a;
+        const sig = JSON.stringify(c); if (sig === this.sig) return;
+        this.sig = sig; this.core.set(c);
+      }
+      block(inL, inR, outL, outR, n) { this.core.block(inL, inR, outL, outR, n); }
+    }
+    return { AirLiteAlt, AirLite, AL_DEFAULTS, AirCoupled, AirCoupledAlt };
   })();
   const AirLiteAlt = AirLiteMode.AirLiteAlt;
+  const AirCoupledAlt = AirLiteMode.AirCoupledAlt;
   // ---- Pro 23 恒常場 HOMEOSTAT (試験中): homeostat.js v3 as it is (a closed loop on the measured room of the song) ----------
   const HomeostatMode = (function () {
   'use strict';
@@ -9720,7 +9930,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     block(inL, inR, outL, outR, n) { this.h.block(inL, inR, outL, outR, n); }
     diag() { return this.h.diagnostics(); }
   }
-  const MODE_CLASSES = { pro23: Pro23Alt, airlite: AirLiteAlt, air9: Air9Alt, hiend: HiendAlt, field: FieldAlt, room: RoomAlt, pro22: Pro22Alt, cfonly: CfOnly, pro10v3: Pro10V3, pro12v2: Pro12V2, pro13: Pro13, pro14v2: Pro14V2, pro15: Pro15, pro16: Pro16, pro17: Pro17, air8: Air8, pro21: Pro21, pro20: Pro20 };
+  const MODE_CLASSES = { pro23: Pro23Alt, airlite: AirLiteAlt, coupled: AirCoupledAlt, air9: Air9Alt, hiend: HiendAlt, field: FieldAlt, room: RoomAlt, pro22: Pro22Alt, cfonly: CfOnly, pro10v3: Pro10V3, pro12v2: Pro12V2, pro13: Pro13, pro14v2: Pro14V2, pro15: Pro15, pro16: Pro16, pro17: Pro17, air8: Air8, pro21: Pro21, pro20: Pro20 };
   function stepTo(cur, tgt, step) { return cur < tgt ? Math.min(tgt, cur + step) : Math.max(tgt, cur - step); }
 
   // ---- the current ROOM / Pro22 chain as an impulse response file, for a phone-wide convolver (JamesDSP) --------------
@@ -10127,6 +10337,14 @@ const SPEC = {
   airl_adapt: ['響きの多い曲で自動で控える (AIR Lite)', 0, 1, 0.01, 0.5, '', 2],
   airl_lf_decor: ['低音の広がり (AIR Lite)', 0, 1, 0.01, 0.3, '', 2],
   airl_mod: ['残響の揺らぎ (AIR Lite)', 0, 1, 0.01, 1, '', 2],
+  cpl_space: ['手前の部屋の響き (COUPLED)', 0, 1, 0.01, 0.45, '', 2],
+  cpl_rt2: ['奥の部屋の残響時間 (COUPLED)', 0.8, 5, 0.05, 2, ' 秒', 2],
+  cpl_couple: ['奥の部屋とのつながり (COUPLED)', 0, 0.4, 0.01, 0.25, '', 2],
+  cpl_airiness: ['空気感 (COUPLED)', 0, 1, 0.01, 0.55, '', 2],
+  cpl_distance: ['音源までの距離 (COUPLED)', 0.5, 4, 0.05, 1.2, ' m', 2],
+  cpl_adapt: ['響きの多い曲で自動で控える (COUPLED)', 0, 1, 0.01, 0.5, '', 2],
+  cpl_lf_decor: ['低音の広がり (COUPLED)', 0, 1, 0.01, 0.3, '', 2],
+  cpl_mod: ['残響の揺らぎ (COUPLED)', 0, 1, 0.01, 1, '', 2],
   air9_space: ['空間の量 (AIR 9)', 0, 1, 0.01, 0.45, '', 2],
   air9_airiness: ['空気感 (AIR 9)', 0, 1, 0.01, 0.55, '', 2],
   air9_adapt: ['響きの多い曲で自動で控える (AIR 9)', 0, 1, 0.01, 0.5, '', 2],
@@ -10284,7 +10502,7 @@ for (const [k, v] of Object.entries(SPEC)) if (!(k in DEFAULTS)) DEFAULTS[k] = v
 const LOADS = {
   cfonly: [0, 0.2], pro10v3: [1, 0.6],
   pro12v2: [2, 0.9], pro13: [2, 0.9], pro11v4: [2, 1], pro14v2: [2, 1.3], pro21: [2, 1.2],
-  pro22: [3, 3], field: [3, 2.2], pro23: [2, 1.6], hiend: [3, 2.3], room: [4, 4], air8: [4, 4], air9: [4, 3.5], airlite: [1, 0.7], pro20: [4, 7],
+  pro22: [3, 3], field: [3, 2.2], pro23: [2, 1.6], hiend: [3, 2.3], room: [4, 4], air8: [4, 4], air9: [4, 3.5], airlite: [1, 0.7], coupled: [2, 1.5], pro20: [4, 7],
 };
 const LOAD_NAMES = ['とても軽い', '軽い', 'ふつう', '重い', 'とても重い'];
 const LOAD_EXTRA = { hiend: 'FIELD とほぼ同じ重さです。部屋を作り直すたびに計算が約 0.2 秒かかります。', field: 'ROOM の約 6 割の重さです。部屋を作り直すたびに計算が約 0.3 秒かかります (ROOM は約 3 秒)。', pro22: '部屋を作り直すたびに計算が約 1 秒かかります。', room: '部屋を作り直すたびに計算が約 3 秒かかり、中央スピーカーの分離も動きます。',
@@ -10337,6 +10555,12 @@ const MODES = {
     easy: [['airl_cer', '正面の初期反射 (CER)', '中央の声のまわりに、正面寄りの左右の壁から返る反射を足して、頭の中で鳴る感じを前へ出します。0 = 切。0.5 (初期) で響きの割合が約 10 dB 増えます。上げるほど前に出ますが、声が少しこもり、処理が約 1.1 倍ぶん重くなります。']],
     main: ['airl_space', 'airl_airiness', 'airl_distance', 'airl_cer', 'airl_adapt', 'airl_lf_decor'],
     ctl: ['airl_space', 'airl_airiness', 'airl_distance', 'airl_cer', 'airl_cer_ms', 'airl_adapt', 'airl_lf_decor', 'airl_mod'] },
+  coupled: { name: 'COUPLED 隣室 (試験中)', replace: true,
+    note: '手前の部屋の奥に、大きな部屋がつながっている響きです (試験中)。初期反射と空気感は AIR Lite と同じで、残響だけを手前の部屋 8 本・奥の部屋 8 本に分けています (GFDN)。響きは最初は手前の部屋の短い響きで切れ、そのあと奥の部屋の長く暗い残響が小さく返ってきます (二段の減衰)。曲の切れ目や最後の音で聞こえやすい響きです。',
+    easy: [['cpl_couple', '奥の部屋とのつながり', '上げるほど、奥の部屋から返る長い残響が大きくなります。0 = つながりなし (手前の部屋だけ)。0.25 (初期) で、長い残響の始まりは響き全体より約 24 dB 小さく、0.4 で約 19 dB 小さくなります。'],
+      ['cpl_rt2', '奥の部屋の残響時間', '奥の部屋の響きの長さです (2 秒が初期)。長いほど、大きなホールが奥にある感じになります。']],
+    main: ['cpl_space', 'cpl_rt2', 'cpl_couple', 'cpl_airiness', 'cpl_distance', 'cpl_adapt'],
+    ctl: ['cpl_space', 'cpl_rt2', 'cpl_couple', 'cpl_airiness', 'cpl_distance', 'cpl_adapt', 'cpl_lf_decor', 'cpl_mod'] },
   air9: { name: 'AIR 9 (試験中)', replace: true,
     note: 'AIR 8 の延長として作った試験中のモードです。直接音は手を加えず、AIR 8 と同じ 16 本の残響と空気感の層を使い、近さ (響きの割合) も AIR 8 と同じです。違いは: 初期反射を左右の組で作るので、横に振れた楽器も音源側の壁から返る / ぼかしを頭の処理の前に掛けて方向がにじまない / 抜けの処理を左右両方で検出する / 低音を左右に少し広げる / 響きの多い曲 (ライブ盤など) だけ自動で響きを控える。距離は AIR 8 と同じ仕組みで、上げると響きの割合が増えて遠くなります (2.4 m で響きの割合が約 4 dB 増え、音色の凸凹は 1 dB 未満)。正面の初期反射 (CER) は Pro 14 v2 と同じもので、中央の声のまわりに左右の壁から返る反射を足し、頭の中で鳴る感じを前へ出します (初期 0.5、0 で切)。AIR 8 の詳細設定は使いません。',
     easy: [['air9_spread', '広がり', '横の壁からの初期反射と残響を足して、音の横の広がりと包まれる感じを出します。初期 +9 dB。0 dB = これまでの AIR 9 と同じ音 (響きは直接音の約 −20 dB で、ほぼ原音)。上げるほど広がり、+12 dB で横の反射が直接音の約 −16 dB。音色の変化は +9 dB で 0.7 dB 以内、+12 dB で約 1.3 dB です。'],
@@ -13329,7 +13553,7 @@ function syncUi() {
 }
 // modes: the select, the per-mode controls, what is shown for the chosen one
 // the list in two groups (the full-screen player copies the same markup); a mode not named here goes into a last group
-const MODE_GROUPS = [['よく使う', ['pro14v2', 'pro13', 'pro11v4', 'air8', 'room', 'pro20', 'pro22', 'cfonly']], ['試験中', ['pro23', 'air9', 'airlite', 'field', 'hiend']], ['その他', ['pro10v3', 'pro12v2', 'pro21']]];
+const MODE_GROUPS = [['よく使う', ['pro14v2', 'pro13', 'pro11v4', 'air8', 'room', 'pro20', 'pro22', 'cfonly']], ['試験中', ['pro23', 'air9', 'airlite', 'coupled', 'field', 'hiend']], ['その他', ['pro10v3', 'pro12v2', 'pro21']]];
 function fillModes() {
   const m = $('mode'); m.innerHTML = '';
   const seen = new Set(), add = (box, k) => { const v = MODES[k]; if (!v || seen.has(k)) return; seen.add(k);
