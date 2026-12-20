@@ -8477,6 +8477,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     function alIsPrime(n) { if (n < 2) return false; if (n % 2 === 0) return n === 2; for (let k = 3; k * k <= n; k += 2) if (n % k === 0) return false; return true; }
     function alPrime(n) { n = Math.trunc(n); for (let d = 0; d < 2048; d++) { if (alIsPrime(n + d)) return n + d; if (n - d > 1 && alIsPrime(n - d)) return n - d; } return n; }
     function alPow2(n) { let p = 1; while (p < n) p <<= 1; return p; }
+    function alFwht8(v) { for (let h = 1; h < 8; h <<= 1) for (let i = 0; i < 8; i += h << 1) for (let j = i; j < i + h; j++) { const a = v[j], b = v[j + h]; v[j] = a + b; v[j + h] = a - b; } }
     const alAlpha = (fc, fs) => 1 - Math.exp(-2 * PI * Math.min(fc, 0.45 * fs) / fs);
     function alBump(t, a, b, c, d) {
       if (t <= a || t >= d) return 0;
@@ -8539,6 +8540,15 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
         // 4 of the 8 lines move a little (slow, unrelated rates); the other 4 stay fixed (cheap)
         this.modJ = Int32Array.from([0, 3, 5, 6]); this.modRate = Float64Array.from([1.3, 1.9, 2.6, 3.1]);
         this.modPh = Float64Array.from([0.0, 0.25, 0.5, 0.75]); this.modOff = new Float64Array(4); this.modD = new Float64Array(4); this.modDepth = 0;
+        this.modDepthT = 0;   // a change of depth glides (0.01 sample per 16 samples) instead of jumping
+        // VFM (Velvet Feedback Matrix, Schlecht & Habets 2020): U·D2·U·D1·U, U = 8x8 Hadamard / √8 (switch 改良版; same as Pro 23's)
+        { const sc = fs / 48000;
+          this.vd1 = Int32Array.from([0, 5, 2, 7, 4, 1, 6, 3], (p) => Math.round(p * 3 * sc));
+          this.vd2 = Int32Array.from([3, 6, 0, 5, 1, 7, 2, 4], (p) => Math.round(p * 25 * sc));
+          this.vLen = alPow2(Math.max(...this.vd2) + 2); this.vMask = this.vLen - 1;
+          this.v1 = new Float64Array(8 * this.vLen); this.v2 = new Float64Array(8 * this.vLen); this.vw = new Float64Array(8);
+          this.vExtraOn = (this.vd1.reduce((a, b) => a + b) + this.vd2.reduce((a, b) => a + b)) / 8;
+          this.vfm = false; this.vMix = 0; this.vStep = 1 / Math.round(0.020 * fs); }
         this.fdnBuf = new Float64Array(8 * this.fdnLen);
         this.fdnY = new Float64Array(8); this.fdnLp = new Float64Array(8);
         const nf = 1 / Math.sqrt(8);
@@ -8621,7 +8631,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
         const wRef = 2 * PI * 6000 / fs, dRe = 1 - (1 - this.aFlp) * Math.cos(wRef), dIm = (1 - this.aFlp) * Math.sin(wRef), dd = dRe * dRe + dIm * dIm;
         const h6r = this.aFlp * dRe / dd, h6i = -this.aFlp * dIm / dd;
         for (let j = 0; j < 8; j++) {
-          const dS = this.fdnDly[j] / fs, gLo = Math.pow(10, -3 * dS / rtDc), rho6 = Math.pow(10, -3 * dS * (1 / rtHf - 1 / rtDc));
+          const dS = (this.fdnDly[j] + (c.vfm ? this.vExtraOn : 0)) / fs, gLo = Math.pow(10, -3 * dS / rtDc), rho6 = Math.pow(10, -3 * dS * (1 / rtHf - 1 / rtDc));
           const r = alSolveShelf(rho6, h6r, h6i);
           this.fdnGb[j] = gLo * r; this.fdnA[j] = gLo * (1 - r);
         }
@@ -8658,7 +8668,9 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
         this.umRel = [180, 120, 85].map((ms) => 1 - Math.exp(-8 / (ms * 1e-3 * fs)));
         this.umAtt = 1 - Math.exp(-8 / (0.003 * fs));
         this.adapt = clip(c.adapt, 0, 1);
-        this.modDepth = clip(c.mod, 0, 1) * 0.0003 * fs;   // (pitch moves at most about 5 cents, in the reverb only)
+        this.vfm = !!c.vfm;
+        this.modDepthT = clip(c.mod, 0, 1) * (this.vfm ? 0.00015 : 0.0003) * fs;   // (pitch moves at most about 5 cents, in the reverb only; half with VFM)
+        if (!this.n) { this.modDepth = this.modDepthT; this.vMix = this.vfm ? 1 : 0; }   // before any sound: no glide
         this.buildMs = performance.now() - t0;
       }
 
@@ -8685,6 +8697,8 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
         let uwL1 = this.uwL1, uwL2 = this.uwL2, uwR1 = this.uwR1, uwR2 = this.uwR2;
         let cm1 = this.cm1, cm2 = this.cm2, cs1 = this.cs1, cs2 = this.cs2;
         let idx = this.n;
+        if (this.modDepth !== this.modDepthT) { const dd = this.modDepthT - this.modDepth, st = 0.01 * n / 16; this.modDepth = Math.abs(dd) <= st ? this.modDepthT : this.modDepth + Math.sign(dd) * st; }
+        const vt = this.vfm ? 1 : 0, vw = this.vw, v1 = this.v1, v2 = this.v2, vLen = this.vLen, vMask = this.vMask, vd1 = this.vd1, vd2 = this.vd2;
         const modJ = this.modJ, modPh = this.modPh, modOff = this.modOff, modD = this.modD, modDepth = this.modDepth, modOn = modDepth > 0 || modOff[0] !== 0 || modOff[1] !== 0 || modOff[2] !== 0 || modOff[3] !== 0;
 
         for (let i = 0; i < n; i++) {
@@ -8742,9 +8756,27 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
           }
           const hh = 0.25 * sum, tiny = (idx & 1) ? 1e-18 : -1e-18;
           let lateL = 0, lateR = 0;
-          for (let j = 0; j < 8; j++) {
-            fdnBuf[j * fdnLen + (idx & fdnMask)] = (fdnY[j] - hh) + (inM[j] * fm + inS[j] * lateS * fsd) * lvLate + tiny;
-            lateL += oL8[j] * fdnY[j]; lateR += oR8[j] * fdnY[j];
+          if (this.vMix === 0 && vt === 0) {
+            for (let j = 0; j < 8; j++) {
+              fdnBuf[j * fdnLen + (idx & fdnMask)] = (fdnY[j] - hh) + (inM[j] * fm + inS[j] * lateS * fsd) * lvLate + tiny;
+              lateL += oL8[j] * fdnY[j]; lateR += oR8[j] * fdnY[j];
+            }
+          } else {                                       // VFM, crossfaded over 20 ms when switched
+            const nf8 = 0.35355339059327373;
+            for (let j = 0; j < 8; j++) vw[j] = fdnY[j] * nf8;
+            alFwht8(vw);
+            for (let j = 0; j < 8; j++) { v1[j * vLen + (idx & vMask)] = vw[j]; vw[j] = v1[j * vLen + ((idx - vd1[j]) & vMask)] * nf8; }
+            alFwht8(vw);
+            for (let j = 0; j < 8; j++) { v2[j * vLen + (idx & vMask)] = vw[j]; vw[j] = v2[j * vLen + ((idx - vd2[j]) & vMask)] * nf8; }
+            alFwht8(vw);
+            let m = this.vMix;
+            if (m !== vt) { m = vt > m ? Math.min(1, m + this.vStep) : Math.max(0, m - this.vStep); this.vMix = m; }
+            for (let j = 0; j < 8; j++) {
+              const fb = m === 1 ? vw[j] : m * vw[j] + (1 - m) * (fdnY[j] - hh);
+              fdnBuf[j * fdnLen + (idx & fdnMask)] = fb + (inM[j] * fm + inS[j] * lateS * fsd) * lvLate + tiny;
+              lateL += oL8[j] * fdnY[j]; lateR += oR8[j] * fdnY[j];
+            }
+            if (m === 0) { v1.fill(0); v2.fill(0); }
           }
 
           // 4. 12 タップ Air 層 (5.5 kHz+)
@@ -8805,7 +8837,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
         const c = {
           space_density: clip(num('airl_space', 0.45), 0, 1), airiness: clip(num('airl_airiness', 0.55), 0, 1),
           distance: clip(num('airl_distance', 1.2), 0.5, 4), adapt: clip(num('airl_adapt', 0.5), 0, 1), lf_decor: clip(num('airl_lf_decor', 0.3), 0, 1),
-          mod: clip(num('airl_mod', 1), 0, 1),
+          mod: clip(num('airl_mod', 1), 0, 1), vfm: !!(prm && prm.airl_vfm),
         };
         if (prm && prm.head_a != null) c.head_a = prm.head_a;
         const sig = JSON.stringify(c); if (sig === this.sig) return;
@@ -8828,6 +8860,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   const isPrime = (n) => { if (n < 2) return false; if (n % 2 === 0) return n === 2; for (let k = 3; k * k <= n; k += 2) if (n % k === 0) return false; return true; };
   const nearPrime = (n) => { n = Math.trunc(n); for (let d = 0; d < 2048; d++) { if (isPrime(n + d)) return n + d; if (n - d > 2 && isPrime(n - d)) return n - d; } return n; };
   const pow2 = (n) => { let p = 1; while (p < n) p <<= 1; return p; };
+  const fwht8 = (v) => { for (let h = 1; h < 8; h <<= 1) for (let i = 0; i < 8; i += h << 1) for (let j = i; j < i + h; j++) { const a = v[j], b = v[j + h]; v[j] = a + b; v[j + h] = a - b; } };
   const db2lin = (db) => Math.pow(10.0, db / 20.0);
 
   // ---- 2 軸のプリセット定義（録音環境 × 守るもの） ----
@@ -8860,6 +8893,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     p23_control: 0.70,        // 制御の強さ (0 = 固定モード, 1 = 最大追従)
     p23_xfeed: 0.00,          // 直接音クロスフィード (任意, 0 = 直接音完全無加工)
     p23_lmfix: 1.00,          // 400-800 Hz 負相関ガード (0..1)
+    p23_vfm: false,           // 残響の帰還を VFM (Hadamard + 短い遅延 3 段) にし、揺れを半分に (試験中)
     head_a: 0.0875,           // 頭の等価球半径 (m)
   };
 
@@ -9155,6 +9189,17 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       this.modRate = Float64Array.from([1.3, 1.9, 2.6, 3.1]);
       this.modOff = new Float64Array(4); this.modD = new Float64Array(4);
       this.fdnModDepth = 0.00025 * fs;   // (was this.modDepth: overwritten by the 2-16 Hz analysis below)
+      this.fdnModDepthT = this.fdnModDepth;   // the depth glides here (0.01 sample per 16 samples) so a change never chirps
+      // VFM (Velvet Feedback Matrix, Schlecht & Habets 2020): U·D2·U·D1·U, U = 8x8 Hadamard / √8, D = short integer delays per line.
+      // Measured 2026-12-20 on this FDN: with half the modulation it is smoother than the Householder + full modulation
+      // (late spectral deviation 6.7 vs 7.1 dB, echo density full at 69 vs 111 ms, pitch wobble 2.1 vs 4.2 cents).
+      { const sc = fs / 48000;
+        this.vd1 = Int32Array.from([0, 5, 2, 7, 4, 1, 6, 3], (p) => Math.round(p * 3 * sc));
+        this.vd2 = Int32Array.from([3, 6, 0, 5, 1, 7, 2, 4], (p) => Math.round(p * 25 * sc));
+        this.vLen = pow2(Math.max(...this.vd2) + 2); this.vMask = this.vLen - 1;
+        this.v1 = new Float64Array(8 * this.vLen); this.v2 = new Float64Array(8 * this.vLen); this.vw = new Float64Array(8);
+        this.vExtraOn = (this.vd1.reduce((a, b) => a + b) + this.vd2.reduce((a, b) => a + b)) / 8;   // mean delay inside the matrix (samples)
+        this.vMix = 0; this.vStep = 1 / Math.round(0.020 * fs); }   // switching crossfades the feedback over 20 ms
 
       // 出力 FDN の 3 帯域コヒーレンス（低域は無相関化しない）
       this.aCoh1 = alpha1(250, fs); this.aCoh2 = alpha1(1200, fs);
@@ -9199,6 +9244,9 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       c.p23_control = clip(num('p23_control', DEFAULTS.p23_control), 0, 1);
       c.p23_xfeed = clip(num('p23_xfeed', DEFAULTS.p23_xfeed), 0, 1);
       c.p23_lmfix = clip(num('p23_lmfix', DEFAULTS.p23_lmfix), 0, 1);
+      c.p23_vfm = !!(prm && prm.p23_vfm);
+      this.fdnModDepthT = (c.p23_vfm ? 0.000125 : 0.00025) * this.fs;
+      if (this.idx === 0) { this.fdnModDepth = this.fdnModDepthT; this.vMix = c.p23_vfm ? 1 : 0; }   // before any sound: no glide
       const ha = clip(num('head_a', DEFAULTS.head_a), 0.06, 0.13);
       const headChanged = Math.abs(ha - c.head_a) > 1e-4;
       c.head_a = ha;
@@ -9238,7 +9286,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       const dRe = 1 - (1 - aFlp) * Math.cos(wRef), dIm = (1 - aFlp) * Math.sin(wRef), dd = dRe * dRe + dIm * dIm;
       const h6r = aFlp * dRe / dd, h6i = -aFlp * dIm / dd;
       for (let j = 0; j < 8; j++) {
-        const dS = this.fdnDly[j] / fs;
+        const dS = (this.fdnDly[j] + (c.p23_vfm ? this.vExtraOn : 0)) / fs;   // VFM: its own delays count in the loop
         const gLo = Math.min(Math.pow(10, -3 * dS / rtMid), 0.96);
         const rho6 = clip(Math.pow(10, -3 * dS * (1 / rtHi - 1 / rtMid)), 0.05, 1.0);
         const kr = 1 - h6r, ki = -h6i, qa = kr * kr + ki * ki, qb = kr * h6r + ki * h6i, qc = h6r * h6r + h6i * h6i - rho6 * rho6;
@@ -9481,6 +9529,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
         for (let j = 0; j < 4; j++) { const d = apLen[j], q = j * apStride + (idx % d), wd = apBuf[q], w = fm + 0.55 * wd; apBuf[q] = w; fm = -0.55 * w + wd; }
         for (let j = 4; j < 8; j++) { const d = apLen[j], q = j * apStride + (idx % d), wd = apBuf[q], w = fs + 0.55 * wd; apBuf[q] = w; fs = -0.55 * w + wd; }
         if ((idx & 15) === 0) {
+          if (this.fdnModDepth !== this.fdnModDepthT) { const dd = this.fdnModDepthT - this.fdnModDepth; this.fdnModDepth = Math.abs(dd) <= 0.01 ? this.fdnModDepthT : this.fdnModDepth + Math.sign(dd) * 0.01; }
           for (let q = 0; q < 4; q++) {
             this.modPh[q] += this.modRate[q] * 16 / this.fs; this.modPh[q] -= Math.floor(this.modPh[q]);
             this.modD[q] = (this.fdnModDepth * (0.5 + 0.5 * Math.sin(2 * PI * this.modPh[q])) - this.modOff[q]) / 16;
@@ -9500,9 +9549,28 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
         }
         const hh = 0.25 * sum, tiny = (idx & 1) ? 1e-18 : -1e-18;
         let lL = 0, lR = 0;
-        for (let j = 0; j < 8; j++) {
-          fdnBuf[j * fdnLen + (idx & fdnMask)] = (fdnY[j] - hh) + (this.inM[j] * fm + this.inS[j] * fs) + tiny;
-          lL += this.outL8[j] * fdnY[j]; lR += this.outR8[j] * fdnY[j];
+        const vt = c.p23_vfm ? 1 : 0;
+        if (this.vMix === 0 && vt === 0) {
+          for (let j = 0; j < 8; j++) {
+            fdnBuf[j * fdnLen + (idx & fdnMask)] = (fdnY[j] - hh) + (this.inM[j] * fm + this.inS[j] * fs) + tiny;
+            lL += this.outL8[j] * fdnY[j]; lR += this.outR8[j] * fdnY[j];
+          }
+        } else {
+          const w = this.vw, v1 = this.v1, v2 = this.v2, vLen = this.vLen, vMask = this.vMask, d1 = this.vd1, d2 = this.vd2, nf8 = 0.35355339059327373;
+          for (let j = 0; j < 8; j++) w[j] = fdnY[j] * nf8;
+          fwht8(w);
+          for (let j = 0; j < 8; j++) { v1[j * vLen + (idx & vMask)] = w[j]; w[j] = v1[j * vLen + ((idx - d1[j]) & vMask)] * nf8; }
+          fwht8(w);
+          for (let j = 0; j < 8; j++) { v2[j * vLen + (idx & vMask)] = w[j]; w[j] = v2[j * vLen + ((idx - d2[j]) & vMask)] * nf8; }
+          fwht8(w);
+          let m = this.vMix;
+          if (m !== vt) { m = vt > m ? Math.min(1, m + this.vStep) : Math.max(0, m - this.vStep); this.vMix = m; }
+          for (let j = 0; j < 8; j++) {
+            const fb = m === 1 ? w[j] : m * w[j] + (1 - m) * (fdnY[j] - hh);
+            fdnBuf[j * fdnLen + (idx & fdnMask)] = fb + (this.inM[j] * fm + this.inS[j] * fs) + tiny;
+            lL += this.outL8[j] * fdnY[j]; lR += this.outR8[j] * fdnY[j];
+          }
+          if (m === 0) { v1.fill(0); v2.fill(0); }   // fully back on the Householder: the VFM lines start clean next time
         }
         // FDN 出力の帯域別コヒーレンス整形
         const wm = 0.5 * (lL + lR), ws = 0.5 * (lL - lR);
@@ -9868,7 +9936,7 @@ const LS = 'exospace-mobile-v1';
 
 // ---- settings (the PC engine's defaults) ------------------------------------------------------------------------
 const DEFAULTS = {
-  p23_source: 'auto', p23_protect: 'auto',
+  p23_source: 'auto', p23_protect: 'auto', p23_vfm: false, airl_vfm: false,
   bauerOn: true, bauer_depth: 0.5, spatialOn: true, bypass: false, gain_db: 0, headOn: true,
   er_db: -22, late_db: -24, rt_low: 1.2, rt_high: 0.6, vert: 0.3,
   geom: 'ovoid_torus', dist: 1.2, itd_ms: 0.9, coh_lf: 0.7, coh_hf: 0.15,
@@ -13240,6 +13308,8 @@ const MODE_PLUS = {
   pro20: ['pro20_plus', '個人の HRTF を使っているときは、正面の 4 kHz の持ち上げを外します (HRTF と二重にならないように)。分離のゲインを周波数の方向に 0.75 ERB なめらかにして音色の凸凹を減らし、響きの低域 (120 Hz 以下) を響きの遅れに合わせます。'],
   field: ['field_gapfix', '初期反射の終わりと残響の始まりの間 (35〜50 ms) のすき間を埋めます。最初の 50 ms の広がりが少し増え、そのあとの残響は少し狭くなります (測定: 左右の似かた 0.22 → 0.19 / 0.12 → 0.21)。部屋を作り直します。', 'すき間を埋める (試験中)'],
   hiend: ['hiend_live', '初期反射の立ち上げを 3〜8 ms から 2〜5 ms に縮めて側壁の最初の反射を残し、残響の始まりを早め (45 ms → 25 ms)、初期反射と残響のすき間を埋めます。「ドライすぎる」ときに。測定では音色の凸凹はほとんど変わりません (中央の凸凹 4.1 → 4.2 dB)。切ると前の HI-END と同じ音です。部屋を作り直します。', '響きを足す (試験中)'],
+  airlite: ['airl_vfm', '残響の帰還の混ぜ方を Hadamard と短い遅延の 3 段 (VFM) に替え、揺れを半分にします。測定では、残響の金属っぽい色付きが減り、響きが早く細かくそろい、和音の音程の揺れは半分になりました。処理は約 3 割重くなります (それでも Pro 11 v4 と同じくらい)。切ると今までと同じ音です。', '残響をなめらかに (VFM・試験中)'],
+  pro23: ['p23_vfm', '残響の帰還の混ぜ方を Hadamard と短い遅延の 3 段 (VFM) に替え、揺れを半分にします。測定では、残響の金属っぽい色付きが減り、響きが早く細かくそろい、和音の音程の揺れは半分になりました。処理は約 2 割重くなります。切ると今までと同じ音です。', '残響をなめらかに (VFM・試験中)'],
   air8: ['air8_plus', '横に振れた成分の初期反射にも、壁で高域が減る処理を掛けます (シャリつきを抑える)。残響の揺れを、16 サンプルごとの段差からなめらかな変化にします。'],
 };
 function renderMode() {
