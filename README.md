@@ -6,6 +6,7 @@
 
 | | |
 |---|---|
+| ExoSpace について (紹介ページ) | https://menya-oasis.github.io/exospace-audio/about.html |
 | ExoSpace Mobile (スマホ・パソコン) | https://menya-oasis.github.io/exospace-audio/ |
 | ExoSpace ASMR | https://menya-oasis.github.io/exospace-audio/asmr.html |
 | N1・N2 聴き合わせ | https://menya-oasis.github.io/exospace-audio/n1n2.html |
