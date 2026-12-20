@@ -1,1 +1,64 @@
-# exospace-audio
+# ExoSpace
+
+ステレオの音楽やパソコンの音を、ヘッドホンで空間的に聴くためのアプリです。ブラウザで動き、スマホにも入れられます (PWA)。
+
+## 開く
+
+| | |
+|---|---|
+| ExoSpace Mobile (スマホ・パソコン) | https://menya-oasis.github.io/exospace-audio/ |
+| ExoSpace ASMR | https://menya-oasis.github.io/exospace-audio/asmr.html |
+| N1・N2 聴き合わせ | https://menya-oasis.github.io/exospace-audio/n1n2.html |
+| 耳形HRTFラボ | https://menya-oasis.github.io/exospace-audio/ear.html |
+| Windows 用ランチャー | [`pc-launcher/`](pc-launcher/) (パソコン全体の音に掛けます。VB-CABLE が必要です) |
+
+作者は Android の Chrome と、Windows の Chrome / Edge で使っています。ほかの環境では確かめていません。ヘッドホンで使ってください。
+
+## 作り方
+
+- 最終的な判断は、作者の耳です。
+- 変更は、前の版と比べて測ってから入れます。
+- 「試験中」のモードや機能は、聴き比べが終わっていないものです。切り替えスイッチの初期状態は「切」で、切のときの音は変更前と同じです。
+
+## モード
+
+重さは、Pro 11 v4 を 1 としたおおよその目安です (EQ と HRTF の分は別にかかります)。重いモードは、古いスマホでは音が途切れることがあります。
+
+| 分類 | モード | 重さ |
+|---|---|---|
+| よく使う | クロスフィードのみ | 0.2 |
+| | Pro 11 v4 | 1 |
+| | Pro 13 | 0.9 |
+| | Pro 14 v2 | 1.3 |
+| | Pro 22 | 3 |
+| | AIR 8 | 4 |
+| | ROOM | 4 |
+| | Pro 20 | 7 |
+| 試験中 | AIR Lite | 0.7 |
+| | Pro 23 恒常場 | 1.6 |
+| | FIELD | 2.2 |
+| | HI-END | 2.3 |
+| | AIR 9 | 3.5 |
+| その他 | Pro 10 v3 | 0.6 |
+| | Pro 12 v2 | 0.9 |
+| | Pro 21 | 1.2 |
+
+「残響をなめらかに (VFM・試験中)」のスイッチは、Pro 23・AIR Lite・FIELD・AIR 8・Pro 20・AIR 9 にあります。入れると、上の重さより 1 割前後増えます。
+
+## 参考にした文献・規格
+
+- Schlecht & Habets, "Scattering in Feedback Delay Networks" (IEEE/ACM TASLP, 2020): 残響をなめらかにするスイッチ (VFM = velvet feedback matrix)
+- Algazi, Avendano & Duda (2001): 頭の寸法から等価な球の半径を求める式
+- CIPIC データベース: 頭の高さの平均値
+- ISO 226: 音量による聞こえ方の補正
+- ISO 9613-1: ROOM の空気による高域の減衰
+
+これらは考え方や数式を参考にしたもので、文献のデータそのものは含みません。
+
+## 使用条件
+
+Copyright (c) 2026 麺屋おあしす (Menya Oasis). All rights reserved.
+
+このリポジトリのコード、画像、実行ファイル (`pc-launcher/` を含む) は、作者の許可なく、コピー、改変、再配布、再利用、ほかのプロジェクトへの組み込みをすることはできません。ブラウザで開いて、個人で聴くことは自由です。
+
+GitHub の利用規約により、公開リポジトリは GitHub 上で閲覧とフォークができますが、それは上の許可にはあたりません。
