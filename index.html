@@ -3104,7 +3104,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     prm[P_A_HF] = a8Alpha(clip(f('air4_air_split_hz', 5500.0), 1000.0, 12000.0), fs);
     prm[P_PRE] = Math.max(1, pyRound(clip(f('air4_predelay_ms', 16.0), 0.0, 40.0) * 1e-3 * fs));
     prm[P_DUCK_THR] = 2.0; prm[P_DUCK_SLOPE] = 1.0 / 3.0; prm[P_AP_G] = 0.55; prm[P_SMEAR] = clip(f('air4_er_smear', 0.5), 0.0, 0.8);
-    prm[P_MOD_DEPTH] = clip(f('air4_mod_depth_ms', 0.25), 0.0, A8_FDN_MOD_MAX) * 1e-3 * fs;
+    prm[P_MOD_DEPTH] = clip(f('air4_mod_depth_ms', 0.25), 0.0, A8_FDN_MOD_MAX) * 1e-3 * fs;   // (VFM keeps it: halving it made the tail more coloured here, measured 2026-12-20)
     prm[P_A_ENV_F] = a8Alpha(1.0 / (2.0 * PI * 0.003), fs); prm[P_A_ENV_S] = a8Alpha(1.0 / (2.0 * PI * 0.080), fs);
     prm[P_A_DUCK_ATT] = 1.0 - Math.exp(-1.0 / (Math.max(0.5, f('air4_duck_attack_ms', 4.0)) * 1e-3 * fs));
     prm[P_A_DUCK_REL] = 1.0 - Math.exp(-1.0 / (Math.max(5.0, f('air4_duck_release_ms', 150.0)) * 1e-3 * fs));
@@ -3124,8 +3124,9 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     const wRef = 2.0 * PI * 6000.0 / fs, dRe = 1.0 - (1.0 - aLp) * Math.cos(wRef), dIm = (1.0 - aLp) * Math.sin(wRef), dd = dRe * dRe + dIm * dIm;
     const h6r = aLp * dRe / dd, h6i = -aLp * dIm / dd;
     const fdnGb = new Float64Array(A8_N_FDN), fdnA = new Float64Array(A8_N_FDN), lfoInc = new Float64Array(A8_N_FDN);
+    const vfmEx = c.vfm ? vfmExtra(fs, 16) : 0;
     for (let j = 0; j < A8_N_FDN; j++) {
-      const dS = fdnDly[j] / fs, gLo = Math.pow(10.0, -3.0 * dS / rtDc), rho6 = Math.pow(10.0, -3.0 * dS * (1.0 / rtHf - 1.0 / rtDc)), r = a8SolveShelf(rho6, h6r, h6i);
+      const dS = (fdnDly[j] + vfmEx) / fs, gLo = Math.pow(10.0, -3.0 * dS / rtDc), rho6 = Math.pow(10.0, -3.0 * dS * (1.0 / rtHf - 1.0 / rtDc)), r = a8SolveShelf(rho6, h6r, h6i);
       fdnGb[j] = gLo * r; fdnA[j] = gLo * (1.0 - r); lfoInc[j] = (0.27 + 0.047 * j) / fs;
     }
     const tauAir = clip(f('air4_air_tau_ms', 130.0), 20.0, 400.0);
@@ -3462,6 +3463,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       for (const k of Object.keys(D)) c[k] = D[k];
       for (const k of Object.keys(c)) if (/^air[3-8]_/.test(k) && prm[k] != null) c[k] = num(k, c[k]);
       c.air4_notch_hz = num('air4_notch_hz', 0.0);
+      c.vfm = !!(prm.mode && prm['vfm_' + prm.mode]);   // VFM switch (vfm_air8 / vfm_pro20)
       if (prm.head_a != null && headRadiusOf(prm) !== HEAD_RADIUS_M) c.head_a = headRadiusOf(prm);   // the listener's own head
       for (const k of A8_CH_KEYS) c[k] = chValue(prm, k, k in D ? D[k] : num(k, A8_CORE_DEFAULTS[k]));
       return c;
@@ -3473,6 +3475,8 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       if (sig === this.sig && this.sn) return;
       this.sig = sig;
       this.sn = a8Derive(c, this.fs, this.cache);
+      if (!this.vfm) { this.vfm = new VfmMix(this.fs, 16); this.vmx = new Float64Array(16); }
+      this.vfm.set(!!c.vfm);
       if (this.first) { for (let k = 0; k < A8_N_SMOOTH; k++) this.gainCur[k] = this.sn.prm[k]; this.first = false; }
     }
     _ensure(n) {
@@ -3711,9 +3715,11 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
         for (let h = 1; h < 16; h *= 2) for (let a0 = 0; a0 < 16; a0 += 2 * h) for (let b0 = a0; b0 < a0 + h; b0++) { const u = fdnW[b0], v2 = fdnW[b0 + h]; fdnW[b0] = u + v2; fdnW[b0 + h] = u - v2; }
         const tiny = (n & 1) ? 1e-18 : -1e-18;
         let lateL = 0.0, lateR = 0.0;
+        const vmx = this.vfm.active ? this.vmx : null;
+        if (vmx) { for (let j = 0; j < 16; j++) vmx[j] = fdnW[j] * 0.25; this.vfm.run(fdnY, vmx); }
         for (let j = 0; j < 16; j++) {
           const inj = (fdnInM[j] * fm + fdnInS[j] * lateS * fsd) * lateG + tiny;
-          fdnBuf[j * fdnLen + (n & fdnMask)] = fdnW[j] * 0.25 + inj;
+          fdnBuf[j * fdnLen + (n & fdnMask)] = (vmx ? vmx[j] : fdnW[j] * 0.25) + inj;
           lateL += fdnOutL[j] * fdnY[j]; lateR += fdnOutR[j] * fdnY[j];
         }
         // ---- 4. air layer ----
@@ -4636,6 +4642,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       const er = P19_ER_PROFILES[Math.round(prof)] || P19_ER_PROFILES[1];
       c.air5_itdg_ms = er[0]; c.air5_er_style = er[1]; c.air5_late_er_db = er[2]; c.air5_ceiling = er[3];
       if (prm.head_a != null && headRadiusOf(prm) !== HEAD_RADIUS_M) c.head_a = headRadiusOf(prm);
+      c.vfm = !!(prm.mode && prm['vfm_' + prm.mode]);   // VFM switch (vfm_pro20)
       return c;
     }
     // ---- rigs -----------------------------------------------------------------------------------------------------------------
@@ -7294,6 +7301,49 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     return best === null ? 0 : best;
   }
   
+  /**
+   * VFM (Velvet Feedback Matrix, Schlecht & Habets 2020, IEEE/ACM TASLP): a lossless feedback "matrix" U·D2·U·D1·U with
+   * U = Hadamard / √n and D = short integer delays per line, used in place of an FDN's Householder / Hadamard mixing.
+   * All the paths from one line to another have different delays, so the echoes thicken sooner and the tail's colour
+   * (the metallic ring) drops; with it the modulation is halved. The FDN adds `extra` (the mean delay inside, samples)
+   * to its lines when it sets the decay. Switching crossfades the feedback over 20 ms. (Measured 2026-12-20.)
+   */
+  /** the mean delay inside a VFM of n lines (samples), for setting an FDN's decay */
+  function vfmExtra(fs, n) { return new VfmMix(fs, n).extra; }
+  class VfmMix {
+    constructor(fs, n) {
+      this.n = n; const sc = fs / 48000;
+      const pa = n === 16 ? [0, 11, 6, 1, 12, 7, 2, 13, 8, 3, 14, 9, 4, 15, 10, 5] : [0, 5, 2, 7, 4, 1, 6, 3];
+      const pb = n === 16 ? [5, 10, 15, 4, 9, 14, 3, 8, 13, 2, 7, 12, 1, 6, 11, 0] : [3, 6, 0, 5, 1, 7, 2, 4];
+      const s1 = n === 16 ? 1 : 3, s2 = n === 16 ? 16 : 25;        // stage 2's step > stage 1's whole span: every path differs
+      this.d1 = Int32Array.from(pa, (p) => Math.round(p * s1 * sc)); this.d2 = Int32Array.from(pb, (p) => Math.round(p * s2 * sc));
+      let L = 1; while (L < Math.max(...this.d2) + 2) L <<= 1; this.L = L; this.M = L - 1;
+      this.v1 = new Float64Array(n * L); this.v2 = new Float64Array(n * L); this.w = new Float64Array(n); this.nf = 1 / Math.sqrt(n);
+      this.extra = (this.d1.reduce((a, b) => a + b) + this.d2.reduce((a, b) => a + b)) / n;
+      this.on = false; this.mix = 0; this.step = 1 / Math.max(1, Math.round(0.020 * fs)); this.idx = 0; this.fresh = true;
+    }
+    set(on) { this.on = !!on; if (this.fresh) this.mix = this.on ? 1 : 0; }   // before any sound: no crossfade
+    get active() { return this.on || this.mix > 0; }
+    _h(w) { const n = this.n; for (let h = 1; h < n; h <<= 1) for (let i = 0; i < n; i += h << 1) for (let j = i; j < i + h; j++) { const a = w[j], b = w[j + h]; w[j] = a + b; w[j + h] = a - b; } }
+    /** y: what the FDN mixes (n values); mixed: holds the FDN's own mixing result, replaced by the VFM result (blended while switching) */
+    run(y, mixed) {
+      const n = this.n, w = this.w, nf = this.nf, L = this.L, M = this.M, v1 = this.v1, v2 = this.v2, d1 = this.d1, d2 = this.d2, i = this.idx;
+      this.fresh = false;
+      for (let j = 0; j < n; j++) w[j] = y[j] * nf;
+      this._h(w);
+      for (let j = 0; j < n; j++) { v1[j * L + (i & M)] = w[j]; w[j] = v1[j * L + ((i - d1[j]) & M)] * nf; }
+      this._h(w);
+      for (let j = 0; j < n; j++) { v2[j * L + (i & M)] = w[j]; w[j] = v2[j * L + ((i - d2[j]) & M)] * nf; }
+      this._h(w);
+      let m = this.mix; const t = this.on ? 1 : 0;
+      if (m !== t) { m = t > m ? Math.min(1, m + this.step) : Math.max(0, m - this.step); this.mix = m; }
+      if (m === 1) for (let j = 0; j < n; j++) mixed[j] = w[j];
+      else for (let j = 0; j < n; j++) mixed[j] = m * w[j] + (1 - m) * mixed[j];
+      if (m === 0) { v1.fill(0); v2.fill(0); }
+      this.idx = i + 1;
+    }
+  }
+
   class FieldFdn8 {
     constructor(fs, spec) {
       this.fs = fs;
@@ -7323,7 +7373,20 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       this.lfoCur = new Float64Array(8); this.lfoStep = new Float64Array(8);
       for (let j = 0; j < 8; j++) this.lfoCur[j] = this.modAmp * Math.sin(2 * PI * this.lfoPh[j]);
       this.lc = 0; this.n = 0;
-  
+      this.spec = spec; this.modAmpT = this.modAmp; this.vfm = new VfmMix(fs, 8); this.vmx = new Float64Array(8);
+      this._gains(0);
+      this.bg = spec.bandG; this.ob1L = 0; this.ob2L = 0; this.ob1R = 0; this.ob2R = 0;
+      this.coh = spec.cohM ? new PackedCohConv(spec.cohM, spec.cohS) : null;
+      this.mIn = new Float64Array(128); this.sIn = new Float64Array(128);
+    }
+    /** VFM on / off (switch vfm_field): the decay is set again with the VFM's own delays. The modulation stays: FIELD's is slow
+     *  (0.23-0.6 Hz, at most about 1.6 cents) and halving it made the tail more coloured here (measured 2026-12-20) */
+    setVfm(on) {
+      on = !!on; if (on === this.vfm.on) return;
+      this.vfm.set(on); this._gains(on ? this.vfm.extra : 0);
+    }
+    _gains(extra) {
+      const fs = this.fs, spec = this.spec;
       // 125 Hz / 1 kHz / 6 kHz の 3 点でループ振幅が目標 RT60 に一致するよう反復補正
       const lpResp = (a, f) => {
         const w = 2 * PI * f / fs, dr = 1 - (1 - a) * Math.cos(w), di = (1 - a) * Math.sin(w), dd = dr * dr + di * di;
@@ -7338,7 +7401,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       };
       this.gLo = new Float64Array(8); this.gMid = new Float64Array(8); this.gHi = new Float64Array(8);
       for (let j = 0; j < 8; j++) {
-        const d = this.dly[j] / fs;
+        const d = (this.dly[j] + extra) / fs;
         const tL = Math.min(Math.pow(10, -3 * d / Math.max(spec.rtLo, 0.08)), 0.992);
         const tM = Math.min(Math.pow(10, -3 * d / Math.max(spec.rtMid, 0.08)), 0.992);
         const tH = Math.min(Math.pow(10, -3 * d / Math.max(spec.rtHi, 0.08)), 0.992);
@@ -7350,9 +7413,6 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
         }
         this.gLo[j] = gl; this.gMid[j] = gm; this.gHi[j] = gh;
       }
-      this.bg = spec.bandG; this.ob1L = 0; this.ob2L = 0; this.ob1R = 0; this.ob2R = 0;
-      this.coh = spec.cohM ? new PackedCohConv(spec.cohM, spec.cohS) : null;
-      this.mIn = new Float64Array(128); this.sIn = new Float64Array(128);
     }
     _ap(ch, x) {
       let v = x;
@@ -7373,6 +7433,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
         const xl = this._ap(0, this.preBufL[(idx - pre) & pm]);
         const xr = this._ap(1, this.preBufR[(idx - pre) & pm]);
         if ((this.lc & 15) === 0) {
+          if (this.modAmp !== this.modAmpT) { const dd = this.modAmpT - this.modAmp; this.modAmp = Math.abs(dd) <= 0.01 ? this.modAmpT : this.modAmp + Math.sign(dd) * 0.01; }
           for (let j = 0; j < 8; j++) {
             this.lfoPh[j] += this.lfoInc[j] * 16; this.lfoPh[j] -= Math.floor(this.lfoPh[j]);
             this.lfoStep[j] = (this.modAmp * Math.sin(2 * PI * this.lfoPh[j]) - this.lfoCur[j]) / 16;
@@ -7389,6 +7450,10 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
         }
         const h = 0.25 * sum;
         let oL = 0, oR = 0;
+        if (this.vfm.active) {
+          const mx = this.vmx; for (let j = 0; j < 8; j++) mx[j] = y[j] - h; this.vfm.run(y, mx);
+          for (let j = 0; j < 8; j++) { buf[j * L + (idx & mask)] = mx[j] + this.inL[j] * xl + this.inR[j] * xr; oL += this.outL[j] * y[j]; oR += this.outR[j] * y[j]; }
+        } else
         for (let j = 0; j < 8; j++) {
           buf[j * L + (idx & mask)] = (y[j] - h) + this.inL[j] * xl + this.inR[j] * xr;
           oL += this.outL[j] * y[j]; oR += this.outR[j] * y[j];
@@ -7552,7 +7617,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     constructor(fs, cfg, built) {
       this.fs = fs; this.built = built || fieldBuild(cfg, fs);
       this.dkey = ''; this.setLive(cfg);
-      this.send = new FieldSend(fs, this.built.sendHpHz || 120); this.er = new RoomConv(this.built.erPlan); this.fdn = new FieldFdn8(fs, this.built.fdnSpec);
+      this.send = new FieldSend(fs, this.built.sendHpHz || 120); this.er = new RoomConv(this.built.erPlan); this.fdn = new FieldFdn8(fs, this.built.fdnSpec); this.fdn.setVfm(!!(cfg && cfg['vfm_' + cfg.mode]));
       this.sL = new Float64Array(128); this.sR = new Float64Array(128); this.eL = new Float64Array(128); this.eR = new Float64Array(128); this.fL = new Float64Array(128); this.fR = new Float64Array(128);
     }
     setLive(cfg) {                                   // settings that need no rebuild
@@ -7566,6 +7631,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       }
       this.direct.setDepth(depth);
       this.adapt = clip(num(cfg.field_adapt, 0.6), 0, 1); this.clarity = clip(num(cfg.field_clarity, 0.5), 0, 1);
+      if (this.fdn) this.fdn.setVfm(!!cfg['vfm_' + cfg.mode]);
     }
     process(inL, inR, outL, outR, n) {
       this.send.process(inL, inR, this.sL, this.sR, n, this.adapt, this.clarity);
@@ -7718,7 +7784,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   // AIR 8 からの変更: 初期反射を左右 2x2 の FIR に事前計算 (横に振れた楽器も音源側の壁から返る)・ぼかしを頭の処理の前に・
   // 抜けの処理 (アンマスキング) を左右両方で検出・低域の広がり (lf_decor)・響きの多い曲だけ自動で控える (Auto-DRR)。
   const Air9Mode = (() => {
-    const DSP = { sphBessel, rmFft, headRadiusOf, roomConvPlan, RoomConv, minPhaseFirDb };
+    const DSP = { sphBessel, rmFft, headRadiusOf, roomConvPlan, RoomConv, minPhaseFirDb, VfmMix };
     const performance = { now: () => Date.now() };
 
     const PI = Math.PI;
@@ -8252,6 +8318,12 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
         this.eL = new Float64Array(128); this.eR = new Float64Array(128);
         this.mIn = new Float64Array(128); this.sIn = new Float64Array(128);
         this.cL = new Float64Array(128); this.cR = new Float64Array(128);
+        this.vfm = new DSP.VfmMix(fs, 16); this.vmx = new Float64Array(16); this.gbV = new Float64Array(16); this.aV = new Float64Array(16);
+      }
+      /** VFM switch (vfm_air9): its own delays lengthen each pass, so each line's gain is lowered by gain^(extra / delay) */
+      setVfm(on) {
+        this.vfm.set(on); const b = this.b, ex = this.vfm.extra;
+        for (let j = 0; j < 16; j++) { const k = Math.pow(b.fdnGb[j] + b.fdnA[j], ex / b.fdnDly[j]); this.gbV[j] = b.fdnGb[j] * k; this.aV[j] = b.fdnA[j] * k; }
       }
       process(inL, inR, outL, outR, n) {
         for (let o = 0; o < n; o += 128) this._blk(inL.subarray(o, o + 128), inR.subarray(o, o + 128), outL.subarray(o, o + 128), outR.subarray(o, o + 128));
@@ -8261,7 +8333,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
         const smBuf = this.smBuf, ssBuf = this.ssBuf, smMask = this.smMask, hlBuf = this.hlBuf, hrBuf = this.hrBuf, hfMask = this.hfMask;
         const apBuf = this.apBuf, apLen = this.apLen, apStride = this.apStride;
         const fdnBuf = this.fdnBuf, fdnLen = this.fdnLen, fdnMask = this.fdnMask, fdnDly = b.fdnDly, fdnY = this.fdnY, fdnW = this.fdnW, fdnLp = this.fdnLp;
-        const fdnGb = b.fdnGb, fdnA = b.fdnA, lfoPh = this.lfoPh, lfoOff = this.lfoOff, lfoD = this.lfoD, lfoInc = b.lfoInc;
+        const fdnGb = this.vfm.on ? this.gbV : b.fdnGb, fdnA = this.vfm.on ? this.aV : b.fdnA, lfoPh = this.lfoPh, lfoOff = this.lfoOff, lfoD = this.lfoD, lfoInc = b.lfoInc;
         const umLpL = this.umLpL, umLpR = this.umLpR, umLpWL = this.umLpWL, umLpWR = this.umLpWR, umEnv = this.umEnv, umG = this.umG;
         const airDL = b.airL.d, airGL = b.airL.g, airDR = b.airR.d, airGR = b.airR.g;
         const cubic = b.cubicFdn, twoPi = 2 * PI;
@@ -8312,8 +8384,10 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
           for (let h = 1; h < 16; h *= 2) for (let a0 = 0; a0 < 16; a0 += 2 * h) for (let b0 = a0; b0 < a0 + h; b0++) { const u = fdnW[b0], v2 = fdnW[b0 + h]; fdnW[b0] = u + v2; fdnW[b0 + h] = u - v2; }
           const tiny = (n & 1) ? 1e-18 : -1e-18;
           let lateL = 0, lateR = 0;
+          const vmx = this.vfm.active ? this.vmx : null;
+          if (vmx) { for (let j = 0; j < 16; j++) vmx[j] = fdnW[j] * 0.25; this.vfm.run(fdnY, vmx); }
           for (let j = 0; j < 16; j++) {
-            fdnBuf[j * fdnLen + (n & fdnMask)] = fdnW[j] * 0.25 + (this.fdnInM[j] * fm + this.fdnInS[j] * b.lateS * fsd) * b.lvLate + tiny;
+            fdnBuf[j * fdnLen + (n & fdnMask)] = (vmx ? vmx[j] : fdnW[j] * 0.25) + (this.fdnInM[j] * fm + this.fdnInS[j] * b.lateS * fsd) * b.lvLate + tiny;
             lateL += this.fdnOutL[j] * fdnY[j]; lateR += this.fdnOutR[j] * fdnY[j];
           }
 
@@ -8387,7 +8461,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     Air9Pure.prototype.rebuildFade = function (b) {
       this.erOld = this.erConv; this.cohOld = this.coh; this.xf = 0; this.xfN = 4096;
       if (!this.oL) { this.oL = new Float64Array(128); this.oR = new Float64Array(128); this.ocL = new Float64Array(128); this.ocR = new Float64Array(128); }
-      this.rebuild(b);
+      this.rebuild(b); this.setVfm(this.vfm.on);   // (the new build's gains)
     };
     // the settings the build depends on (air9_adapt is live, it needs no build)
     function air9Config(prm) {
@@ -8415,13 +8489,15 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       setPlan(p) {
         if (!p || !p.air9) return;
         const b = Object.assign({}, p.air9, { erPlan: p });
-        if (this.core) this.core.rebuildFade(b); else this.core = new Air9Pure(this.fs, b.c, b);
+        if (this.core) this.core.rebuildFade(b); else { this.core = new Air9Pure(this.fs, b.c, b); this.core.setVfm(this.vfmOn); }
         this.core.adapt = this.adapt; this.rm.conv = true;
       }
       set(prm) {                                       // only the live setting here; a new build comes as a plan
         const v = Number(prm && prm.air9_adapt);
         this.adapt = clip(prm && prm.air9_adapt != null && v === v ? v : 0.5, 0, 1);
         if (this.core) this.core.adapt = this.adapt;
+        this.vfmOn = !!(prm && prm.mode && prm['vfm_' + prm.mode]);
+        if (this.core && this.core.vfm.on !== this.vfmOn) this.core.setVfm(this.vfmOn);
       }
       block(inL, inR, outL, outR, n) {
         if (!this.core) { for (let i = 0; i < n; i++) { outL[i] = inL[i]; outR[i] = inR[i]; } return; }   // (until the first build arrives)
@@ -9936,7 +10012,7 @@ const LS = 'exospace-mobile-v1';
 
 // ---- settings (the PC engine's defaults) ------------------------------------------------------------------------
 const DEFAULTS = {
-  p23_source: 'auto', p23_protect: 'auto', p23_vfm: false, airl_vfm: false,
+  p23_source: 'auto', p23_protect: 'auto', p23_vfm: false, airl_vfm: false, vfm_field: false, vfm_air8: false, vfm_pro20: false, vfm_air9: false,
   bauerOn: true, bauer_depth: 0.5, spatialOn: true, bypass: false, gain_db: 0, headOn: true,
   er_db: -22, late_db: -24, rt_low: 1.2, rt_high: 0.6, vert: 0.3,
   geom: 'ovoid_torus', dist: 1.2, itd_ms: 0.9, coh_lf: 0.7, coh_hf: 0.15,
@@ -13308,9 +13384,17 @@ const MODE_PLUS = {
   pro20: ['pro20_plus', '個人の HRTF を使っているときは、正面の 4 kHz の持ち上げを外します (HRTF と二重にならないように)。分離のゲインを周波数の方向に 0.75 ERB なめらかにして音色の凸凹を減らし、響きの低域 (120 Hz 以下) を響きの遅れに合わせます。'],
   field: ['field_gapfix', '初期反射の終わりと残響の始まりの間 (35〜50 ms) のすき間を埋めます。最初の 50 ms の広がりが少し増え、そのあとの残響は少し狭くなります (測定: 左右の似かた 0.22 → 0.19 / 0.12 → 0.21)。部屋を作り直します。', 'すき間を埋める (試験中)'],
   hiend: ['hiend_live', '初期反射の立ち上げを 3〜8 ms から 2〜5 ms に縮めて側壁の最初の反射を残し、残響の始まりを早め (45 ms → 25 ms)、初期反射と残響のすき間を埋めます。「ドライすぎる」ときに。測定では音色の凸凹はほとんど変わりません (中央の凸凹 4.1 → 4.2 dB)。切ると前の HI-END と同じ音です。部屋を作り直します。', '響きを足す (試験中)'],
-  airlite: ['airl_vfm', '残響の帰還の混ぜ方を Hadamard と短い遅延の 3 段 (VFM) に替え、揺れを半分にします。測定では、残響の金属っぽい色付きが減り、響きが早く細かくそろい、和音の音程の揺れは半分になりました。処理は約 3 割重くなります (それでも Pro 11 v4 と同じくらい)。切ると今までと同じ音です。', '残響をなめらかに (VFM・試験中)'],
-  pro23: ['p23_vfm', '残響の帰還の混ぜ方を Hadamard と短い遅延の 3 段 (VFM) に替え、揺れを半分にします。測定では、残響の金属っぽい色付きが減り、響きが早く細かくそろい、和音の音程の揺れは半分になりました。処理は約 2 割重くなります。切ると今までと同じ音です。', '残響をなめらかに (VFM・試験中)'],
   air8: ['air8_plus', '横に振れた成分の初期反射にも、壁で高域が減る処理を掛けます (シャリつきを抑える)。残響の揺れを、16 サンプルごとの段差からなめらかな変化にします。'],
+};
+// VFM (残響をなめらかに): one switch per mode where it measured better (2026-12-20; knowledge base「VFM の測定」); off = the sound so far
+const VFM_TXT = '残響の帰還の混ぜ方を、Hadamard と短い遅延の 3 段 (VFM) に替えます。';
+const MODE_VFM = {
+  pro23: ['p23_vfm', VFM_TXT + '揺れも半分になります。測定では、残響の金属っぽい色付きが減り、響きが早く細かくそろい、和音の音程の揺れは半分になりました。処理は少し重くなります (Pro 11 v4 の約 1.6 倍)。'],
+  airlite: ['airl_vfm', VFM_TXT + '揺れも半分になります。測定では、残響の金属っぽい色付きが減り、響きが早く細かくそろい、和音の音程の揺れは半分になりました。処理は約 3 割重くなります (それでも Pro 11 v4 と同じくらい)。'],
+  field: ['vfm_field', VFM_TXT + '測定では、残響の色付きが減り (6.6 → 6.3 dB)、高域のばたつき (周期性) が半分になりました。処理は約 1 割重くなります。'],
+  air8: ['vfm_air8', VFM_TXT + '測定では、残響の色付きと目立つ山が減りました (6.1 → 5.9 dB、山は 3 分の 1)。処理は約 2 割重くなります。'],
+  pro20: ['vfm_pro20', VFM_TXT + '部屋 (AIR5) の残響に掛かります。測定では、残響の色付きが少し減りました (6.0 → 5.9 dB)。処理は約 1 割重くなります。'],
+  air9: ['vfm_air9', VFM_TXT + '測定では、残響の色付きと目立つ山が減りました (6.1 → 5.9 dB、山は半分以下)。処理は約 1 割重くなります。'],
 };
 function renderMode() {
   if (!MODES[S.mode]) S.mode = 'pro11v4';
@@ -13336,6 +13420,9 @@ function renderMode() {
     const PL = MODE_PLUS[S.mode];
     if (PL) $('modeEasy').insertAdjacentHTML('beforeend', `<div class="sw"><div class="t"><b>${PL[2] || '改良版 (試験中)'}</b><span>${PL[1]}${PL[2] ? '' : ' 切ると PC版と同じ音です。'}</span></div><button class="tog" id="plusOn" aria-pressed="false" aria-label="改良版"></button></div>`);
     if (PL) $('plusOn').onclick = () => { S[PL[0]] = !S[PL[0]]; save(); renderMode(); pushParams(); };
+    const VF = MODE_VFM[S.mode];
+    if (VF) $('modeEasy').insertAdjacentHTML('beforeend', `<div class="sw"><div class="t"><b>残響をなめらかに (VFM・試験中)</b><span>${VF[1]} 切ると今までと同じ音です。</span></div><button class="tog" id="vfmOn" aria-pressed="false" aria-label="残響をなめらかに"></button></div>`);
+    if (VF) $('vfmOn').onclick = () => { S[VF[0]] = !S[VF[0]]; save(); renderMode(); pushParams(); };
     if (M.fdn) add('<div class="sw"><div class="t"><b>残響 (FDN)</b><span>切ると初期反射だけになります。</span></div><button class="tog" id="fdnOn" aria-pressed="true" aria-label="残響"></button></div>');
     if (M.dither) addMore('<div class="sw"><div class="t"><b>聴き手のゆらぎ</b><span>ごくわずかに頭を動かしたように、位置を揺らします。</span></div><button class="tog" id="ditherOn" aria-pressed="false" aria-label="ゆらぎ"></button></div>');
     if (M.extra === 'p21') add('<div class="msg" id="p21info"></div><div class="msg err" id="p21err" hidden></div>');
@@ -13407,6 +13494,7 @@ function renderMode() {
   }
   if (M.dither) $('ditherOn').setAttribute('aria-pressed', String(!!S.pro17_dither_on));
   if (MODE_PLUS[S.mode] && $('plusOn')) $('plusOn').setAttribute('aria-pressed', String(!!S[MODE_PLUS[S.mode][0]]));
+  if (MODE_VFM[S.mode] && $('vfmOn')) $('vfmOn').setAttribute('aria-pressed', String(!!S[MODE_VFM[S.mode][0]]));
   if (M.fdn) $('fdnOn').setAttribute('aria-pressed', String(!!S.fdn_enabled));
   if (M.extra === 'p21') renderWalls();
   if (M.extra === 'p23' && $('p23Src')) {
@@ -13463,6 +13551,7 @@ function modeResetKeys(mode) {
   if (M.dither) { ks.add('pro17_dither_on'); ks.add('pro17_dither_deg'); }
   if (M.dir) { ks.add('mat_dir_on'); ks.add('mat_dir_strength'); }
   if (MODE_PLUS[mode]) ks.add(MODE_PLUS[mode][0]);
+  if (MODE_VFM[mode]) ks.add(MODE_VFM[mode][0]);
   if (M.extra === 'hiend') { ks.add('hiend_class'); ks.add('hiend_live'); ks.add('hiend_faces2'); }
   if (M.extra === 'p23') { ks.add('p23_source'); ks.add('p23_protect'); }
   if (M.extra === 'room') for (const k of ['room_material', 'room_version', 'room_layout', 'wall_faces_6d', 'audience_absorb_low']) ks.add(k);   // the faces: deleted = the start values (null = 面ごとの材質を外した状態)
