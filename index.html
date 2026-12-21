@@ -819,7 +819,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       <button class="btn" id="eqPick">EQファイルを選ぶ</button>
       <button class="btn" id="eqClear">外す</button>
     </div>
-    <input type="file" id="eqFile" hidden>
+    <input type="file" id="eqFile" accept=".txt,text/plain" hidden>
     <canvas class="curve" id="eqCv" role="img" aria-label="EQの周波数特性"></canvas>
     <ul class="flt" id="eqFlt"></ul>
     <label class="chk"><input type="checkbox" id="eqPre" checked><span>プリアンプを使う<br><span class="hint" id="eqPreTxt">EQで持ち上げた分だけ音量を下げて、音割れを防ぎます。</span></span></label>
@@ -841,7 +841,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       <button class="btn" id="hrClear">外す</button>
       <a class="btn" id="hrEarLab" href="n1n2.html">耳の写真から作る</a>
     </div>
-    <input type="file" id="hrFile" hidden>
+    <input type="file" id="hrFile" accept=".txt,text/plain" hidden>
     <div class="row">
       <button class="btn small" id="hrSave">いまの HRTF をファイルに保存</button>
       <button class="btn small" id="hrLink">別の端末に送るリンクをコピー</button>
