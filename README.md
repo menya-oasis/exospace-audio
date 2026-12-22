@@ -38,8 +38,8 @@
 | 試験中 | AIR Lite | 0.9 |
 | | COUPLED 隣室 | 1.4 |
 | | Pro 23 恒常場 | 1.1 |
-| | FIELD | 1.4 |
-| | HI-END | 1.8 |
+| | FIELD | 0.7 |
+| | HI-END | 0.8 |
 | | AIR 9 | 1.1 |
 | その他 | Pro 10 v3 | 0.8 |
 | | Pro 12 v2 | 1.1 |
