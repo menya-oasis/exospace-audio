@@ -1,0 +1,184 @@
+/* wasm/exo_wk.c -> index.html の WK_B64
+   作り方: clang --target=wasm32 -O2 -msimd128 -mbulk-memory -ffp-contract=off -fno-math-errno -fno-trapping-math -nostdlib
+     -Wl,--no-entry -Wl,--export-dynamic -Wl,--import-memory -Wl,--strip-all -Wl,-z,stack-size=16384 -o exo_wk.wasm exo_wk.c
+   できた exo_wk.wasm を base64 にして、index.html の WK_B64 と入れ替えます。 */
+// ExoSpace Pro 20 / AIR 8: the hot loops (same sums as the JavaScript versions in index.html)
+#include <wasm_simd128.h>
+typedef double D; typedef v128_t V; typedef int I;
+#define X __attribute__((visibility("default")))
+#define R restrict
+#define N_ 128
+#define ld(p) wasm_v128_load(p)
+#define st(p,v) wasm_v128_store(p,v)
+#define sp wasm_f64x2_splat
+#define mk wasm_f64x2_make
+#define add wasm_f64x2_add
+#define sub wasm_f64x2_sub
+#define mul wasm_f64x2_mul
+static inline D flo(D x){return __builtin_floor(x);}
+static D sq(D x){return __builtin_sqrt(x);}
+// y += g * linear interpolation of the ring at pos ..
+static void tap(D*R y,const D*R b,I mask,D pos,D g,I n){
+  D f=flo(pos);D fr=pos-f;I i0=((I)(long long)f)&mask;D a=g*(1.0-fr),c=g*fr;
+  if(i0+n<=mask){const D*R q=b+i0;for(I i=0;i<n;i++)y[i]+=a*q[i]+c*q[i+1];}
+  else for(I i=0;i<n;i++)y[i]+=a*b[(i0+i)&mask]+c*b[(i0+i+1)&mask];
+}
+static void get(D*R y,const D*R b,I mask,I i0,I n){for(I i=0;i<n;i++)y[i]=b[(i0+i)&mask];}
+static void ap(D*R buf,I d,I t,D g,D*R x,I n){I q=t%d;for(I i=0;i<n;i++){D wd=buf[q],w=x[i]+g*wd;buf[q]=w;x[i]=-g*w+wd;if(++q==d)q=0;}}
+static D sin1(D p){ // sin(2 pi p), 0 <= p < 1
+  D s=1.0;if(p>=0.5){p-=0.5;s=-1.0;}if(p>0.25)p=0.5-p;D x=6.283185307179586477*p,z=x*x;
+  return s*x*(1.0+z*(-1.0/6+z*(1.0/120+z*(-1.0/5040+z*(1.0/362880+z*(-1.0/39916800+z*(1.0/6227020800.0+z*(-1.0/1307674368000.0+z*(1.0/355687428096000.0)))))))));
+}
+// 16-point Hadamard over a block, scaled by sc
+static void had(D (*W)[N_],I N,D sc){V q=sp(sc);
+  for(I j=0;j<16;j+=4)for(I i=0;i<N;i+=2){V a=ld(&W[j][i]),b=ld(&W[j+1][i]),c=ld(&W[j+2][i]),d=ld(&W[j+3][i]),e=add(a,b),f=sub(a,b),h=add(c,d),k=sub(c,d);st(&W[j][i],add(e,h));st(&W[j+1][i],add(f,k));st(&W[j+2][i],sub(e,h));st(&W[j+3][i],sub(f,k));}
+  for(I j=0;j<4;j++)for(I i=0;i<N;i+=2){V a=ld(&W[j][i]),b=ld(&W[j+4][i]),c=ld(&W[j+8][i]),d=ld(&W[j+12][i]),e=add(a,b),f=sub(a,b),h=add(c,d),k=sub(c,d);st(&W[j][i],mul(add(e,h),q));st(&W[j+4][i],mul(add(f,k),q));st(&W[j+8][i],mul(sub(e,h),q));st(&W[j+12][i],mul(sub(f,k),q));}
+}
+static void put(D*R b,I mask,I i0,const D*R y,I n){for(I i=0;i<n;i++)b[(i0+i)&mask]=y[i];}
+static D Z[16][N_];
+static D M[N_],SM[N_],SS[N_],OL[N_],OR[N_],FM[N_],FS[N_],WL[N_],WR[N_],XN[N_],XF[N_],eG[N_],lG[N_],aG[N_],lS[N_],xG[N_],XS[N_];
+static D Y[16][N_],W[16][N_],LM[5][N_],LL[5][N_],LR[5][N_],T2[6][N_],UG[6][N_];
+enum{IN_L,IN_R,OUT_L,OUT_R,WET_L,WET_R,SMB,SSB,SMMASK,HLB,HRB,HFMASK,LPST,ENVST,ERST,ERSS,APB,APLEN,APSTR,SPB,SPLEN,SPSTR,FDNB,FDNLEN,FDNDLY,FDNLP,LFOPH,LFOOFF,LFOD,UMLP,UMENV,UMG,DIRL,DIRR,DIRMASK,EXTST,GAIN,PRM,ERTAB,FDNGB,FDNA,LFOINC,AIRL,AIRR,UMALPHA,UMAF,UMAS,UMREL,PLUS,EIX,PIX,VON,V1,V2,VD1,VD2,VL,VS};
+#define DP(k) ((D*)p[k])
+#define IP(k) ((I*)p[k])
+static int par(int a){return __builtin_popcount(a)&1;}
+X void kernel(I*p,I n,I lc,I N){
+  const D*prm=DP(PRM);const I*P=IP(PIX);const I*E=IP(EIX);
+  enum{aSmooth,aLowM,aLowS,aHf,pPre,dThr,dSlope,apG,modD,aEf,aEs,aDa,aDr,smear,aFlp,umDepth,umThr,umSlope,umAtt,umSp,extD,nb0,nb1,na1,fb0,fb1,fa1,erG,lateG,airG,duckD,lateS,extG};
+#define Q(k) prm[P[k]]
+  D*sm=DP(SMB),*ss=DP(SSB);I mk_=p[SMMASK];D*g=DP(GAIN);const D*inL=DP(IN_L),*inR=DP(IN_R);
+  D*lpst=DP(LPST),*est=DP(ENVST);const I plus=p[PLUS];
+  {D a=Q(aSmooth),alm=Q(aLowM),als=Q(aLowS),thr=Q(dThr),slo=Q(dSlope),ef=Q(aEf),es=Q(aEs),da=Q(aDa),dr=Q(aDr);D lpM=lpst[0],lpS=lpst[1],envF=est[0],envS=est[1],duck=est[2];
+   I still=1;for(I k=0;k<7;k++)if(g[k]+a*(prm[k]-g[k])!=g[k])still=0;
+   for(I i=0;i<N;i++){if(!still)for(I k=0;k<7;k++)g[k]+=a*(prm[k]-g[k]);
+    eG[i]=g[P[erG]];lG[i]=g[P[lateG]];aG[i]=g[P[airG]];lS[i]=g[P[lateS]];xG[i]=g[P[extG]];
+    D xl=inL[i],xr=inR[i],m=.5*(xl+xr),s=.5*(xl-xr);M[i]=m;lpM+=alm*(m-lpM);lpS+=als*(s-lpS);D mh=m-lpM,sh=s-lpS,pw=mh*mh+sh*sh;envF+=ef*(pw-envF);envS+=es*(pw-envS);
+    D tt=(envF/(envS+1e-12)-thr)*slo;tt=tt<0?0:tt>1?1:tt;D tg=1.0-g[P[duckD]]*tt;duck+=(tg<duck?da:dr)*(tg-duck);SM[i]=mh*duck;SS[i]=sh*duck;sm[(n+i)&mk_]=SM[i];ss[(n+i)&mk_]=SS[i];}
+   lpst[0]=lpM;lpst[1]=lpS;est[0]=envF;est[1]=envS;est[2]=duck;}
+  for(I i=0;i<N;i++)OL[i]=OR[i]=0;
+  enum{DN,DF,TP,PC,PC2,TP2,AW,NB0,NB1,NA1,FB0,FB1,FA1,GN,GF,GS,SIDE};
+  D*er=DP(ERST),*ers=DP(ERSS);
+  for(I k=0;k<18;k++){const D*t=DP(ERTAB)+k*17;
+#define T(k) t[E[k]]
+    D dn=T(DN),df=T(DF),tp=T(TP),pc=T(PC),nrm=1.0;I in0=n-(I)dn;get(XN,sm,mk_,in0,N);for(I i=0;i<N;i++)XF[i]=0;tap(XF,sm,mk_,n-df,1.0,N);
+    if(pc>0){D pc2=T(PC2);tap(XN,sm,mk_,n-dn-tp,pc,N);tap(XF,sm,mk_,n-df-tp,pc,N);
+      if(pc2>0){D tp2=T(TP2),pp=pc*pc2;nrm=1.0/((1.0+pc)*(1.0+pc2));tap(XN,sm,mk_,n-dn-tp2,pc2,N);tap(XN,sm,mk_,n-dn-tp-tp2,pp,N);tap(XF,sm,mk_,n-df-tp2,pc2,N);tap(XF,sm,mk_,n-df-tp-tp2,pp,N);}
+      else nrm=1.0/(1.0+pc);}
+    D aw=T(AW),gs=T(GS);V b0=mk(T(NB0),T(FB0)),b1=mk(T(NB1),T(FB1)),a1=mk(T(NA1),T(FA1)),gg=mk(T(GN),T(GF)),vaw=sp(aw),vn=sp(nrm);D*e=er+6*k;V s0=mk(e[0],e[1]),s2=mk(e[2],e[4]),s3=mk(e[3],e[5]);
+    I right=T(SIDE)>0;D*on=right?OR:OL,*of=right?OL:OR;D sg=right?-1.0:1.0;get(XS,ss,mk_,in0,N);
+    if(plus){D z=ers[k];for(I i=0;i<N;i++){z+=aw*(XS[i]*gs-z);XS[i]=z*sg;}ers[k]=z;}else{D q=gs*sg;for(I i=0;i<N;i++)XS[i]*=q;}
+    for(I i=0;i<N;i++){V x=mul(mk(XN[i],XF[i]),vn);s0=add(s0,mul(vaw,sub(x,s0)));V y=sub(add(mul(b0,s0),mul(b1,s2)),mul(a1,s3));s2=s0;s3=y;y=mul(y,gg);on[i]+=wasm_f64x2_extract_lane(y,0)+XS[i];of[i]+=wasm_f64x2_extract_lane(y,1)-XS[i];}
+    e[0]=wasm_f64x2_extract_lane(s0,0);e[1]=wasm_f64x2_extract_lane(s0,1);e[2]=e[0];e[4]=e[1];e[3]=wasm_f64x2_extract_lane(s3,0);e[5]=wasm_f64x2_extract_lane(s3,1);}
+  for(I i=0;i<N;i++){OL[i]*=eG[i];OR[i]*=eG[i];}
+  if(Q(smear)>0)for(I j=0;j<4;j++)ap(DP(SPB)+j*p[SPSTR],IP(SPLEN)[j],n,Q(smear),j<2?OL:OR,N);
+  I pre=(I)Q(pPre);get(FM,sm,mk_,n-pre,N);get(FS,ss,mk_,n-pre,N);
+  for(I j=0;j<8;j++)ap(DP(APB)+j*p[APSTR],IP(APLEN)[j],n,Q(apG),j<4?FM:FS,N);
+  I L=p[FDNLEN],fm=L-1;const I von=p[VON];D*fb=DP(FDNB),*dly=DP(FDNDLY),*flp=DP(FDNLP),*ph=DP(LFOPH),*off=DP(LFOOFF),*ld_=DP(LFOD);const D*gb=DP(FDNGB),*ga=DP(FDNA),*inc=DP(LFOINC);D af=Q(aFlp),md=Q(modD);
+  for(I i0=0;i0<N;){I h=(lc+i0)&15,i1=i0+16-h;if(i1>N)i1=N;
+    if(h==0)for(I j=0;j<16;j++){ph[j]+=inc[j]*16;ph[j]-=flo(ph[j]);D v=md*sin1(ph[j]);if(plus)ld_[j]=(v-off[j])/16;else{off[j]=v;ld_[j]=0;}}
+    for(I j=0;j<16;j++){const D*R r=fb+j*L;D lp=flp[j],A=gb[j],B=ga[j];D*R y=Y[j];
+      if(plus){D o=off[j],d=ld_[j];for(I i=i0;i<i1;i++){o+=d;D rd=n+i-(dly[j]+o),f=flo(rd),fr=rd-f;I q=(I)(long long)f;D c0=-fr*(fr-1)*(fr-2)*(1.0/6),c1=(fr+1)*(fr-1)*(fr-2)*.5,c2=-(fr+1)*fr*(fr-2)*.5,c3=(fr+1)*fr*(fr-1)*(1.0/6);
+          D v=c0*r[(q-1)&fm]+c1*r[q&fm]+c2*r[(q+1)&fm]+c3*r[(q+2)&fm];lp+=af*(v-lp);y[i]=A*v+B*lp;}off[j]=o;}
+      else{D rd=n+i0-(dly[j]+off[j]),f=flo(rd),fr=rd-f;I q=((I)(long long)f-1)&fm;D c0=-fr*(fr-1)*(fr-2)*(1.0/6),c1=(fr+1)*(fr-1)*(fr-2)*.5,c2=-(fr+1)*fr*(fr-2)*.5,c3=(fr+1)*fr*(fr-1)*(1.0/6);I m=i1-i0;D v[16];
+        if(q+m+3<=L){const D*R b=r+q;for(I i=0;i<m;i++)v[i]=c0*b[i]+c1*b[i+1]+c2*b[i+2]+c3*b[i+3];}else for(I i=0;i<m;i++)v[i]=c0*r[(q+i)&fm]+c1*r[(q+i+1)&fm]+c2*r[(q+i+2)&fm]+c3*r[(q+i+3)&fm];
+        for(I i=0;i<m;i++){lp+=af*(v[i]-lp);y[i0+i]=A*v[i]+B*lp;}}
+      flp[j]=lp;}
+    i0=i1;}
+  // 16-point Hadamard over the block (two samples at a time), outputs = rows 5 / 6, send = rows 3 / 10
+  for(I i=0;i<N;i++){WL[i]=WR[i]=0;}
+  for(I j=0;j<16;j++){D a=par(5&j)?-.25:.25,b=par(6&j)?-.25:.25;const D*R y=Y[j];for(I i=0;i<N;i++){WL[i]+=a*y[i];WR[i]+=b*y[i];}}
+  for(I j=0;j<16;j+=4)for(I i=0;i<N;i+=2){V a=ld(&Y[j][i]),b=ld(&Y[j+1][i]),c=ld(&Y[j+2][i]),d=ld(&Y[j+3][i]),e=add(a,b),f=sub(a,b),h=add(c,d),k=sub(c,d);st(&W[j][i],add(e,h));st(&W[j+1][i],add(f,k));st(&W[j+2][i],sub(e,h));st(&W[j+3][i],sub(f,k));}
+  V qr=sp(.25);
+  for(I i=0;i<N;i++){D a=.25*FM[i],b=.25*(lS[i]*FS[i]);XN[i]=(a+b)*lG[i];XF[i]=(a-b)*lG[i];}
+  for(I j=0;j<4;j++){for(I i=0;i<N;i+=2){V a=ld(&W[j][i]),b=ld(&W[j+4][i]),c=ld(&W[j+8][i]),d=ld(&W[j+12][i]),e=add(a,b),f=sub(a,b),h=add(c,d),k=sub(c,d);st(&W[j][i],mul(add(e,h),qr));st(&W[j+4][i],mul(add(f,k),qr));st(&W[j+8][i],mul(sub(e,h),qr));st(&W[j+12][i],mul(sub(f,k),qr));}}
+  if(von){ // the velvet feedback matrix instead (H, delays, H, delays, H), blended while it is switched; VS = {mix, target, step}, von - 1 = its clock
+    D*vs=DP(VS);I vl=p[VL],vm=vl-1,t=von-1;for(I j=0;j<16;j++)for(I i=0;i<N;i++)Z[j][i]=Y[j][i];had(Z,N,.25);
+    for(I c=0;c<2;c++){D*b=c?DP(V2):DP(V1);const I*d=c?IP(VD2):IP(VD1);for(I j=0;j<16;j++){put(b+j*vl,vm,t,Z[j],N);get(Z[j],b+j*vl,vm,t-d[j],N);}had(Z,N,.25);}
+    D m=vs[0];if(m==1.0&&vs[1]==1.0){for(I j=0;j<16;j++)for(I i=0;i<N;i++)W[j][i]=Z[j][i];}
+    else{for(I i=0;i<N;i++){if(m<vs[1]){m+=vs[2];m=m<1?m:1;}else if(m>vs[1]){m-=vs[2];m=m>0?m:0;}for(I j=0;j<16;j++)W[j][i]=m*Z[j][i]+(1.0-m)*W[j][i];}vs[0]=m;
+      if(m==0.0)for(I k=0;k<16*vl;k++)DP(V1)[k]=DP(V2)[k]=0;}
+  }
+  for(I j=0;j<16;j++){I s3=par(3&j),s10=par(10&j);const D*R q=s3==s10?XN:XF;D s=s3?-1.0:1.0;D*R r=fb+j*L;const D*R w=W[j];for(I i=0;i<N;i++)r[(n+i)&fm]=w[i]+(s*q[i]+(((n+i)&1)?1e-18:-1e-18));}
+  {D a=Q(aHf),hm=lpst[2],hs=lpst[3];D*hl=DP(HLB),*hr=DP(HRB);I m=p[HFMASK];
+   for(I i=0;i<N;i++){hm+=a*(SM[i]-hm);hs+=a*(SS[i]-hs);D u=SM[i]-hm,v=SS[i]-hs;hl[(n+i)&m]=u+v;hr[(n+i)&m]=u-v;}lpst[2]=hm;lpst[3]=hs;
+   for(I i=0;i<N;i++)XN[i]=XF[i]=0;const D*al=DP(AIRL),*ar=DP(AIRR);
+   for(I k=0;k<28;k++)for(I c=0;c<2;c++){const D*a=c?ar:al;const D*R b=c?hr:hl;D*R y=c?XF:XN;I i0=(n-(I)a[2*k])&m;D gk=a[2*k+1];if(i0+N-1<=m){const D*R q=b+i0;for(I i=0;i<N;i++)y[i]+=gk*q[i];}else for(I i=0;i<N;i++)y[i]+=gk*b[(i0+i)&m];}
+   for(I i=0;i<N;i++){WL[i]+=XN[i]*aG[i];WR[i]+=XF[i]*aG[i];}}
+  if(Q(umDepth)>0){D dep=Q(umDepth),thr=Q(umThr),slo=Q(umSlope),att=Q(umAtt),s1=Q(umSp),s2=s1*s1;D*lp=DP(UMLP),*en=DP(UMENV),*ug=DP(UMG);
+   for(I j=0;j<5;j++){D a=DP(UMALPHA)[j],l0=lp[j];V v=mk(lp[5+j],lp[10+j]),va=sp(a);for(I i=0;i<N;i++){l0+=a*(M[i]-l0);v=add(v,mul(va,sub(mk(WL[i],WR[i]),v)));LM[j][i]=l0;LL[j][i]=wasm_f64x2_extract_lane(v,0);LR[j][i]=wasm_f64x2_extract_lane(v,1);}lp[j]=l0;lp[5+j]=wasm_f64x2_extract_lane(v,0);lp[10+j]=wasm_f64x2_extract_lane(v,1);}
+   for(I j=0;j<6;j++){D fa=DP(UMAF)[j],sa=DP(UMAS)[j],re=DP(UMREL)[j],e0=en[2*j],e1=en[2*j+1],gg=ug[j];const D*a=j<5?LM[j]:M;
+     for(I i=0;i<N;i++){D bd=a[i]-(j>0?LM[j-1][i]:0.0),q=bd*bd;e0+=fa*(q-e0);e1+=sa*(q-e1);XN[i]=e0;XF[i]=e1;}
+     for(I i=0;i<N;i++){D t=(XN[i]/(XF[i]+1e-14)-thr)*slo;t=t<0?0:t;T2[j][i]=t>1?1:t;}
+     for(I i=0;i<N;i++){D te=T2[j][i];if(j>0){D r=s1*T2[j-1][i];te=r>te?r:te;}if(j>1){D r=s2*T2[j-2][i];te=r>te?r:te;}D tg=1.0-dep*te;gg+=(tg<gg?att:re)*(tg-gg);UG[j][i]=gg;}
+     en[2*j]=e0;en[2*j+1]=e1;ug[j]=gg;}
+   for(I i=0;i<N;i++){D gl=UG[5][i];WL[i]*=gl;WR[i]*=gl;}
+   for(I j=0;j<5;j++)for(I i=0;i<N;i++){D dg=UG[j][i]-UG[j+1][i];WL[i]+=dg*LL[j][i];WR[i]+=dg*LR[j][i];}}
+  {D*dl=DP(DIRL),*dr=DP(DIRR),*x=DP(EXTST);I m=p[DIRMASK];D ed=Q(extD),n0=Q(nb0),n1=Q(nb1),q1=Q(na1),f0=Q(fb0),f1=Q(fb1),g1=Q(fa1);D*oL=DP(OUT_L),*oR=DP(OUT_R),*wL=DP(WET_L),*wR=DP(WET_R);D z=n-ed,f=flo(z),fr=z-f;I b=(I)(long long)f;
+   for(I i=0;i<N;i++){D xl=inL[i],xr=inR[i];dl[(n+i)&m]=xl;dr[(n+i)&m]=xr;D nl=n0*xl+n1*x[0]-q1*x[1];x[0]=xl;x[1]=nl;D nr=n0*xr+n1*x[2]-q1*x[3];x[2]=xr;x[3]=nr;
+    D dx=dl[(b+i)&m]*(1-fr)+dl[(b+i+1)&m]*fr,dy=dr[(b+i)&m]*(1-fr)+dr[(b+i+1)&m]*fr;D fl=f0*dy+f1*x[4]-g1*x[5];x[4]=dy;x[5]=fl;D f2=f0*dx+f1*x[6]-g1*x[7];x[6]=dx;x[7]=f2;D ol=xl,or=xr,e=xG[i];
+    if(e>1e-9){D nr_=1.0/sq(.5*(1+e)*(1+e)+.5*(1+e*e));ol=(xl+e*(nl-xl)+e*fl)*nr_;or=(xr+e*(nr-xr)+e*f2)*nr_;}
+    oL[i]=ol+OL[i];oR[i]=or+OR[i];wL[i]=WL[i];wR[i]=WR[i];}}
+}
+// late-field coherence FIR, first partition: rings of 2B
+X void coh(const D*hm,const D*hs,D*rm,D*rs,D*c0,D*c1,const D*t0,const D*t1,I pos,I r,I hb,const D*wl,const D*wr,D*oL,D*oR,I n){
+  for(I i=0;i<n;i++){D m=.5*(wl[i]+wr[i]),s=.5*(wl[i]-wr[i]);rm[pos]=rm[pos+128]=m;rs[pos]=rs[pos+128]=s;c0[r+i]=m;c1[r+i]=s;const D*a=rm+pos+128,*b=rs+pos+128;
+    V x0=sp(0),x1=x0,y0=x0,y1=x0;I k=0;for(;k+3<hb;k+=4){V u=ld(a-k-1),v=ld(a-k-3),p=ld(b-k-1),q=ld(b-k-3);
+      x0=add(x0,mul(ld(hm+k),wasm_i64x2_shuffle(u,u,1,0)));x1=add(x1,mul(ld(hm+k+2),wasm_i64x2_shuffle(v,v,1,0)));y0=add(y0,mul(ld(hs+k),wasm_i64x2_shuffle(p,p,1,0)));y1=add(y1,mul(ld(hs+k+2),wasm_i64x2_shuffle(q,q,1,0)));}
+    x0=add(x0,x1);y0=add(y0,y1);D ym=t0[r+i]+wasm_f64x2_extract_lane(x0,0)+wasm_f64x2_extract_lane(x0,1),ys=t1[r+i]+wasm_f64x2_extract_lane(y0,0)+wasm_f64x2_extract_lane(y0,1);
+    for(;k<hb;k++){ym+=hm[k]*a[-k];ys+=hs[k]*b[-k];}
+    oL[i]+=ym+ys;oR[i]+=ym-ys;if(++pos==128)pos=0;}
+}
+// one virtual speaker: shared sections -> ring -> two delays -> the ears' own sections side by side
+static D tA[1024],tB[1024];
+X void speaker(const D*x,I n,const D*cs,I cr,D*cz,D*ring,I mask,I S,D dl0,D dl1,D dr0,D dr1,const D*es,I er_,D*ez,D gain,D*oL,D*oR){
+  for(I i=0;i<n;i++)tA[i]=x[i];
+  for(I s=0;s<cr;s++){const D*c=cs+6*s;D z0=cz[2*s],z1=cz[2*s+1];for(I i=0;i<n;i++){D v=tA[i],o=c[0]*v+z0;z0=c[1]*v-c[4]*o+z1;z1=c[2]*v-c[5]*o;tA[i]=o;}cz[2*s]=z0;cz[2*s+1]=z1;}
+  for(I i=0;i<n;i++)ring[(S+i)&mask]=tA[i];
+  for(I e=0;e<2;e++){D d0=e?dr0:dl0,d1=e?dr1:dl1;D*R y=e?tB:tA;
+    if(d0==d1){D q=-(d0+2.0),q0=flo(q),f=q-q0;D cm=-f*(f-1)*(f-2)*(1.0/6),c0=(f+1)*(f-1)*(f-2)*.5,c1=-(f+1)*f*(f-2)*.5,c2=(f+1)*f*(f-1)*(1.0/6);I b=(S+(I)q0-1)&mask;
+      if(b+n+2<=mask){const D*R r=ring+b;for(I i=0;i<n;i++)y[i]=cm*r[i]+c0*r[i+1]+c1*r[i+2]+c2*r[i+3];}else for(I i=0;i<n;i++)y[i]=cm*ring[(b+i)&mask]+c0*ring[(b+i+1)&mask]+c1*ring[(b+i+2)&mask]+c2*ring[(b+i+3)&mask];}
+    else for(I i=0;i<n;i++){D d=d0+(d1-d0)*((i+1)/(D)n)+2.0,q=i-d,q0=flo(q),f=q-q0;I b=S+(I)q0;D cm=-f*(f-1)*(f-2)*(1.0/6),c0=(f+1)*(f-1)*(f-2)*.5,c1=-(f+1)*f*(f-2)*.5,c2=(f+1)*f*(f-1)*(1.0/6);y[i]=cm*ring[(b-1)&mask]+c0*ring[b&mask]+c1*ring[(b+1)&mask]+c2*ring[(b+2)&mask];}}
+  I s=0;
+#define SEC(k,v,o) V o=add(mul(c##k##0,v),z##k##0);z##k##0=add(sub(mul(c##k##1,v),mul(c##k##4,o)),z##k##1);z##k##1=sub(mul(c##k##2,v),mul(c##k##5,o));
+#define LDS(k) const D*q##k=es+12*(s+k);V c##k##0=ld(q##k),c##k##1=ld(q##k+2),c##k##2=ld(q##k+4),c##k##4=ld(q##k+8),c##k##5=ld(q##k+10),z##k##0=ld(ez+4*(s+k)),z##k##1=ld(ez+4*(s+k)+2);
+#define STS(k) st(ez+4*(s+k),z##k##0);st(ez+4*(s+k)+2,z##k##1);
+  for(;s+3<=er_;s+=3){LDS(0)LDS(1)LDS(2)for(I i=0;i<n;i++){V v=mk(tA[i],tB[i]);SEC(0,v,a)SEC(1,a,b)SEC(2,b,c)tA[i]=wasm_f64x2_extract_lane(c,0);tB[i]=wasm_f64x2_extract_lane(c,1);}STS(0)STS(1)STS(2)}
+  for(;s+2<=er_;s+=2){LDS(0)LDS(1)for(I i=0;i<n;i++){V v=mk(tA[i],tB[i]);SEC(0,v,a)SEC(1,a,b)tA[i]=wasm_f64x2_extract_lane(b,0);tB[i]=wasm_f64x2_extract_lane(b,1);}STS(0)STS(1)}
+  for(;s<er_;s++){LDS(0)for(I i=0;i<n;i++){V v=mk(tA[i],tB[i]);SEC(0,v,a)tA[i]=wasm_f64x2_extract_lane(a,0);tB[i]=wasm_f64x2_extract_lane(a,1);}STS(0)}
+  for(I i=0;i<n;i++){oL[i]+=gain*tA[i];oR[i]+=gain*tB[i];}
+}
+// complex FFT, two radix-2 stages per pass; tw: for q = 1 (2), 4 .. : w1r[q] w1i[q] w2r[q] w2i[q] w3r[q] w3i[q]
+X void fft(D*R re,D*R im,I n,const I*rev,const D*tw,I inv){
+  for(I i=0;i<n;i++){I j=rev[i];if(i<j){D t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t;}}
+  I q=1;if(__builtin_ctz(n)&1){for(I i=0;i<n;i+=2){D ar=re[i],ai=im[i],br=re[i+1],bi=im[i+1];re[i]=ar+br;im[i]=ai+bi;re[i+1]=ar-br;im[i+1]=ai-bi;}q=2;}
+  D sg=inv?-1.0:1.0;V vs=sp(sg);
+  for(;q<n;q*=4){const D*w1r=tw,*w1i=tw+q,*w2r=tw+2*q,*w2i=tw+3*q,*w3r=tw+4*q,*w3i=tw+5*q;tw+=6*q;
+    for(I a=0;a<n;a+=4*q){D*r0=re+a,*r1=r0+q,*r2=r1+q,*r3=r2+q,*i0=im+a,*i1=i0+q,*i2=i1+q,*i3=i2+q;
+      if(q==1){D x0=r0[0],y0=i0[0],x1=r1[0],y1=i1[0],x2=r2[0],y2=i2[0],x3=r3[0],y3=i3[0],pr=x0+x1,pi=y0+y1,mr=x0-x1,mi=y0-y1,sr=x2+x3,si=y2+y3,dr=sg*(x2-x3),di=sg*(y2-y3);r0[0]=pr+sr;i0[0]=pi+si;r1[0]=mr+di;i1[0]=mi-dr;r2[0]=pr-sr;i2[0]=pi-si;r3[0]=mr-di;i3[0]=mi+dr;continue;}
+      for(I k=0;k<q;k+=2){V a1=ld(w1r+k),b1=mul(vs,ld(w1i+k)),a2=ld(w2r+k),b2=mul(vs,ld(w2i+k)),a3=ld(w3r+k),b3=mul(vs,ld(w3i+k));
+        V x0=ld(r0+k),y0=ld(i0+k),ar=ld(r1+k),ai=ld(i1+k),br=ld(r2+k),bi=ld(i2+k),cr=ld(r3+k),ci=ld(i3+k);
+        V x1=sub(mul(ar,a2),mul(ai,b2)),y1=add(mul(ar,b2),mul(ai,a2)),x2=sub(mul(br,a1),mul(bi,b1)),y2=add(mul(br,b1),mul(bi,a1)),x3=sub(mul(cr,a3),mul(ci,b3)),y3=add(mul(cr,b3),mul(ci,a3));
+        V pr=add(x0,x1),pi=add(y0,y1),mr=sub(x0,x1),mi=sub(y0,y1),sr=add(x2,x3),si=add(y2,y3),dr=mul(vs,sub(x2,x3)),di=mul(vs,sub(y2,y3));
+        st(r0+k,add(pr,sr));st(i0+k,add(pi,si));st(r1+k,add(mr,di));st(i1+k,sub(mi,dr));st(r2+k,sub(pr,sr));st(i2+k,sub(pi,si));st(r3+k,sub(mr,di));st(i3+k,add(mi,dr));}}}
+}
+static D E_[2048],T_[1024],pwP;
+X D*powE(void){return E_;} X D*powT(void){return T_;} X void powSet(D p){pwP=p;}
+static inline D pw(D x){union{D d;unsigned long long u;}v;v.d=x;I e=v.u>>52,i=(v.u>>42)&1023;v.u=(v.u&0xfffffffffffffULL)|0x3ff0000000000000ULL;D c=1.0+(i+.5)/1024,r=(v.d-c)/c;return E_[e]*T_[i]*(1.0+pwP*r*(1.0+.5*r*(pwP-1.0)*(1.0+r*(pwP-2.0)*(1.0/3))));}
+static void sm3(D*a,I nb){D p=a[0];for(I k=1;k<nb-1;k++){D c=a[k];a[k]=.25*p+.5*c+.25*a[k+1];p=c;}}
+static D ka[4097],kbr[4097],kbi[4097],kcr[4097],kci[4097],kd[4097],gv_[4097],pl[4097],pr_[4097],pv[4097],wg[4097],s0_[4097],s1_[4097],A0r[4097],A0i[4097],A1r[4097],A1i[4097],Dlr[4097],Dli[4097],Drr[4097],Dri[4097];
+// the split of one frame: zr / zi = spectrum of L + iR in, components out (ambience L / R: c6..c9, centre: c4, c5)
+X void split(const D*R zr,const D*R zi,I N,D*R S0,D*R S1,D*R S2,D*R Si,const D*R lg,D a,D gam,D guard,D flo_,D ctr,D*R c4,D*R c5,D*R c6,D*R c7,D*R c8,D*R c9,D*R xlr,D*R xli,D*R xrr,D*R xri){
+  I nb=N/2+1;D b1=1.0-a;
+  for(I k=0;k<nb;k++){I k2=(N-k)&(N-1);D Zr=zr[k],Zi=zi[k],Wr=zr[k2],Wi=zi[k2];xlr[k]=.5*(Zr+Wr);xli[k]=.5*(Zi-Wi);xrr[k]=.5*(Zi+Wi);xri[k]=-.5*(Zr-Wr);}
+  for(I k=0;k<nb;k++){D lr=xlr[k],li=xli[k],rr=xrr[k],ri=xri[k],p1=lr*lr+li*li,p2=rr*rr+ri*ri;pl[k]=p1;pr_[k]=p2;pv[k]=S0[k]+S1[k];S0[k]=a*S0[k]+b1*p1;S1[k]=a*S1[k]+b1*p2;S2[k]=a*S2[k]+b1*(lr*rr+li*ri);Si[k]=a*Si[k]+b1*(li*rr-lr*ri);}
+  for(I k=0;k<nb;k++){D L=S0[k],Rr=S1[k],cr=S2[k],ci=Si[k],cl=cr*cr+ci*ci,mn=L<Rr?L:Rr;D sa=.5*((L+Rr)-sq((L-Rr)*(L-Rr)+4.0*cl));sa=sa>0?sa:0;sa=sa<.98*mn?sa:.98*mn;D det=L*Rr-cl;det=det>1e-20?det:1e-20;D q=sa/det;ka[k]=q*Rr;kbr[k]=-q*cr;kbi[k]=-q*ci;kcr[k]=-q*cr;kci[k]=q*ci;kd[k]=q*L;}
+  if(gam>0)for(I k=0;k<nb;k++){D u=ka[k]>1e-6?ka[k]:1e-6,v=kd[k]>1e-6?kd[k]:1e-6,kl=pw(u),kr=pw(v);kl=kl<4?kl:4;kr=kr<4?kr:4;ka[k]*=kl;kbr[k]*=kl;kbi[k]*=kl;kcr[k]*=kr;kci[k]*=kr;kd[k]*=kr;}
+  if(guard>0)for(I k=0;k<nb;k++){D t=((pl[k]+pr_[k])/(pv[k]+1e-20)-1.5)*.5;t=t<0?0:t;t=t>1?1:t;gv_[k]=lg[k]*(1.0-t*guard);}else for(I k=0;k<nb;k++)gv_[k]=lg[k];
+  sm3(ka,nb);sm3(kbr,nb);sm3(kbi,nb);sm3(kcr,nb);sm3(kci,nb);sm3(kd,nb);D fl=1.0-flo_;
+  for(I k=0;k<nb;k++){D g=gv_[k];D ar=(ka[k]*xlr[k]+kbr[k]*xrr[k]-kbi[k]*xri[k])*g,ai=(ka[k]*xli[k]+kbr[k]*xri[k]+kbi[k]*xrr[k])*g,br=(kcr[k]*xlr[k]-kci[k]*xli[k]+kd[k]*xrr[k])*g,bi=(kcr[k]*xli[k]+kci[k]*xlr[k]+kd[k]*xri[k])*g;
+    A0r[k]=ar;A0i[k]=ai;A1r[k]=br;A1i[k]=bi;D m0=sq(ar*ar+ai*ai),m1=sq(br*br+bi*bi);m0=m0>1e-30?m0:1e-30;m1=m1>1e-30?m1:1e-30;D g0=fl*sq(pl[k])/m0,g1=fl*sq(pr_[k])/m1;s0_[k]=g0<1?g0:1;s1_[k]=g1<1?g1:1;}
+  sm3(s0_,nb);sm3(s1_,nb);
+  for(I k=0;k<nb;k++){D ar=A0r[k]*s0_[k],ai=A0i[k]*s0_[k],br=A1r[k]*s1_[k],bi=A1i[k]*s1_[k];c6[k]=ar;c7[k]=ai;c8[k]=br;c9[k]=bi;D p=xlr[k]-ar,q=xli[k]-ai,r=xrr[k]-br,s=xri[k]-bi;Dlr[k]=p+r;Dli[k]=q+s;D v=2.0*(p*r+q*s)/(p*p+q*q+r*r+s*s+1e-30);v=v>0?v:0;v=v<1?v:1;wg[k]=v*v;}
+  sm3(wg,nb);for(I k=0;k<nb;k++){D s=ctr*wg[k]*.5;c4[k]=s*Dlr[k];c5[k]=s*Dli[k];}
+}
+extern unsigned char __heap_base;X I heap(void){return (I)&__heap_base;}
