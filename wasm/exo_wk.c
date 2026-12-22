@@ -42,6 +42,24 @@ enum{IN_L,IN_R,OUT_L,OUT_R,WET_L,WET_R,SMB,SSB,SMMASK,HLB,HRB,HFMASK,LPST,ENVST,
 #define DP(k) ((D*)p[k])
 #define IP(k) ((I*)p[k])
 static int par(int a){return __builtin_popcount(a)&1;}
+// Y -> outputs WL / WR, the lines' next inputs into fb (q: the VFM's table, von - 1 its clock)
+static void mix16(I n,I N,D*fb,I L,I von,const I*q){I fm=L-1;
+  // 16-point Hadamard over the block (two samples at a time), outputs = rows 5 / 6, send = rows 3 / 10
+  for(I i=0;i<N;i++){WL[i]=WR[i]=0;}
+  for(I j=0;j<16;j++){D a=par(5&j)?-.25:.25,b=par(6&j)?-.25:.25;const D*R y=Y[j];for(I i=0;i<N;i++){WL[i]+=a*y[i];WR[i]+=b*y[i];}}
+  for(I j=0;j<16;j+=4)for(I i=0;i<N;i+=2){V a=ld(&Y[j][i]),b=ld(&Y[j+1][i]),c=ld(&Y[j+2][i]),d=ld(&Y[j+3][i]),e=add(a,b),f=sub(a,b),h=add(c,d),k=sub(c,d);st(&W[j][i],add(e,h));st(&W[j+1][i],add(f,k));st(&W[j+2][i],sub(e,h));st(&W[j+3][i],sub(f,k));}
+  V qr=sp(.25);
+  for(I i=0;i<N;i++){D a=.25*FM[i],b=.25*(lS[i]*FS[i]);XN[i]=(a+b)*lG[i];XF[i]=(a-b)*lG[i];}
+  for(I j=0;j<4;j++){for(I i=0;i<N;i+=2){V a=ld(&W[j][i]),b=ld(&W[j+4][i]),c=ld(&W[j+8][i]),d=ld(&W[j+12][i]),e=add(a,b),f=sub(a,b),h=add(c,d),k=sub(c,d);st(&W[j][i],mul(add(e,h),qr));st(&W[j+4][i],mul(add(f,k),qr));st(&W[j+8][i],mul(sub(e,h),qr));st(&W[j+12][i],mul(sub(f,k),qr));}}
+  if(von){ // the velvet feedback matrix instead (H, delays, H, delays, H), blended while it is switched; VS = {mix, target, step}, von - 1 = its clock
+    D*vs=(D*)q[5];I vl=q[4],vm=vl-1,t=von-1;for(I j=0;j<16;j++)for(I i=0;i<N;i++)Z[j][i]=Y[j][i];had(Z,N,.25);
+    for(I c=0;c<2;c++){D*b=c?(D*)q[1]:(D*)q[0];const I*d=c?(I*)q[3]:(I*)q[2];for(I j=0;j<16;j++){put(b+j*vl,vm,t,Z[j],N);get(Z[j],b+j*vl,vm,t-d[j],N);}had(Z,N,.25);}
+    D m=vs[0];if(m==1.0&&vs[1]==1.0){for(I j=0;j<16;j++)for(I i=0;i<N;i++)W[j][i]=Z[j][i];}
+    else{for(I i=0;i<N;i++){if(m<vs[1]){m+=vs[2];m=m<1?m:1;}else if(m>vs[1]){m-=vs[2];m=m>0?m:0;}for(I j=0;j<16;j++)W[j][i]=m*Z[j][i]+(1.0-m)*W[j][i];}vs[0]=m;
+      if(m==0.0)for(I k=0;k<16*vl;k++)((D*)q[0])[k]=((D*)q[1])[k]=0;}
+  }
+  for(I j=0;j<16;j++){I s3=par(3&j),s10=par(10&j);const D*R u=s3==s10?XN:XF;D s=s3?-1.0:1.0;D*R r=fb+j*L;const D*R w=W[j];for(I i=0;i<N;i++)r[(n+i)&fm]=w[i]+(s*u[i]+(((n+i)&1)?1e-18:-1e-18));}
+}
 X void kernel(I*p,I n,I lc,I N){
   const D*prm=DP(PRM);const I*P=IP(PIX);const I*E=IP(EIX);
   enum{aSmooth,aLowM,aLowS,aHf,pPre,dThr,dSlope,apG,modD,aEf,aEs,aDa,aDr,smear,aFlp,umDepth,umThr,umSlope,umAtt,umSp,extD,nb0,nb1,na1,fb0,fb1,fa1,erG,lateG,airG,duckD,lateS,extG};
@@ -84,21 +102,7 @@ X void kernel(I*p,I n,I lc,I N){
         for(I i=0;i<m;i++){lp+=af*(v[i]-lp);y[i0+i]=A*v[i]+B*lp;}}
       flp[j]=lp;}
     i0=i1;}
-  // 16-point Hadamard over the block (two samples at a time), outputs = rows 5 / 6, send = rows 3 / 10
-  for(I i=0;i<N;i++){WL[i]=WR[i]=0;}
-  for(I j=0;j<16;j++){D a=par(5&j)?-.25:.25,b=par(6&j)?-.25:.25;const D*R y=Y[j];for(I i=0;i<N;i++){WL[i]+=a*y[i];WR[i]+=b*y[i];}}
-  for(I j=0;j<16;j+=4)for(I i=0;i<N;i+=2){V a=ld(&Y[j][i]),b=ld(&Y[j+1][i]),c=ld(&Y[j+2][i]),d=ld(&Y[j+3][i]),e=add(a,b),f=sub(a,b),h=add(c,d),k=sub(c,d);st(&W[j][i],add(e,h));st(&W[j+1][i],add(f,k));st(&W[j+2][i],sub(e,h));st(&W[j+3][i],sub(f,k));}
-  V qr=sp(.25);
-  for(I i=0;i<N;i++){D a=.25*FM[i],b=.25*(lS[i]*FS[i]);XN[i]=(a+b)*lG[i];XF[i]=(a-b)*lG[i];}
-  for(I j=0;j<4;j++){for(I i=0;i<N;i+=2){V a=ld(&W[j][i]),b=ld(&W[j+4][i]),c=ld(&W[j+8][i]),d=ld(&W[j+12][i]),e=add(a,b),f=sub(a,b),h=add(c,d),k=sub(c,d);st(&W[j][i],mul(add(e,h),qr));st(&W[j+4][i],mul(add(f,k),qr));st(&W[j+8][i],mul(sub(e,h),qr));st(&W[j+12][i],mul(sub(f,k),qr));}}
-  if(von){ // the velvet feedback matrix instead (H, delays, H, delays, H), blended while it is switched; VS = {mix, target, step}, von - 1 = its clock
-    D*vs=DP(VS);I vl=p[VL],vm=vl-1,t=von-1;for(I j=0;j<16;j++)for(I i=0;i<N;i++)Z[j][i]=Y[j][i];had(Z,N,.25);
-    for(I c=0;c<2;c++){D*b=c?DP(V2):DP(V1);const I*d=c?IP(VD2):IP(VD1);for(I j=0;j<16;j++){put(b+j*vl,vm,t,Z[j],N);get(Z[j],b+j*vl,vm,t-d[j],N);}had(Z,N,.25);}
-    D m=vs[0];if(m==1.0&&vs[1]==1.0){for(I j=0;j<16;j++)for(I i=0;i<N;i++)W[j][i]=Z[j][i];}
-    else{for(I i=0;i<N;i++){if(m<vs[1]){m+=vs[2];m=m<1?m:1;}else if(m>vs[1]){m-=vs[2];m=m>0?m:0;}for(I j=0;j<16;j++)W[j][i]=m*Z[j][i]+(1.0-m)*W[j][i];}vs[0]=m;
-      if(m==0.0)for(I k=0;k<16*vl;k++)DP(V1)[k]=DP(V2)[k]=0;}
-  }
-  for(I j=0;j<16;j++){I s3=par(3&j),s10=par(10&j);const D*R q=s3==s10?XN:XF;D s=s3?-1.0:1.0;D*R r=fb+j*L;const D*R w=W[j];for(I i=0;i<N;i++)r[(n+i)&fm]=w[i]+(s*q[i]+(((n+i)&1)?1e-18:-1e-18));}
+  mix16(n,N,fb,L,von,von?p+V1:0);
   {D a=Q(aHf),hm=lpst[2],hs=lpst[3];D*hl=DP(HLB),*hr=DP(HRB);I m=p[HFMASK];
    for(I i=0;i<N;i++){hm+=a*(SM[i]-hm);hs+=a*(SS[i]-hs);D u=SM[i]-hm,v=SS[i]-hs;hl[(n+i)&m]=u+v;hr[(n+i)&m]=u-v;}lpst[2]=hm;lpst[3]=hs;
    for(I i=0;i<N;i++)XN[i]=XF[i]=0;const D*al=DP(AIRL),*ar=DP(AIRR);
@@ -130,7 +134,7 @@ X void coh(const D*hm,const D*hs,D*rm,D*rs,D*c0,D*c1,const D*t0,const D*t1,I pos
 }
 // one virtual speaker: shared sections -> ring -> two delays -> the ears' own sections side by side
 static D tA[1024],tB[1024];
-X void speaker(const D*x,I n,const D*cs,I cr,D*cz,D*ring,I mask,I S,D dl0,D dl1,D dr0,D dr1,const D*es,I er_,D*ez,D gain,D*oL,D*oR){
+X void speaker(const D*x,I n,const D*cs,I cr,D*cz,D*ring,I mask,I S,D dl0,D dl1,D dr0,D dr1,const D*es,I er_,D*ez,D*gn,D*oL,D*oR){
   for(I i=0;i<n;i++)tA[i]=x[i];
   for(I s=0;s<cr;s++){const D*c=cs+6*s;D z0=cz[2*s],z1=cz[2*s+1];for(I i=0;i<n;i++){D v=tA[i],o=c[0]*v+z0;z0=c[1]*v-c[4]*o+z1;z1=c[2]*v-c[5]*o;tA[i]=o;}cz[2*s]=z0;cz[2*s+1]=z1;}
   for(I i=0;i<n;i++)ring[(S+i)&mask]=tA[i];
@@ -145,7 +149,8 @@ X void speaker(const D*x,I n,const D*cs,I cr,D*cz,D*ring,I mask,I S,D dl0,D dl1,
   for(;s+3<=er_;s+=3){LDS(0)LDS(1)LDS(2)for(I i=0;i<n;i++){V v=mk(tA[i],tB[i]);SEC(0,v,a)SEC(1,a,b)SEC(2,b,c)tA[i]=wasm_f64x2_extract_lane(c,0);tB[i]=wasm_f64x2_extract_lane(c,1);}STS(0)STS(1)STS(2)}
   for(;s+2<=er_;s+=2){LDS(0)LDS(1)for(I i=0;i<n;i++){V v=mk(tA[i],tB[i]);SEC(0,v,a)SEC(1,a,b)tA[i]=wasm_f64x2_extract_lane(b,0);tB[i]=wasm_f64x2_extract_lane(b,1);}STS(0)STS(1)}
   for(;s<er_;s++){LDS(0)for(I i=0;i<n;i++){V v=mk(tA[i],tB[i]);SEC(0,v,a)tA[i]=wasm_f64x2_extract_lane(a,0);tB[i]=wasm_f64x2_extract_lane(a,1);}STS(0)}
-  for(I i=0;i<n;i++){oL[i]+=gain*tA[i];oR[i]+=gain*tB[i];}
+  D g=gn[0],t=gn[1];if(g==t)for(I i=0;i<n;i++){oL[i]+=g*tA[i];oR[i]+=g*tB[i];}
+  else{D at=t<0?-t:t;for(I i=0;i<n;i++){if(g!=t){g+=(t-g)*.01;D e=t-g;if((e<0?-e:e)<1e-9*at+1e-30)g=t;}oL[i]+=g*tA[i];oR[i]+=g*tB[i];}gn[0]=g;}
 }
 // complex FFT, two radix-2 stages per pass; tw: for q = 1 (2), 4 .. : w1r[q] w1i[q] w2r[q] w2i[q] w3r[q] w3i[q]
 X void fft(D*R re,D*R im,I n,const I*rev,const D*tw,I inv){
@@ -182,3 +187,106 @@ X void split(const D*R zr,const D*R zi,I N,D*R S0,D*R S1,D*R S2,D*R Si,const D*R
   sm3(wg,nb);for(I k=0;k<nb;k++){D s=ctr*wg[k]*.5;c4[k]=s*Dlr[k];c5[k]=s*Dli[k];}
 }
 extern unsigned char __heap_base;X I heap(void){return (I)&__heap_base;}
+
+// ---- partitioned convolution (RoomConv)
+X void bitrev(D*R re,D*R im,I n,const I*rev){for(I i=0;i<n;i++){I j=rev[i];if(i<j){D t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t;}}}
+// one pass of fft(): size q -> 4q (or the first radix-2 stage, q = 0), groups a0..a1, twiddles k0..k1
+X void pass(D*R re,D*R im,I q,const D*tw,I inv,I a0,I a1,I k0,I k1){
+  if(q==0){for(I i=a0;i<a1;i+=2){D ar=re[i],ai=im[i],br=re[i+1],bi=im[i+1];re[i]=ar+br;im[i]=ai+bi;re[i+1]=ar-br;im[i+1]=ai-bi;}return;}
+  D sg=inv?-1.0:1.0;V vs=sp(sg);const D*w1r=tw,*w1i=tw+q,*w2r=tw+2*q,*w2i=tw+3*q,*w3r=tw+4*q,*w3i=tw+5*q;
+  for(I a=a0;a<a1;a+=4*q){D*r0=re+a,*r1=r0+q,*r2=r1+q,*r3=r2+q,*i0=im+a,*i1=i0+q,*i2=i1+q,*i3=i2+q;
+    if(q==1){D x0=r0[0],y0=i0[0],x1=r1[0],y1=i1[0],x2=r2[0],y2=i2[0],x3=r3[0],y3=i3[0],pr=x0+x1,pi=y0+y1,mr=x0-x1,mi=y0-y1,sr=x2+x3,si=y2+y3,dr=sg*(x2-x3),di=sg*(y2-y3);r0[0]=pr+sr;i0[0]=pi+si;r1[0]=mr+di;i1[0]=mi-dr;r2[0]=pr-sr;i2[0]=pi-si;r3[0]=mr-di;i3[0]=mi+dr;continue;}
+    for(I k=k0;k<k1;k+=2){V a1=ld(w1r+k),b1=mul(vs,ld(w1i+k)),a2=ld(w2r+k),b2=mul(vs,ld(w2i+k)),a3=ld(w3r+k),b3=mul(vs,ld(w3i+k));
+      V x0=ld(r0+k),y0=ld(i0+k),ar=ld(r1+k),ai=ld(i1+k),br=ld(r2+k),bi=ld(i2+k),cr=ld(r3+k),ci=ld(i3+k);
+      V x1=sub(mul(ar,a2),mul(ai,b2)),y1=add(mul(ar,b2),mul(ai,a2)),x2=sub(mul(br,a1),mul(bi,b1)),y2=add(mul(br,b1),mul(bi,a1)),x3=sub(mul(cr,a3),mul(ci,b3)),y3=add(mul(cr,b3),mul(ci,a3));
+      V pr=add(x0,x1),pi=add(y0,y1),mr=sub(x0,x1),mi=sub(y0,y1),sr=add(x2,x3),si=add(y2,y3),dr=mul(vs,sub(x2,x3)),di=mul(vs,sub(y2,y3));
+      st(r0+k,add(pr,sr));st(i0+k,add(pi,si));st(r1+k,add(mr,di));st(i1+k,sub(mi,dr));st(r2+k,sub(pr,sr));st(i2+k,sub(pi,si));st(r3+k,sub(mr,di));st(i3+k,add(mi,dr));}}
+}
+typedef float F;
+// spectrum of L + iR -> the two channels' spectra (32 bit, re im re im ..), sums cleared
+X void cfwd(const D*R zr,const D*R zi,I P,F*R xl,F*R xr,F*R yl,F*R yr){I M=2*P;
+  for(I k=0;k<=P;k++){I j=(M-k)&(M-1);D ar=zr[k],ai=zi[k],br=zr[j],bi=-zi[j];xl[2*k]=.5*(ar+br);xl[2*k+1]=.5*(ai+bi);xr[2*k]=.5*(ai-bi);xr[2*k+1]=-.5*(ar-br);}
+  for(I k=0;k<2*P+2;k++)yl[k]=yr[k]=0;}
+#define fl(p) wasm_v128_load(p)
+#define fa wasm_f32x4_add
+#define fm_ wasm_f32x4_mul
+#define SW(v) wasm_i32x4_shuffle(v,v,1,0,3,2)
+// partitions j0..j1-1; mode 0: 2 x 2, 1: no cross paths (EQ), 2: only the left input (the centre loudspeaker)
+X void cmac(const F*fd,const F*H,I head,I n,I P,I j0,I j1,F*yl,F*yr,I mode){
+  I K2=2*P+2;const V sgn=wasm_f32x4_make(-1,1,-1,1);
+  for(I j=j0;j<j1;j++){I sl=(head+j)%n;const F*xL=fd+sl*2*K2,*xR=xL+K2,*a=H+j*4*K2,*b=a+K2,*c=b+K2,*d=c+K2;
+    for(I k=0;k<2*P;k+=4){V x=fl(xL+k),xr=wasm_i32x4_shuffle(x,x,0,0,2,2),xi=fm_(wasm_i32x4_shuffle(x,x,1,1,3,3),sgn),h=fl(a+k),l=fl(yl+k),r=fl(yr+k);
+      l=fa(l,fa(fm_(xr,h),fm_(xi,SW(h))));
+      if(mode!=1){h=fl(b+k);r=fa(r,fa(fm_(xr,h),fm_(xi,SW(h))));}
+      if(mode!=2){x=fl(xR+k);xr=wasm_i32x4_shuffle(x,x,0,0,2,2);xi=fm_(wasm_i32x4_shuffle(x,x,1,1,3,3),sgn);h=fl(d+k);r=fa(r,fa(fm_(xr,h),fm_(xi,SW(h))));
+        if(mode==0){h=fl(c+k);l=fa(l,fa(fm_(xr,h),fm_(xi,SW(h))));}}
+      wasm_v128_store(yl+k,l);wasm_v128_store(yr+k,r);}
+    I k=2*P;D ar=xL[k],ai=xL[k+1],br=xR[k],bi=xR[k+1]; // the last bin
+    yl[k]+=ar*a[k]-ai*a[k+1];yl[k+1]+=ar*a[k+1]+ai*a[k];
+    if(mode!=1){yr[k]+=ar*b[k]-ai*b[k+1];yr[k+1]+=ar*b[k+1]+ai*b[k];}
+    if(mode!=2){yr[k]+=br*d[k]-bi*d[k+1];yr[k+1]+=br*d[k+1]+bi*d[k];}
+    if(mode==0){yl[k]+=br*c[k]-bi*c[k+1];yl[k+1]+=br*c[k+1]+bi*c[k];}}
+}
+X void cinv(const F*R yl,const F*R yr,I P,D*R zr,D*R zi){I M=2*P;
+  for(I k=0;k<=P;k++){D lr=yl[2*k],li=yl[2*k+1],rr=yr[2*k],ri=yr[2*k+1];zr[k]=lr-ri;zi[k]=li+rr;}
+  for(I k=1;k<P;k++){D lr=yl[2*k],li=yl[2*k+1],rr=yr[2*k],ri=yr[2*k+1];zr[M-k]=lr+ri;zi[M-k]=rr-li;}}
+X void cout(const D*R z,I P,D*R o){D s=1.0/(2*P);for(I i=0;i<P;i++)o[i]=z[P+i]*s;}
+// the centre loudspeaker's split (CenterUpmix): spectrum of L + iR -> C = g (L + R) / 2, half a spectrum in cr / ci
+static D g9[1025];
+X void csplit(const D*R zr,const D*R zi,I N,D*R pll,D*R prr,D*R pr_,D*R pi_,const D*R lo,D a,D str,D*R cr,D*R ci){I nb=N/2+1;D b=1.0-a;
+  for(I k=0;k<nb;k++){I j=(N-k)&(N-1);D ar=zr[k],ai=zi[k],br=zr[j],bi=zi[j],Lr=.5*(ar+br),Li=.5*(ai-bi),Rr=.5*(ai+bi),Ri=-.5*(ar-br);
+    pll[k]=a*pll[k]+b*(Lr*Lr+Li*Li);prr[k]=a*prr[k]+b*(Rr*Rr+Ri*Ri);pr_[k]=a*pr_[k]+b*(Lr*Rr+Li*Ri);pi_[k]=a*pi_[k]+b*(Li*Rr-Lr*Ri);cr[k]=Lr+Rr;ci[k]=Li+Ri;}
+  for(I k=0;k<nb;k++){D c=sq(pll[k]*prr[k]),u=pll[k]+prr[k],n=pr_[k]>0?pr_[k]:0,q=n/(c>1e-20?c:1e-20)*(2.0*c/(u>1e-20?u:1e-20));q=q>0?q:0;q=q<1?q:1;g9[k]=q*q;}
+  for(I k=0;k<nb;k++){D t=str*((k>0?g9[k-1]:0)+g9[k]+(k<nb-1?g9[k+1]:0))/3.0*lo[k];t=t>0?t:0;t=t<1?t:1;cr[k]*=.5*t;ci[k]*=.5*t;}
+  ci[0]=ci[nb-1]=0;}
+// ---- AIR 9: everything of Air9Pure._blk before the two convolutions (128 samples)
+enum{J_L,J_R,J_WL,J_WR,J_M,J_S,J_SM,J_SS,J_SMM,J_HL,J_HR,J_HFM,J_AP,J_APL,J_APS,J_FB,J_FL,J_DLY,J_LP,J_PH,J_OFF,J_LD,J_INC,J_GB,J_GA,J_ADL,J_AGL,J_ADR,J_AGR,J_ULP,J_UE,J_UG,J_UA,J_AF,J_AS,J_RE,J_ST,J_C,J_BQ,J_LAG,J_CLAG,J_CUB,J_VON,J_VT};
+static D exp1(D x){D t=1,s=1;for(I k=1;k<16;k++){t*=x/k;s+=t;}return s;}   // |x| < 0.6
+static inline D sbq(const D*c,D*z,D x){D y=c[0]*x+z[0];z[0]=c[1]*x-c[3]*y+z[1];z[1]=c[2]*x-c[4]*y;return y;}
+X void kernel9(I*p,I n,I lc){const I N=128;
+  const D*inL=DP(J_L),*inR=DP(J_R);D*sm=DP(J_SM),*ss=DP(J_SS),*s=DP(J_ST);const D*c=DP(J_C);I m_=p[J_SMM];
+  // s: lpM lpS hfM hfS envF envS duck | pL pR uDiff gain cnt rp maxLag | rL[32] rR[32]     c: see _wkSet
+  {D lpM=s[0],lpS=s[1],eF=s[4],eS=s[5],du=s[6];const D*bc=DP(J_BQ);D*bz=DP(J_BQ)+10,*cl=DP(J_CLAG),*rL=s+16,*rR=s+48;const I*lag=IP(J_LAG);D adapt=c[0];I cnt=(I)s[11],rp=(I)s[12],mx=(I)s[13];D*wl=DP(J_WL),*wr=DP(J_WR);
+   for(I i=0;i<N;i++){D xl=inL[i],xr=inR[i],m=.5*(xl+xr),d=.5*(xl-xr);lpM+=c[1]*(m-lpM);lpS+=c[2]*(d-lpS);D mh=m-lpM,sh=d-lpS,pw=mh*mh+sh*sh;eF+=c[3]*(pw-eF);eS+=c[4]*(pw-eS);
+     D tt=(eF/(eS+1e-12)-2.0)/3.0;tt=tt<0?0:tt>1?1:tt;D tg=1.0-c[5]*tt;du+=(tg<du?c[6]:c[7])*(tg-du);D ga=1.0;
+     if(adapt>1e-6){D f=sbq(bc+5,bz+2,sbq(bc,bz,xl)),h=sbq(bc+5,bz+6,sbq(bc,bz+4,xr));
+       if((cnt&3)==0){rL[rp]=f;rR[rp]=h;I cp=rp-mx;D a=rL[cp&31],b=rR[cp&31];
+         if(a*a+b*b>1e-6){s[7]+=c[8]*(a*a-s[7]);s[8]+=c[8]*(b*b-s[8]);D q=0;for(I k=0;k<5;k++){cl[k]+=c[8]*(a*rR[(cp-lag[k])&31]-cl[k]);D v=cl[k]<0?-cl[k]:cl[k];q=v>q?v:q;}
+           D w=s[7]-s[8],u=1.0-sq(w*w+4.0*q*q)/(s[7]+s[8]+1e-18);s[9]=u<0?0:u>1?1:u;}
+         rp=(rp+1)&31;D ex=(s[9]-.25)/.55;ex=ex<0?0:ex>1?1:ex;s[10]+=c[9]*(exp1(-4.5*adapt*ex/20.0*2.302585092994045684)-s[10]);}
+       cnt++;ga=s[10];}
+     D x=mh*du*ga,y=sh*du*ga;SM[i]=x;SS[i]=y;wl[i]=x+y;wr[i]=x-y;sm[(n+i)&m_]=x;ss[(n+i)&m_]=y;}
+   s[0]=lpM;s[1]=lpS;s[4]=eF;s[5]=eS;s[6]=du;s[11]=cnt&3;s[12]=rp;}
+  I pre=(I)c[10];get(FM,sm,m_,n-pre,N);get(FS,ss,m_,n-pre,N);
+  for(I j=0;j<8;j++)ap(DP(J_AP)+j*p[J_APS],IP(J_APL)[j],n,.55,j<4?FM:FS,N);
+  I L=p[J_FL],fm=L-1;D*fb=DP(J_FB),*dly=DP(J_DLY),*flp=DP(J_LP),*ph=DP(J_PH),*off=DP(J_OFF),*ldd=DP(J_LD);const D*gb=DP(J_GB),*ga=DP(J_GA),*inc=DP(J_INC);D af=c[11],md=c[12];
+  for(I i0=0;i0<N;){I h=(lc+i0)&15,i1=i0+16-h;if(i1>N)i1=N;
+    if(h==0)for(I j=0;j<16;j++){ph[j]+=inc[j]*16;ph[j]-=flo(ph[j]);ldd[j]=(md*sin1(ph[j])-off[j])/16;}
+    for(I j=0;j<16;j+=2){V o=ld(off+j),dd=ld(ldd+j),dl=ld(dly+j),lp=ld(flp+j),A=ld(gb+j),B=ld(ga+j),va=sp(af),one=sp(1),two=sp(2),hf=sp(.5),sx=sp(1.0/6);const D*r0=fb+j*L,*r1=r0+L;
+      for(I i=i0;i<i1;i++){o=add(o,dd);V rd=sub(sp(n+i),add(dl,o)),f=wasm_f64x2_floor(rd),fr=sub(rd,f);V qi=wasm_i32x4_trunc_sat_f64x2_zero(f);I a=wasm_i32x4_extract_lane(qi,0),b=wasm_i32x4_extract_lane(qi,1);V v;
+        if(p[J_CUB]){V f1=sub(fr,one),f2=sub(fr,two),fp=add(fr,one),t=mul(f1,f2),c0=mul(mul(wasm_f64x2_neg(fr),t),sx),c1=mul(mul(fp,t),hf),u=mul(fp,fr),c2=mul(mul(wasm_f64x2_neg(u),f2),hf),c3=mul(mul(u,f1),sx);
+          v=add(add(mul(c0,mk(r0[(a-1)&fm],r1[(b-1)&fm])),mul(c1,mk(r0[a&fm],r1[b&fm]))),add(mul(c2,mk(r0[(a+1)&fm],r1[(b+1)&fm])),mul(c3,mk(r0[(a+2)&fm],r1[(b+2)&fm]))));}
+        else v=add(mul(mk(r0[a&fm],r1[b&fm]),sub(one,fr)),mul(mk(r0[(a+1)&fm],r1[(b+1)&fm]),fr));
+        lp=add(lp,mul(va,sub(v,lp)));V y=add(mul(A,v),mul(B,lp));Y[j][i]=wasm_f64x2_extract_lane(y,0);Y[j+1][i]=wasm_f64x2_extract_lane(y,1);}
+      st(off+j,o);st(flp+j,lp);}
+    i0=i1;}
+  for(I i=0;i<N;i++){lS[i]=c[13];lG[i]=c[14];}
+  mix16(n,N,fb,L,p[J_VON],p+J_VT);
+  {D a=c[15],hm=s[2],hs=s[3];D*hl=DP(J_HL),*hr=DP(J_HR);I m=p[J_HFM];for(I i=0;i<N;i++){hm+=a*(SM[i]-hm);hs+=a*(SS[i]-hs);D u=SM[i]-hm,v=SS[i]-hs;hl[(n+i)&m]=u+v;hr[(n+i)&m]=u-v;}s[2]=hm;s[3]=hs;
+   for(I i=0;i<N;i++)XN[i]=XF[i]=0;
+   for(I k=0;k<28;k++)for(I e=0;e<2;e++){const D*R b=e?hr:hl;D*R y=e?XF:XN;I i0=(n-IP(e?J_ADR:J_ADL)[k])&m;D gk=DP(e?J_AGR:J_AGL)[k];if(i0+N-1<=m){const D*R q=b+i0;for(I i=0;i<N;i++)y[i]+=gk*q[i];}else for(I i=0;i<N;i++)y[i]+=gk*b[(i0+i)&m];}
+   for(I i=0;i<N;i++){WL[i]+=XN[i]*c[16];WR[i]+=XF[i]*c[16];}}
+  if(c[17]>0){D dep=c[17],s1=c[18],s2=s1*s1,att=c[19];D*lp=DP(J_ULP),*en=DP(J_UE),*ug=DP(J_UG);
+   for(I j=0;j<5;j++){V a=sp(DP(J_UA)[j]),x=ld(lp+4*j),w=ld(lp+4*j+2);for(I i=0;i<N;i++){x=add(x,mul(a,sub(mk(inL[i],inR[i]),x)));w=add(w,mul(a,sub(mk(WL[i],WR[i]),w)));if((i&3)==0){LM[j][i]=wasm_f64x2_extract_lane(x,0);LM[j][i+1]=wasm_f64x2_extract_lane(x,1);}LL[j][i]=wasm_f64x2_extract_lane(w,0);LR[j][i]=wasm_f64x2_extract_lane(w,1);}st(lp+4*j,x);st(lp+4*j+2,w);}
+   for(I i=0;i<N;i+=4){D pl_=0,pr2=0,r1=0,r2=0;
+     for(I j=0;j<6;j++){D a=j<5?LM[j][i]:inL[i],b=j<5?LM[j][i+1]:inR[i],u=a-pl_,v=b-pr2;pl_=a;pr2=b;D q=.5*(u*u+v*v);en[2*j]+=DP(J_AF)[j]*(q-en[2*j]);en[2*j+1]+=DP(J_AS)[j]*(q-en[2*j+1]);
+       D t=(en[2*j]/(en[2*j+1]+1e-14)-1.8)*.5;t=t<0?0:t>1?1:t;D te=t,w=s1*r1;te=w>te?w:te;w=s2*r2;te=w>te?w:te;r2=r1;r1=t;D tg=1.0-dep*te;ug[j]+=(tg<ug[j]?att:DP(J_RE)[j])*(tg-ug[j]);}
+     D g5=ug[5];for(I i2=i;i2<i+4;i2++){D y=g5*WL[i2],z=g5*WR[i2];for(I j=0;j<5;j++){D dg=ug[j]-ug[j+1];y+=dg*LL[j][i2];z+=dg*LR[j][i2];}WL[i2]=y;WR[i2]=z;}}}
+  D*mi=DP(J_M),*si=DP(J_S);for(I i=0;i<N;i++){mi[i]=.5*(WL[i]+WR[i]);si[i]=.5*(WL[i]-WR[i]);}
+}
+// AIR 9's coherence convolution: spectrum of (mid + i side) -> its delay line, times the filters, back to (YM + i YS)
+X void pcoh(D*R re,D*R im,F*fdl,const F*H,I fp,I P){const I N=256;F*x=fdl+fp*1024;
+  for(I k=0;k<N;k++){I j=(N-k)&255;x[k]=.5*(re[k]+re[j]);x[256+k]=.5*(im[k]-im[j]);x[512+k]=.5*(im[k]+im[j]);x[768+k]=-.5*(re[k]-re[j]);}
+  for(I k=0;k<N;k++)re[k]=im[k]=0;
+  for(I q=0;q<P;q++){const F*R y=fdl+((fp-q+P)%P)*1024,*R h=H+q*1024;for(I k=0;k<N;k++){D mr=y[k],mi=y[256+k],sr=y[512+k],si=y[768+k],a=h[k],b=h[256+k],c=h[512+k],d=h[768+k];re[k]+=a*mr-b*mi-(c*si+d*sr);im[k]+=a*mi+b*mr+(c*sr-d*si);}}
+}

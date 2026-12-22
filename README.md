@@ -31,23 +31,23 @@
 | | Pro 11 v4 | 1 |
 | | Pro 13 | 0.9 |
 | | Pro 14 v2 | 1.3 |
-| | Pro 22 | 3 |
+| | Pro 22 | 1 |
 | | AIR 8 | 1.3 |
-| | ROOM | 4 |
+| | ROOM | 1.1 |
 | | Pro 20 | 2.9 |
 | 試験中 | AIR Lite | 0.7 |
 | | COUPLED 隣室 | 1.5 |
 | | Pro 23 恒常場 | 1.6 |
-| | FIELD | 2.2 |
-| | HI-END | 2.3 |
-| | AIR 9 | 3.5 |
+| | FIELD | 1.5 |
+| | HI-END | 1.5 |
+| | AIR 9 | 1 |
 | その他 | Pro 10 v3 | 0.6 |
 | | Pro 12 v2 | 0.9 |
 | | Pro 21 | 1.2 |
 
-「残響をなめらかに (VFM・試験中)」のスイッチは、Pro 23・AIR Lite・FIELD・AIR 8・Pro 20・AIR 9 にあります。入れると、上の重さより 1 割前後増えます (AIR 8・Pro 20 はほとんど変わりません)。
+「残響をなめらかに (VFM・試験中)」のスイッチは、Pro 23・AIR Lite・FIELD・AIR 8・Pro 20・AIR 9 にあります。入れると、上の重さより 1 割前後増えます (AIR 8・AIR 9・Pro 20 はほとんど変わりません)。
 
-AIR 8 と Pro 20 の重い計算は WebAssembly (SIMD) で動きます (元のコード: `wasm/exo_wk.c`)。使えないブラウザでは、同じ計算の JavaScript 版に自動で切り替わります。
+AIR 8・AIR 9・Pro 20 と、部屋の畳み込み (ROOM・Pro 22・HI-END・FIELD) の重い計算は WebAssembly (SIMD) で動きます (元のコード: `wasm/exo_wk.c`)。使えないブラウザでは、同じ計算の JavaScript 版に自動で切り替わります。
 
 次の改良版 (試験中) の項目は、初期はオフです。切ると今までと同じ音です。
 
