@@ -497,3 +497,159 @@ X void eq2(const D*c,I rows,D*z,D*l,D*r,I n){static V a[1024];for(I i=0;i<n;i++)
 X void bpe(const D*c,D*z,const D*l,const D*r,D*bl,D*br,D*e,I n){V a=ld(z),b=ld(z+2),s=sp(0.0);D x=0;V p0=sp(c[0]),p1=sp(c[1]),p2=sp(c[2]),p4=sp(c[4]),p5=sp(c[5]);
   for(I i=0;i<n;i++){V v=mk(l[i],r[i]),o=add(mul(p0,v),a);a=add(sub(mul(p1,v),mul(p4,o)),b);b=sub(mul(p2,v),mul(p5,o));bl[i]=x0_(o);br[i]=x1_(o);s=add(s,mul(o,o));x+=x0_(o)*x1_(o);}
   st(z,a);st(z+2,b);e[0]=x0_(s);e[1]=x1_(s);e[2]=x;}
+
+// ---- Pro 11 v4 and Pro 21: high-pass, reflections, the 8-line reverb (Fdn)
+// one section (b0 b1 b2 a1 a2) on both channels; z = z1 L R, z2 L R
+X void hp2(const D*c,D*z,const D*xl,const D*xr,D*ol,D*or_,I n){V p1=ld(z),p2=ld(z+2);for(I i=0;i<n;i++){V in=mk(xl[i],xr[i]);BQ(c,p,o,in)ol[i]=x0_(o);or_[i]=x1_(o);}st(z,p1);st(z+2,p2);}
+// TapSet: T = m rows of 11: delay L (whole, fraction), delay R, one-pole L R, gain L R, early?, states L R
+X void taps(const D*hl,const D*hr,I mask,I wp,D*T,I m,D*eL,D*eR,D*lL,D*lR,I n){static D a[N_+2],b[N_+2];for(I i=0;i<n;i++)eL[i]=eR[i]=lL[i]=lR[i]=0;
+  for(I k=0;k<m;k++,T+=11){rtap(a,hl,mask,wp-(I)T[0],T[1],n);rtap(b,hr,mask,wp-(I)T[2],T[3],n);
+    if(T[4]>0){D q=1.0-T[4],z=T[9];for(I i=0;i<n;i++)a[i]=z=q*a[i]+T[4]*z;T[9]=z;}
+    if(T[5]>0){D q=1.0-T[5],z=T[10];for(I i=0;i<n;i++)b[i]=z=q*b[i]+T[5]*z;T[10]=z;}
+    D*y=T[8]!=0?eL:lL,*w=T[8]!=0?eR:lR;V g=sp(T[6]),h=sp(T[7]);for(I i=0;i<n;i+=2){st(y+i,add(ld(y+i),mul(ld(a+i),g)));st(w+i,add(ld(w+i),mul(ld(b+i),h)));}}
+}
+// VertTaps: T = m rows of 6 (delay L, R, gain, sections), c = the sections (5 each), z = their states (4 each) one after another
+X void vtaps(const D*hl,const D*hr,I mask,I wp,const D*T,I m,const D*c,D*z,D*oL,D*oR,I n){static D a[N_+2],b[N_+2];for(I i=0;i<n;i++)oL[i]=oR[i]=0;
+  for(I k=0;k<m;k++,T+=6){rtap(a,hl,mask,wp-(I)T[0],T[1],n);rtap(b,hr,mask,wp-(I)T[2],T[3],n);
+    for(I s=(I)T[5];s>0;s--,c+=5,z+=4){V p1=ld(z),p2=ld(z+2);for(I i=0;i<n;i++){V in=mk(a[i],b[i]);BQ(c,p,o,in)a[i]=x0_(o);b[i]=x1_(o);}st(z,p1);st(z+2,p2);}
+    for(I i=0;i<n;i++){oL[i]+=T[4]*a[i];oR[i]+=T[4]*b[i];}}
+}
+// Fdn.step for n samples. dl: 8 delays, ad / ap: the 8 all-pass delays and positions (left four, right four), G: gLo 8, gHi 8, xo, co, aLo, aHi, kLo, kHi; z: 8 line states, then mid / side
+X void fdn8(const D*xl,const D*xr,D*ol,D*or_,D*buf,I size,I ptr,const I*dl,D*ab,I as,const I*ad,I*ap_,const D*G,D*z,I n){
+  static D X2[2][N_+2],d[8][N_+2],f[8][N_+2],h[N_+2];
+  for(I c=0;c<2;c++){D*x=X2[c];const D*s=c?xr:xl;for(I i=0;i<n;i++)x[i]=s[i];for(I k=0;k<4;k++){I e=4*c+k,D_=ad[e],p=ap_[e];D*b=ab+e*as;for(I i=0;i<n;i++){D o=b[p],w=x[i]+0.55*o;b[p]=w;x[i]=-0.55*w+o;if(++p==D_)p=0;}ap_[e]=p;}}
+  D xo=G[16];V q=sp(1.0-xo),r=sp(xo);
+  for(I c=0;c<8;c+=2){const D*A=buf+c*size,*B=A+size;I p=ptr-dl[c],s=ptr-dl[c+1];if(p<0)p+=size;if(s<0)s+=size;V zz=ld(z+c),lo=ld(G+c),hi=ld(G+8+c);
+    for(I i=0;i<n;i++){V v=mk(A[p],B[s]);if(++p==size)p=0;if(++s==size)s=0;zz=add(mul(q,v),mul(r,zz));V y=add(mul(lo,zz),mul(hi,sub(v,zz)));d[c][i]=x0_(v);d[c+1][i]=x1_(v);f[c][i]=x0_(y);f[c+1][i]=x1_(y);}st(z+c,zz);}
+  for(I i=0;i<n;i+=2){V s=ld(f[0]+i);for(I c=1;c<8;c++)s=add(s,ld(f[c]+i));st(h+i,mul(sp(0.25),s));}
+  for(I c=0;c<8;c++){D*b=buf+c*size;const D*x=X2[c>>2];I p=ptr;for(I i=0;i<n;i++){b[p]=x[i]+f[c][i]-h[i];if(++p==size)p=0;}}
+  D co=G[17],c1=1.0-co,aL=G[18],aH=G[19],kL=G[20],kH=G[21],zm=z[8],zs=z[9];
+  for(I i=0;i<n;i++){D m=0.5*(d[0][i]+d[2][i]+d[4][i]+d[6][i]),s=0.5*(d[1][i]+d[3][i]+d[5][i]+d[7][i]);zm=c1*m+co*zm;zs=c1*s+co*zs;D mh=m-zm,sh=s-zs;ol[i]=kL*(zm+aL*zs)+kH*(mh+aH*sh);or_[i]=kL*(zm-aL*zs)+kH*(mh-aH*sh);}
+  z[8]=zm;z[9]=zs;
+}
+// Pro 21: the four bands of both feeds into the rings (each ring: four runs of `hist`)
+X void p21in(const D*c,D*z,const D*xl,const D*xr,D*r0,D*r1,I hist,I ptr,I n){I mask=hist-1;V a1=ld(z),a2=ld(z+2),b1=ld(z+4),b2=ld(z+6),d1=ld(z+8),d2=ld(z+10);
+  for(I i=0;i<n;i++){V x=mk(xl[i],xr[i]);BQ(c,a,u,x)BQ(c+5,b,v,x)BQ(c+10,d,w,x)V g=sub(v,u),h=sub(w,v),j=sub(x,w);I p=(ptr+i)&mask;
+    r0[p]=x0_(u);r1[p]=x1_(u);r0[hist+p]=x0_(g);r1[hist+p]=x1_(g);r0[2*hist+p]=x0_(h);r1[2*hist+p]=x1_(h);r0[3*hist+p]=x0_(j);r1[3*hist+p]=x1_(j);}
+  st(z,a1);st(z+2,a2);st(z+4,b1);st(z+6,b2);st(z+8,d1);st(z+10,d2);}
+// the band sum of one reflection at one ear; g = the band gains now (4) and at the end of the block (4)
+static void p21y(const D*r,I hist,I ptr,const D*g,D d0,D d1,D*Y,I n){static D A_[4100];D*A=A_+2;I mask=hist-1;
+  if(d0==d1&&g[0]==g[4]&&g[1]==g[5]&&g[2]==g[6]&&g[3]==g[7]){D d=d0<1.0?1.0:d0;I di=(I)d;D fr=d-di;V b0=sp(g[0]),b1=sp(g[1]),b2=sp(g[2]),b3=sp(g[3]);I q=(ptr-1-di)&mask;
+    if(q+n+2<=hist){const D*s=r+q;for(I i=0;i<=n;i+=2)st(A-1+i,add(add(add(mul(b0,ld(s+i)),mul(b1,ld(s+hist+i))),mul(b2,ld(s+2*hist+i))),mul(b3,ld(s+3*hist+i))));}
+    else for(I i=0;i<=n;i++){I p=(q+i)&mask;A[i-1]=g[0]*r[p]+g[1]*r[hist+p]+g[2]*r[2*hist+p]+g[3]*r[3*hist+p];}
+    V w=sp(1.0-fr),f=sp(fr);for(I i=0;i<n;i+=2)st(Y+i,add(mul(w,ld(A+i)),mul(f,ld(A+i-1))));}
+  else{D dd=d1-d0,e0=g[4]-g[0],e1=g[5]-g[1],e2=g[6]-g[2],e3=g[7]-g[3];for(I k=0;k<n;k++){D fb=(k+1)/(D)n,d=d0+dd*fb;if(d<1.0)d=1.0;I di=(I)d;D fr=d-di,w0=1.0-fr;I i0=(ptr+k-di)&mask,i1=(ptr+k-di-1)&mask;
+      Y[k]=(g[0]+e0*fb)*(r[i0]*w0+r[i1]*fr)+(g[1]+e1*fb)*(r[hist+i0]*w0+r[hist+i1]*fr)+(g[2]+e2*fb)*(r[2*hist+i0]*w0+r[2*hist+i1]*fr)+(g[3]+e3*fb)*(r[3*hist+i0]*w0+r[3*hist+i1]*fr);}}
+}
+// all reflections, added to oL / oR. T = m rows of 20: gains now 4, gains to 4, delays now L R, to L R, far ear, a, lf, hf, head-shadow states L R, loudspeaker, -
+// four at a time, so that the four head-shadow filters run side by side
+X void p21ev(const D*r0,const D*r1,I hist,I ptr,D*T,I m,D head,D*oL,D*oR,I n){static D Y[8][4100];
+  for(I e=0;e<m;e+=4){I c=m-e<4?m-e:4;D*z[4],*s[4],a[4],lf[4],hf[4];
+    for(I j=0;j<c;j++){D*t=T+20*(e+j);const D*r=t[18]!=0?r1:r0;for(I q=0;q<2;q++)p21y(r,hist,ptr,t,t[8+q],t[10+q],Y[2*j+q],n);I f=(I)t[12];z[j]=Y[2*j+f];s[j]=t+16+f;a[j]=t[13];lf[j]=t[14];hf[j]=t[15];}
+    if(head>0){for(I j=c;j<4;j++){static D no;z[j]=z[0];s[j]=&no;a[j]=0;lf[j]=hf[j]=0;}      // (missing ones: computed, not used)
+      V a0=mk(a[0],a[1]),a1=mk(a[2],a[3]),one=sp(1.0),i0=sub(one,a0),i1=sub(one,a1),l0=mk(lf[0],lf[1]),l1=mk(lf[2],lf[3]),h0=mk(hf[0],hf[1]),h1=mk(hf[2],hf[3]),s0=mk(*s[0],*s[1]),s1=mk(*s[2],*s[3]),hd=sp(head);
+      for(I k=0;k<n;k++){V y=mk(z[0][k],z[1][k]),w=mk(z[2][k],z[3][k]);s0=add(mul(a0,s0),mul(i0,y));s1=add(mul(a1,s1),mul(i1,w));
+        y=add(y,mul(hd,sub(add(mul(l0,s0),mul(h0,sub(y,s0))),y)));w=add(w,mul(hd,sub(add(mul(l1,s1),mul(h1,sub(w,s1))),w)));
+        if(c>3)z[3][k]=x1_(w);if(c>2)z[2][k]=x0_(w);if(c>1)z[1][k]=x1_(y);z[0][k]=x0_(y);}
+      *s[0]=x0_(s0);*s[1]=x1_(s0);*s[2]=x0_(s1);*s[3]=x1_(s1);}
+    for(I j=0;j<c;j++){const D*a_=Y[2*j],*b_=Y[2*j+1];for(I k=0;k<n;k+=2){st(oL+k,add(ld(oL+k),ld(a_+k)));st(oR+k,add(ld(oR+k),ld(b_+k)));}}}
+}
+
+// ---- COUPLED and Pro 23: early reflections with the head's shadow, all-pass chains, a gliding feedback network, three-band coherence
+// n values of a ring from i0 on: a pointer into the ring, or a copy where they wrap round
+static inline const D*rp(const D*b,I mask,I i0,D*tmp,I n){i0&=mask;if(i0+n<=mask+1)return b+i0;for(I i=0;i<n;i++)tmp[i]=b[(i0+i)&mask];return tmp;}
+static inline void wr2(D*b,I mask,I i0,const D*x,I n){for(I i=0;i<n;i++)b[(i0+i)&mask]=x[i];}
+// T = K rows of 8: delay near, far, gain near, far, shadow a, lf, hf, side (> 0: right); sh: K states
+static void ertaps(const D*bL,const D*bR,I mask,I id,const D*T,D*sh,I K,D*eL,D*eR,I n){D ta[N_],tb[N_];for(I i=0;i<n;i++)eL[i]=eR[i]=0;
+  for(I k=0;k<K;k++,T+=8){I rt=T[7]>0;const D*b=rt?bR:bL,*p=rp(b,mask,id-(I)T[0],ta,n),*f=rp(b,mask,id-(I)T[1],tb,n);D*N=rt?eR:eL,*F_=rt?eL:eR,g=T[2],h=T[3],a=T[4],a1=1-a,l=T[5],u=T[6],s=sh[k];
+    for(I i=0;i<n;i++)N[i]+=p[i]*g;for(I i=0;i<n;i++){D x=f[i];s=a*s+a1*x;F_[i]+=(l*s+u*(x-s))*h;}sh[k]=s;}}
+static void ap4(D*b,I st_,const I*len,D idx,D*x,I n){for(I j=0;j<4;j++){I d=len[j],q=(I)((long long)idx%d);D*c=b+j*st_;for(I i=0;i<n;i++){D wd=c[q],w=x[i]+0.55*wd;c[q]=w;x[i]=-0.55*w+wd;if(++q==d)q=0;}}}
+// K lines: read (some with a gliding delay), one-pole, two gains. mm: which glide a line has (-1 none); of / tg: glide now and its targets (rows of G, one per 16 samples)
+static void lines(const D*buf,I len,D idx,const I*dly,I K,const I*mm,I on,D*of,D*md,const D*tg,I G,const D*gb,const D*ga,D*lp,D aF,D(*y)[N_+2],I n){static D ta[N_+2],tb[N_+2];I mask=len-1,id=(I)(long long)idx;V a=sp(aF);
+  for(I j=0;j<K;j+=2){const D*v[2];for(I c=0;c<2;c++){const D*b=buf+(j+c)*len;D*o=c?tb:ta;I q=mm[j+c];
+      if(on&&q>=0){D w=of[q],m=md[q];const D*u=tg+q;for(I i=0;i<n;i++){if(((id+i)&15)==0){m=(*u-w)*0.0625;u+=G;}w+=m;D r=(idx+i)-dly[j+c]-w,f=flo(r),fr=r-f;I i0=(I)(long long)f;o[i]=b[i0&mask]*(1-fr)+b[(i0+1)&mask]*fr;}of[q]=w;md[q]=m;v[c]=o;}
+      else v[c]=rp(b,mask,id-dly[j+c],o,n);}
+    V l=ld(lp+j),g=ld(gb+j),h=ld(ga+j);const D*A=v[0],*B=v[1];D*R ya=y[j],*R yb=y[j+1];for(I i=0;i<n;i++){V x=mk(A[i],B[i]);l=add(l,mul(a,sub(x,l)));V o=add(mul(g,x),mul(h,l));ya[i]=x0_(o);yb[i]=x1_(o);}st(lp+j,l);}}
+static void had8t(D(*w)[N_+2],I n){for(I i=0;i<n;i+=2){V a=ld(w[0]+i),b=ld(w[1]+i),c=ld(w[2]+i),d=ld(w[3]+i),e=ld(w[4]+i),f=ld(w[5]+i),g=ld(w[6]+i),h=ld(w[7]+i),t;
+#define B2(p,q) t=p;p=add(t,q);q=sub(t,q);
+  B2(a,b)B2(c,d)B2(e,f)B2(g,h)B2(a,c)B2(b,d)B2(e,g)B2(f,h)B2(a,e)B2(b,f)B2(c,g)B2(d,h)
+  st(w[0]+i,a);st(w[1]+i,b);st(w[2]+i,c);st(w[3]+i,d);st(w[4]+i,e);st(w[5]+i,f);st(w[6]+i,g);st(w[7]+i,h);}}
+// U D2 U D1 U of 8 lines (Hadamard / sqrt 8 and short delays) over a block, in place
+static void vfmt(D(*w)[N_+2],D*v1,D*v2,I L,const I*d1,const I*d2,I id,I n){static D tmp[N_+2];I M=L-1;V nf=sp(0.35355339059327373);
+  for(I j=0;j<8;j++)for(I i=0;i<n;i+=2)st(w[j]+i,mul(ld(w[j]+i),nf));had8t(w,n);
+  for(I p=0;p<2;p++){D*v=p?v2:v1;const I*d=p?d2:d1;for(I j=0;j<8;j++){D*b=v+j*L;wr2(b,M,id,w[j],n);const D*x=rp(b,M,id-d[j],tmp,n);for(I i=0;i+1<n;i+=2)st(w[j]+i,mul(ld(x+i),nf));if(n&1)w[j][n-1]=x[n-1]*0.35355339059327373;}had8t(w,n);}}
+// three-band coherence of the wet pair: z = {cm1, cs1, cm2, cs2}, c = a1 a2 mLo mMid sLo sMid; out: M, S
+static inline V coh3(V w,V*z1,V*z2,const D*c){V x=mk(0.5*(x0_(w)+x1_(w)),0.5*(x0_(w)-x1_(w)));*z1=add(*z1,mul(sp(c[0]),sub(x,*z1)));*z2=add(*z2,mul(sp(c[1]),sub(x,*z2)));
+  return add(add(mul(mk(c[2],c[4]),*z1),mul(mk(c[3],c[5]),sub(*z2,*z1))),sub(x,*z2));}
+X void cpl(const I*t,const D*P,D*S,D idx,I n,I on){
+  static D sm[N_+2],ss[N_+2],eL[N_+2],eR[N_+2],fm[N_+2],fs[N_+2],y[16][N_+2],lL[N_+2],lR[N_+2],aL[N_+2],aR[N_+2],b1[N_+2],b2[N_+2];
+  const D*xl=TP(0),*xr=TP(1);D*ol=TP(2),*or_=TP(3);I id=(I)(long long)idx;
+  { D lM=S[0],lS=S[1],eF=S[2],eS=S[3],du=S[4],ad=P[7];D*d=S+32;I cn=(I)S[40];
+    for(I i=0;i<n;i++){D m=0.5*(xl[i]+xr[i]),s=0.5*(xl[i]-xr[i]);lM+=P[0]*(m-lM);lS+=P[1]*(s-lS);D mh=m-lM,sh=s-lS,pw=mh*mh+sh*sh;eF+=P[2]*(pw-eF);eS+=P[3]*(pw-eS);
+      D tt=(eF/(eS+1e-12)-2.0)*(1.0/3);tt=c01(tt);D tg=1-P[4]*tt;du+=(tg<du?P[5]:P[6])*(tg-du);D ga=1.0;
+      if(ad>1e-6){d[0]+=P[28]*(xl[i]-d[0]);d[2]+=P[29]*(xl[i]-d[2]);d[1]+=P[28]*(xr[i]-d[1]);d[3]+=P[29]*(xr[i]-d[3]);
+        if((cn++&7)==0){D f=d[2]-d[0],g=d[3]-d[1];if(f*f+g*g>1e-6){d[4]+=P[30]*(f*f-d[4]);d[5]+=P[30]*(g*g-d[5]);d[6]+=P[30]*(f*g-d[6]);D u=c01(1-hyp(d[4]-d[5],2*__builtin_fabs(d[6]))/(d[4]+d[5]+1e-18)),ex=c01((u-0.25)/0.55);d[7]+=P[31]*(p10((-4.5*ad*ex)/20)-d[7]);}}
+        ga=d[7];}
+      sm[i]=mh*du*ga;ss[i]=sh*du*ga;}
+    S[0]=lM;S[1]=lS;S[2]=eF;S[3]=eS;S[4]=du;S[40]=cn&7;}
+  { V w=ld(S+5),a=sp(P[8]);for(I i=0;i<n;i++){D sl=sm[i]+ss[i],sr=sm[i]-ss[i];w=add(w,mul(a,sub(mk(P[9]*sl+P[10]*sr,P[10]*sl+P[9]*sr),w)));b1[i]=x0_(w);b2[i]=x1_(w);}st(S+5,w);
+    wr2(TP(4),t[6],id,b1,n);wr2(TP(5),t[6],id,b2,n);ertaps(TP(4),TP(5),t[6],id,TP(7),TP(8),10,eL,eR,n);}
+  wr2(TP(9),t[11],id,sm,n);wr2(TP(10),t[11],id,ss,n);{const D*p=rp(TP(9),t[11],id-t[12],b1,n),*q=rp(TP(10),t[11],id-t[12],b2,n);for(I i=0;i<n;i++){fm[i]=p[i];fs[i]=q[i];}}
+  ap4(TP(13),t[14],(const I*)t[15],idx,fm,n);ap4(TP(13)+4*t[14],t[14],(const I*)t[15]+4,idx,fs,n);
+  D*buf=TP(16);I len=t[17],gm=len-1;const D*G=TP(19);lines(buf,len,idx,(const I*)t[18],16,(const I*)t[20],on,TP(21),TP(22),TP(23),8,G,G+16,TP(24),P[11],y,n);
+  const D*oA=G+32,*oB=G+40,*iM=G+48,*iS=G+56;
+  for(I i=0;i<n;i+=2){V a=sp(0.0),b=a;for(I j=0;j<8;j++){V v=ld(y[j]+i);a=add(a,mul(sp(oA[j]),v));b=add(b,mul(sp(oB[j]),v));}st(lL+i,a);st(lR+i,b);}
+  {const I*d1=(const I*)t[27],*d2=(const I*)t[28];I L=t[29];vfmt(y,TP(25),TP(26),L,d1,d2,id,n);vfmt(y+8,TP(25)+8*L,TP(26)+8*L,L,d1+8,d2+8,id,n);}
+  D cA=P[12],cB=P[13],lv=P[14],lS=P[15];
+  for(I k=0;k<8;k++){D*A=buf+k*len,*B=buf+(k+8)*len,ik=iS[k]*lS;for(I i=0;i<n;i++){I q=id+i,wp=q&gm;D ti=q&1?1e-18:-1e-18,q1=y[k][i],q2=y[k+8][i];A[wp]=(cB*q1-cA*q2)+(iM[k]*fm[i]+ik*fs[i])*lv+ti;B[wp]=(cA*q1+cB*q2)+ti;}}
+  { D hM=S[7],hS=S[8];for(I i=0;i<n;i++){hM+=P[16]*(sm[i]-hM);hS+=P[16]*(ss[i]-hS);D a=sm[i]-hM,b=ss[i]-hS;b1[i]=a+b;b2[i]=a-b;}S[7]=hM;S[8]=hS;I hm=t[32];wr2(TP(30),hm,id,b1,n);wr2(TP(31),hm,id,b2,n);
+    for(I i=0;i<n;i++)aL[i]=aR[i]=0;const D*T=TP(33);for(I k=0;k<12;k++,T+=4){const D*p=rp(TP(30),hm,id-(I)T[0],b1,n),*q=rp(TP(31),hm,id-(I)T[2],b2,n);D g=T[1],h=T[3];for(I i=0;i<n;i++)aL[i]+=g*p[i];for(I i=0;i<n;i++)aR[i]+=h*q[i];}}
+  V u1=ld(S+10),u2=ld(S+12),w1=ld(S+14),w2=ld(S+16),c1=ld(S+28),c2=ld(S+30),l=sp(P[17]),a1=sp(P[19]),a2=sp(P[20]);D*F_=S+18,*E=S+21,*g=S+24,dp=P[18];
+  for(I i=0;i<n;i++){V x=mk(xl[i],xr[i]),w=add(mk(lL[i],lR[i]),mul(mk(aL[i],aR[i]),l));
+    if(dp>0){u1=add(u1,mul(a1,sub(x,u1)));u2=add(u2,mul(a2,sub(x,u2)));w1=add(w1,mul(a1,sub(w,w1)));w2=add(w2,mul(a2,sub(w,w2)));
+      if((i&7)==0){V b[3]={u1,sub(u2,u1),sub(x,u2)};D r1=0;for(I j=0;j<3;j++){V q=mul(b[j],b[j]);D p=0.5*(x0_(q)+x1_(q));F_[j]+=P[32+j]*(p-F_[j]);E[j]+=P[35+j]*(p-E[j]);D t2=c01((F_[j]/(E[j]+1e-14)-1.8)*0.5),te=0.35*r1;if(t2>te)te=t2;r1=t2;D tg=1-dp*te;g[j]+=(tg<g[j]?P[21]:P[38+j])*(tg-g[j]);}}
+      w=add(add(mul(sp(g[2]),w),mul(sp(g[0]-g[1]),w1)),mul(sp(g[1]-g[2]),w2));}
+    V m=coh3(w,&c1,&c2,P+22);D M=x0_(m),Z=x1_(m);ol[i]=xl[i]+eL[i]+(M+Z);or_[i]=xr[i]+eR[i]+(M-Z);}
+  st(S+10,u1);st(S+12,u2);st(S+14,w1);st(S+16,w2);st(S+28,c1);st(S+30,c2);
+}
+// five complementary bands of both channels (one-poles a[4], states s: 4 pairs)
+static inline void bank5(const D*a,V*s,V x,V*b){V p=sp(0.0);for(I j=0;j<4;j++){s[j]=add(s[j],mul(sp(a[j]),sub(x,s[j])));b[j]=sub(s[j],p);p=s[j];}b[4]=sub(x,p);}
+// sums l*l, r*r, l*r per band (q: 5 + 5 + 5)
+X void bands5(const D*a,D*s,const D*l,const D*r,D*q,I n){V z[4],b[5],e[5];D x[5];for(I j=0;j<4;j++)z[j]=ld(s+2*j);for(I j=0;j<5;j++){e[j]=sp(0.0);x[j]=0;}
+  for(I i=0;i<n;i++){bank5(a,z,mk(l[i],r[i]),b);for(I j=0;j<5;j++){e[j]=add(e[j],mul(b[j],b[j]));x[j]+=x0_(b[j])*x1_(b[j]);}}
+  for(I j=0;j<4;j++)st(s+2*j,z[j]);for(I j=0;j<5;j++){q[j]=x0_(e[j]);q[5+j]=x1_(e[j]);q[10+j]=x[j];}}
+// Pro 23 up to the guard. Returns the largest attack ratio of bands 1..3
+X D p23(const I*t,const D*P,D*S,const D*tg_,D*q,D idx,I n,I vt){
+  static D cm[N_+2],eA[N_+2],eB[N_+2],cL[N_+2],cR[N_+2],eL[N_+2],eR[N_+2],gE[N_+2],gC[N_+2],pA[N_+2],pB[N_+2],y[8][N_+2],w[8][N_+2],hh[N_+2],mx[N_+2],lL[N_+2],lR[N_+2],b1[N_+2],b2[N_+2];
+  const D*xl=TP(0),*xr=TP(1);D*ol=TP(2),*or_=TP(3);I id=(I)(long long)idx,ml=t[4],rq=t[5];const I*lag=(const I*)t[6];D pk=0;
+  { V p1=ld(S),p2=ld(S+2),q1=ld(S+4),q2=ld(S+6),z[4],e[5],ms=ld(S+16),b[5];D rm=S[18],pL=S[19],pR=S[20],uD=S[21],e16=S[22],e2=S[23],mV=S[24],mM=S[25],mD=S[26];D*c=S+27,*rL=S+34,*rR=S+66,*aF=S+100,*aS=S+105,*dg=S+110,*cu=S+116,x[5];
+    for(I j=0;j<4;j++)z[j]=ld(S+8+2*j);for(I j=0;j<5;j++){e[j]=sp(0.0);x[j]=0;}
+    const D*T0=P+20;D gs=P[12],lp1L=S[32],lp1R=S[33],ac=P[13],cz0=S[122],cz1=S[123],cz2=S[124],cz3=S[125];const D*k0=P+40,*k1=P+45;
+    for(I i=0;i<n;i++){V in=mk(xl[i],xr[i]);D mid=0.5*(xl[i]+xr[i]),sd=0.5*(xl[i]-xr[i]);V m2=mk(mid,sd);ms=add(ms,mul(sp(P[11]),sub(mul(m2,m2),ms)));rm+=P[11]*(0.5*(xl[i]*xl[i]+xr[i]*xr[i])-rm);
+      BQ(P,p,u,in)BQ(P+5,q,f,u)
+      if(((id+i)&3)==0){rL[rq]=x0_(f);rR[rq]=x1_(f);I cp=rq-ml;D fl_=rL[cp&31],fr=rR[cp&31],pw=fl_*fl_+fr*fr;
+        if(pw>1e-7){pL+=P[14]*(fl_*fl_-pL);pR+=P[14]*(fr*fr-pR);D mxc=0;for(I k=0;k<5;k++){D v=fl_*rR[(cp-lag[k])&31];c[k]+=P[14]*(v-c[k]);D av=__builtin_fabs(c[k]);if(av>mxc)mxc=av;}
+          uD=c01(1.0-hyp(pL-pR,2*mxc)/(pL+pR+1e-18));D en=sq(0.5*pw);e16+=P[15]*(en-e16);e2+=P[16]*(en-e2);D be=e16-e2;mV+=P[17]*(be*be-mV);mM+=P[17]*(en-mM);mD=c01(sq(mV>0?mV:0)/(mM+1e-6));}
+        rq=(rq+1)&31;}
+      bank5(P+30,z,in,b);for(I j=1;j<5;j++){e[j]=add(e[j],mul(b[j],b[j]));x[j]+=x0_(b[j])*x1_(b[j]);}
+      for(I k=0;k<6;k++)cu[k]+=gs*(T0[k]-cu[k]);gE[i]=cu[0];gC[i]=cu[1];V sE=sp(0.0),sL=sE;
+      for(I j=0;j<5;j++){V v=mul(b[j],b[j]);D pw=0.5*(x0_(v)+x1_(v));aF[j]+=P[34]*(pw-aF[j]);aS[j]+=P[35]*(pw-aS[j]);D ra=aF[j]/(aS[j]+1e-12);if(j>=1&&j<=3&&ra>pk)pk=ra;D tr=c01((ra-2.0)/3.0),dt=1.0-P[36]*tr;dg[j]+=(dt<dg[j]?P[37]:P[38])*(dt-dg[j]);
+        if(j>=1){V d=mul(b[j],sp(dg[j]));sE=add(sE,mul(d,sp(j==4?0.55:1.0)));sL=add(sL,mul(d,sp(cu[1+j])));}}
+      D sa=x0_(sE),sb=x1_(sE);lp1L+=ac*((0.85*sa+0.15*sb)-lp1L);lp1R+=ac*((0.15*sa+0.85*sb)-lp1R);eA[i]=lp1L;eB[i]=lp1R;pA[i]=x0_(sL);pB[i]=x1_(sL);
+      D v=mid*dg[2],o=k0[0]*v+cz0;cz0=k0[1]*v-k0[3]*o+cz1;cz1=k0[2]*v-k0[4]*o;D r=k1[0]*o+cz2;cz2=k1[1]*o-k1[3]*r+cz3;cz3=k1[2]*o-k1[4]*r;cm[i]=r;}
+    st(S,p1);st(S+2,p2);st(S+4,q1);st(S+6,q2);for(I j=0;j<4;j++)st(S+8+2*j,z[j]);st(S+16,ms);S[18]=rm;S[19]=pL;S[20]=pR;S[21]=uD;S[22]=e16;S[23]=e2;S[24]=mV;S[25]=mM;S[26]=mD;S[32]=lp1L;S[33]=lp1R;S[122]=cz0;S[123]=cz1;S[124]=cz2;S[125]=cz3;((I*)t)[5]=rq;
+    for(I j=0;j<5;j++){q[j]=x0_(e[j]);q[5+j]=x1_(e[j]);q[10+j]=x[j];}}
+  D*cr=TP(7);wr2(cr,t[8],id,cm,n);ertaps(cr,cr,t[8],id,TP(9),TP(10),4,cL,cR,n);
+  wr2(TP(11),t[13],id,eA,n);wr2(TP(12),t[13],id,eB,n);ertaps(TP(11),TP(12),t[13],id,TP(14),TP(15),8,eL,eR,n);
+  wr2(TP(16),t[18],id,pA,n);wr2(TP(17),t[18],id,pB,n);{const D*p=rp(TP(16),t[18],id-t[19],b1,n),*r=rp(TP(17),t[18],id-t[19],b2,n);for(I i=0;i<n;i++){D a=p[i],b=r[i];pA[i]=0.5*(a+b);pB[i]=0.5*(a-b);}}
+  ap4(TP(20),t[21],(const I*)t[22],idx,pA,n);ap4(TP(20)+4*t[21],t[21],(const I*)t[22]+4,idx,pB,n);
+  D*buf=TP(23);I len=t[24],gm=len-1;const D*G=TP(26);lines(buf,len,idx,(const I*)t[25],8,(const I*)t[27],1,TP(28),TP(29),tg_,4,G,G+8,TP(30),P[39],y,n);
+  const D*iM=G+16,*iS=G+24,*oA=G+32,*oB=G+40;
+  for(I i=0;i<n;i+=2){V s=sp(0.0),a=s,b=s;for(I j=0;j<8;j++){V v=ld(y[j]+i);s=add(s,v);a=add(a,mul(sp(oA[j]),v));b=add(b,mul(sp(oB[j]),v));}st(hh+i,mul(sp(0.25),s));st(lL+i,a);st(lR+i,b);}
+  D m=S[126];I k=0;if(m!=0||vt){for(;k<n;){if(m!=vt){if(vt>m){m+=S[127];if(m>1)m=1;}else{m-=S[127];if(m<0)m=0;}}mx[k++]=m;if(m==0&&!vt)break;}
+    for(I j=0;j<8;j++)for(I i=0;i<k;i++)w[j][i]=y[j][i];vfmt(w,TP(31),TP(32),t[35],(const I*)t[33],(const I*)t[34],id,k);S[126]=m;if(m==0)for(I i=0;i<8*t[35];i++)TP(31)[i]=TP(32)[i]=0;}
+  for(I j=0;j<8;j++){D*b=buf+j*len;for(I i=0;i<n;i++){I u=id+i;D f=y[j][i]-hh[i];if(i<k)f=mx[i]==1?w[j][i]:mx[i]*w[j][i]+(1-mx[i])*f;b[u&gm]=f+(iM[j]*pA[i]+iS[j]*pB[i])+(u&1?1e-18:-1e-18);}}
+  V c1=ld(S+128),c2=ld(S+130);D nm=P[50];
+  for(I i=0;i<n;i++){V o=coh3(mk(lL[i],lR[i]),&c1,&c2,P+51);D M=x0_(o),Z=x1_(o);ol[i]=ol[i]+(cL[i]*nm)*gC[i]+eL[i]*gE[i]+(M+Z);or_[i]=or_[i]+(cR[i]*nm)*gC[i]+eR[i]*gE[i]+(M-Z);}
+  st(S+128,c1);st(S+130,c2);return pk;
+}
