@@ -290,3 +290,106 @@ X void pcoh(D*R re,D*R im,F*fdl,const F*H,I fp,I P){const I N=256;F*x=fdl+fp*102
   for(I k=0;k<N;k++)re[k]=im[k]=0;
   for(I q=0;q<P;q++){const F*R y=fdl+((fp-q+P)%P)*1024,*R h=H+q*1024;for(I k=0;k<N;k++){D mr=y[k],mi=y[256+k],sr=y[512+k],si=y[768+k],a=h[k],b=h[256+k],c=h[512+k],d=h[768+k];re[k]+=a*mr-b*mi-(c*si+d*sr);im[k]+=a*mi+b*mr+(c*sr-d*si);}}
 }
+
+// ---- Pro 14 v2 (reflections + late field), the tone filter of the wet part, the crossfeed. 32-bit roundings are where the JavaScript has them
+static inline V rnd(V v){return wasm_f64x2_promote_low_f32x4(wasm_f32x4_demote_f64x2_zero(v));}   // both lanes to 32 bit and back
+static inline V lf2(const F*p){return wasm_f64x2_promote_low_f32x4(wasm_v128_load64_zero(p));}
+// y (n values, rounded up to an even count) = ring from index i0 on, len values long
+static void rf(D*R y,const F*R b,I len,I i0,I n){if(i0<0)i0+=len;I m=len-i0<n?len-i0:n,i=0;for(;i+2<=m;i+=2)st(y+i,lf2(b+i0+i));for(;i<m;i++)y[i]=b[i0+i];for(;i<n;i++)y[i]=b[i0+i-len];}
+static void rtap(D*R y,const D*R b,I mask,I i0,D fr,I n){D g=1.0-fr;i0&=mask;
+  if(i0>0&&i0+n<=mask){const D*q=b+i0;V a=sp(g),c=sp(fr);for(I i=0;i<n;i+=2)st(y+i,add(mul(ld(q+i),a),mul(ld(q+i-1),c)));}
+  else for(I i=0;i<n;i++)y[i]=b[(i0+i)&mask]*g+b[(i0+i-1)&mask]*fr;}
+#define TP(k) ((D*)t[k])
+// flags: 1 new reflections (otherwise they are given in eL / eR), 2 late field, 4 "plus", 8 gliding. Returns 1 while the glide goes on
+X I p14(const I*t,const D*P,D*S,I n,I fl_){
+  static D wl[N_+2],wr[N_+2],xL[N_+2],xR[N_+2],oa[N_+2],ob[N_+2],TS[8][N_],GS[8][N_],rv[8][N_+2],sL[N_+2],sR[N_+2],sm[N_+2],va_[N_+2],vb_[N_+2],vc_[N_+2],q_[N_+2];
+  const D*iL=TP(0),*iR=TP(1);D*eL=TP(2),*eR=TP(3),*oL=TP(4),*oR=TP(5);const D*lg=TP(6);I run=0;
+  if(fl_&1){
+    { V f=mk(S[0],S[1]),s=mk(S[2],S[3]),tw=mk(S[4],S[5]);V aA=sp(P[0]),bA=sp(1.0-P[0]),aR=sp(P[1]),bR=sp(1.0-P[1]),aS=sp(P[2]),bS=sp(1.0-P[2]),one=sp(1.0),z=sp(0.0),se=sp(P[3]),k=sp(0.45);
+      for(I i=0;i<n;i++){V a=wasm_f64x2_abs(rnd(mul(rnd(mk(iL[i],iR[i])),sp(0.125)))),u=wasm_f64x2_gt(a,f);
+        f=add(mul(wasm_v128_bitselect(aA,aR,u),f),mul(wasm_v128_bitselect(bA,bR,u),a));s=add(mul(aS,s),mul(bS,a));
+        V d=wasm_f64x2_max(z,sub(f,s));tw=rnd(wasm_f64x2_min(one,mul(wasm_f64x2_div(d,add(s,sp(1e-5))),sp(2.0))));
+        V w=sub(one,mul(mul(tw,se),k));wl[i]=wasm_f64x2_extract_lane(w,0);wr[i]=wasm_f64x2_extract_lane(w,1);}
+      st(S,f);st(S+2,s);st(S+4,tw);}
+    D*bL=TP(7),*bR=TP(8);I mask=t[9],p=t[10];D*E=TP(11),*tS=E,*gn=E+8,*wg=E+16,*tT=E+24,*gT=E+32,*itd=E+40,*lf=E+48,*hf=E+56,*sh=E+64,*air=E+72,*sd=E+80,*re=E+88,*aS=TP(12),*ss=aS+16,*rs=aS+24;
+    for(I i=0;i<n;i++){bL[(p+i)&mask]=iL[i];bR[(p+i)&mask]=iR[i];eL[i]=eR[i]=0;}
+    I ramp=fl_&8;
+    if(ramp){run=1;D a=P[20];for(I i=0;i<n;i++){if(run){I dn=1;for(I k=0;k<8;k++){tS[k]+=a*(tT[k]-tS[k]);gn[k]+=a*(gT[k]-gn[k]);if(__builtin_fabs(tT[k]-tS[k])>1e-3||__builtin_fabs(gT[k]-gn[k])>1e-7*(1+__builtin_fabs(gT[k])))dn=0;}
+        if(dn){for(I k=0;k<8;k++){tS[k]=tT[k];gn[k]=gT[k];}run=0;}}
+      for(I k=0;k<8;k++){TS[k][i]=tS[k];GS[k][i]=gn[k];}}}
+    for(I k=0;k<8;k++){D s=sd[k],xl=s<0?itd[k]:0,xr=s>0?itd[k]:0;
+      for(I c=0;c<2;c++){D ex=c?xr:xl;const D*b0=c?bR:bL,*b1=c?bL:bR;D*y=c?xR:xL;
+        if(ramp)for(I i=0;i<n;i++){D d=TS[k][i]+ex;I di=(I)d;D fr=d-di;I j=p+i-di;y[i]=b0[j&mask]*(1.0-fr)+b0[(j-1)&mask]*fr;if(fl_&4)oa[i]=b1[j&mask]*(1.0-fr)+b1[(j-1)&mask]*fr;}
+        else{D d=tS[k]+ex;I di=(I)d;D fr=d-di;rtap(y,b0,mask,p-di,fr,n);if(fl_&4)rtap(oa,b1,mask,p-di,fr,n);}
+        if(fl_&4){if(s==0)for(I i=0;i<n;i++)y[i]=0.5*(y[i]+oa[i]);
+          else{D own=((s<0)==(c==0))?0.3:0.7,oth=own==0.3?0.7:0.3;for(I i=0;i<n;i++)y[i]=own*y[i]+oth*oa[i];}}}
+      V a=sp(air[k]),b=sp(1.0-air[k]),y=ld(aS+2*k),g=sp(gn[k]),w=sp(wg[k]),q=sp(0.85),r=ld(rs+2*k),ar=sp(P[21]),br=sp(1.0-P[21]),c6=sp(0.6);
+      V hb=mk(s<0?sh[k]:0,s>0?sh[k]:0),hc=mk(s<0?1.0-sh[k]:1.0,s>0?1.0-sh[k]:1.0),l_=mk(s<0?lf[k]:1,s>0?lf[k]:1),h_=mk(s<0?hf[k]:0,s>0?hf[k]:0),z=mk(s<0?ss[k]:0,s>0?ss[k]:0);   // the ear on the far side goes through the head-shadow filter
+      I rear=re[k]>0,pl=fl_&4;
+      for(I i=0;i<n;i++){y=add(mul(a,y),mul(b,mk(xL[i],xR[i])));V o=y;
+        if(s!=0){z=add(mul(hb,z),mul(hc,o));o=add(mul(l_,z),mul(h_,sub(o,z)));}
+        if(rear){if(pl){r=add(mul(ar,r),mul(br,o));o=add(r,mul(c6,sub(o,r)));}o=mul(o,q);}
+        if(ramp)g=sp(GS[k][i]);o=mul(mul(mul(o,g),mk(wl[i],wr[i])),w);eL[i]+=wasm_f64x2_extract_lane(o,0);eR[i]+=wasm_f64x2_extract_lane(o,1);}
+      st(aS+2*k,y);st(rs+2*k,r);if(s<0)ss[k]=wasm_f64x2_extract_lane(z,0);else if(s>0)ss[k]=wasm_f64x2_extract_lane(z,1);}
+  }
+  if(!(fl_&2)){for(I i=0;i<n;i++){oL[i]=eL[i];oR[i]=eR[i];}return run;}
+  { V lo=ld(S+6),mi=ld(S+8),p0=ld(S+16),p1=ld(S+18),p2=ld(S+20),aL=sp(P[4]),bL=sp(1.0-P[4]),aM=sp(P[5]),bM=sp(1.0-P[5]),aA=sp(P[6]),r0=sp(P[7]),r1=sp(P[8]),r2=sp(P[9]),sm_=sp(P[10]),one=sp(1.0),c0=sp(0.45),c1=sp(0.65),c2=sp(0.60),c8=sp(0.08);
+#define FOL(p,x,r) {V u=wasm_f64x2_pmin(one,mul(wasm_f64x2_abs(x),sm_));p=rnd(add(p,mul(sub(u,p),wasm_v128_bitselect(aA,r,wasm_f64x2_gt(u,p)))));}
+    for(I i=0;i<n;i++){V x=rnd(mk(iL[i]+eL[i],iR[i]+eR[i]));lo=add(mul(lo,aL),mul(x,bL));mi=add(mul(mi,aM),mul(x,bM));V b1=sub(mi,lo),b2=sub(x,mi);
+      FOL(p0,lo,r0)FOL(p1,b1,r1)FOL(p2,b2,r2)
+      V s=add(add(mul(mul(lo,sub(one,mul(c0,p0))),c8),mul(b1,sub(one,mul(c1,p1)))),mul(b2,sub(one,mul(c2,p2))));sL[i]=wasm_f64x2_extract_lane(s,0);sR[i]=wasm_f64x2_extract_lane(s,1);}
+    st(S+6,lo);st(S+8,mi);st(S+16,p0);st(S+18,p1);st(S+20,p2);}
+  F*fb=(F*)t[13];I fh=t[14],fp=t[15];const I*ds=(const I*)t[16];
+  { V aX=sp(P[12]),bX=sp(1.0-P[12]),aB=sp(P[13]),bB=sp(1.0-P[13]),gl=sp(P[14]),gh=sp(P[15]),k1=sp(0.15),k2=sp(0.85);
+    for(I c=0;c<8;c+=2){D*A=rv[c],*B=rv[c+1];rf(A,fb+c*fh,fh,fp-ds[c],n);rf(B,fb+(c+1)*fh,fh,fp-ds[c+1],n);V xz=ld(S+24+c),az=ld(S+32+c);
+      for(I i=0;i<n;i++){V r=mk(A[i],B[i]),lp=add(mul(xz,aX),mul(r,bX)),z=add(mul(az,aB),mul(bB,r));xz=rnd(lp);az=rnd(z);
+        V o=add(mul(z,k1),mul(add(mul(gl,lp),mul(gh,sub(r,lp))),k2));A[i]=wasm_f64x2_extract_lane(o,0);B[i]=wasm_f64x2_extract_lane(o,1);}
+      st(S+24+c,xz);st(S+32+c,az);}
+    for(I i=0;i<n;i+=2){V a=ld(rv[0]+i);for(I c=1;c<8;c++)a=add(a,ld(rv[c]+i));st(sm+i,mul(sp(0.25),a));}
+    V a=sp(P[16]),b=sp(1.0-P[16]),fs=sp(P[11]),k=sp(0.68);
+    for(I c=0;c<8;c+=2){V z=ld(S+40+c);F*A=fb+c*fh,*B=A+fh;I j=fp;for(I i=0;i<n;i++){V m=sub(mk(rv[c][i],rv[c+1][i]),sp(sm[i])),f=add(mul(z,a),mul(m,b));z=rnd(f);
+        V o=wasm_f32x4_demote_f64x2_zero(add(mul(mk(sL[i],sR[i]),fs),mul(f,k)));A[j]=wasm_f32x4_extract_lane(o,0);B[j]=wasm_f32x4_extract_lane(o,1);if(++j==fh)j=0;}
+      st(S+40+c,z);}}
+  { F*bL=(F*)t[17],*bR=(F*)t[18];I vh=t[19],vp=t[20];const I*vd=(const I*)t[21];const D*vc=TP(22);
+    {I j=vp;for(I i=0;i<n;i++){bL[j]=(F)sL[i];bR[j]=(F)sR[i];if(++j==vh)j=0;}}
+    for(I i=0;i<n;i++)va_[i]=vb_[i]=vc_[i]=0;
+    for(I k=0;k<12;k++){V g=sp(vc[k]),h=sp(vc[12+k]);
+      rf(q_,bL,vh,vp-vd[k],n);for(I i=0;i<n;i+=2)st(va_+i,add(ld(va_+i),mul(ld(q_+i),g)));
+      rf(q_,bR,vh,vp-vd[k],n);for(I i=0;i<n;i+=2)st(vb_+i,add(ld(vb_+i),mul(ld(q_+i),g)));
+      rf(q_,bR,vh,vp-vd[12+k],n);for(I i=0;i<n;i+=2)st(vc_+i,add(ld(vc_+i),mul(ld(q_+i),h)));}
+    D a=P[17],b=1.0-a,a2=P[18],b2=1.0-a2,dc=P[19];V u=ld(S+10),v=ld(S+12);D w0=S[14],w1=S[15];
+    for(I i=0;i<n;i++){u=add(mul(u,sp(a)),mul(mk(va_[i],vb_[i]),sp(b)));v=add(mul(v,sp(a2)),mul(u,sp(b2)));w0=w0*a+vc_[i]*b;w1=w1*a2+w0*b2;
+      D l=(rv[0][i]+rv[2][i]+rv[4][i]+rv[6][i])*0.175,r=(rv[1][i]+rv[3][i]+rv[5][i]+rv[7][i])*0.175;
+      l+=wasm_f64x2_extract_lane(v,0)*0.16;r+=((1.0-dc)*wasm_f64x2_extract_lane(v,1)+dc*w1)*0.16;
+      oL[i]=(D)(F)(l*lg[i])+eL[i];oR[i]=(D)(F)(r*lg[i])+eR[i];}
+    st(S+10,u);st(S+12,v);S[14]=w0;S[15]=w1;}
+  return run;
+}
+// n outputs of a K-tap filter; x points at the newest sample of the first output, the older ones lie before it. Four at a time
+X void fir(const D*R h,I K,const D*R x,D*R y,I n){I i=0;
+  for(;i+4<=n;i+=4){V a=sp(0.0),b=a;const D*q=x+i;for(I k=0;k<K;k++){V c=wasm_v128_load64_splat(h+k);a=add(a,mul(c,ld(q-k)));b=add(b,mul(c,ld(q-k+2)));}st(y+i,a);st(y+i+2,b);}
+  for(;i<n;i++){D s=0;for(I k=0;k<K;k++)s+=h[k]*x[i-k];y[i]=s;}
+}
+// BauerV3: c = w0..w3, ap, lp b0 b1 b2 a1 a2, hs b0 b1 a1, cp b0 b1 b2 a1 a2, head, centre, feed target, feed step; s = the three rows of 8; f = {feed now, steps left}
+X void bauer(const D*c,D*s,D*f,D*bl,D*br,D*by,I mask,I p,I di,const D*xl,const D*xr,D*ol,D*or_,I n){
+  D now=f[0];I left=(I)f[1];D hd=c[18],ce=c[19],g0=1.0-hd,gc=1.0-ce;
+  D x3[3],y4[3],z0[3],z1[3],z2[3];for(I r=0;r<3;r++){z0[r]=s[8*r];z1[r]=s[8*r+1];z2[r]=s[8*r+2];x3[r]=s[8*r+3];y4[r]=s[8*r+4];}
+  V m5=mk(s[5],s[13]),m6=mk(s[6],s[14]);V xz=mk(x3[0],x3[1]),yz=mk(y4[0],y4[1]),a0=mk(z0[0],z0[1]),a1=mk(z1[0],z1[1]),a2=mk(z2[0],z2[1]);
+  for(I i=0;i<n;i++,p=(p+1)&mask){
+    if(left>0){now+=c[21];if(--left==0)now=c[20];}
+    bl[p]=xl[i];br[p]=xr[i];I j0=(p-di+1)&mask,j1=(p-di)&mask,j2=(p-di-1)&mask,j3=(p-di-2)&mask;V in=mk(xl[i],xr[i]);
+    V x=add(add(add(mul(sp(c[0]),mk(bl[j0],br[j0])),mul(sp(c[1]),mk(bl[j1],br[j1]))),mul(sp(c[2]),mk(bl[j2],br[j2]))),mul(sp(c[3]),mk(bl[j3],br[j3])));
+    V y=sub(add(mul(sp(c[4]),x),xz),mul(sp(c[4]),yz));xz=x;yz=y;
+    V l=add(mul(sp(c[5]),y),a0);a0=add(sub(mul(sp(c[6]),y),mul(sp(c[8]),l)),a1);a1=sub(mul(sp(c[7]),y),mul(sp(c[9]),l));
+    V h=add(mul(sp(c[10]),y),a2);a2=sub(mul(sp(c[11]),y),mul(sp(c[12]),h));
+    V cr=mul(sp(now),add(mul(sp(g0),l),mul(sp(hd),h)));                      // (left, right) after the head
+    V m=add(in,wasm_i64x2_shuffle(cr,cr,1,0)),o=add(mul(sp(c[13]),m),m5);m5=add(sub(mul(sp(c[14]),m),mul(sp(c[16]),o)),m6);m6=sub(mul(sp(c[15]),m),mul(sp(c[17]),o));
+    D mid=0.5*(xl[i]+xr[i]),u=0.5*(xl[i]-xr[i])-0.5*(wasm_f64x2_extract_lane(cr,0)-wasm_f64x2_extract_lane(cr,1));
+    D X_=c[0]*by[j0]+c[1]*by[j1]+c[2]*by[j2]+c[3]*by[j3],Y=c[4]*X_+x3[2]-c[4]*y4[2];x3[2]=X_;y4[2]=Y;
+    D L=c[5]*Y+z0[2];z0[2]=c[6]*Y-c[8]*L+z1[2];z1[2]=c[7]*Y-c[9]*L;D H=c[10]*Y+z2[2];z2[2]=c[11]*Y-c[12]*H;
+    D sd=u-now*(g0*L+hd*H);by[p]=sd;
+    ol[i]=gc*wasm_f64x2_extract_lane(o,0)+ce*(mid+sd);or_[i]=gc*wasm_f64x2_extract_lane(o,1)+ce*(mid-sd);}
+  for(I r=0;r<2;r++){z0[r]=((D*)&a0)[r];z1[r]=((D*)&a1)[r];z2[r]=((D*)&a2)[r];x3[r]=((D*)&xz)[r];y4[r]=((D*)&yz)[r];s[8*r+5]=((D*)&m5)[r];s[8*r+6]=((D*)&m6)[r];}
+  for(I r=0;r<3;r++){s[8*r]=z0[r];s[8*r+1]=z1[r];s[8*r+2]=z2[r];s[8*r+3]=x3[r];s[8*r+4]=y4[r];}
+  f[0]=now;f[1]=left;
+}
