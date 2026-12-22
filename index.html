@@ -5444,6 +5444,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     const rDir = dist(spk[0][0], L), tFirst = []; let nImg = 0;
     const h = spk.map(() => [new Float64Array(N + RM_KN), new Float64Array(N + RM_KN)]);
     const hDir = spk.map(() => [new Float64Array(N + RM_KN), new Float64Array(N + RM_KN)]);
+    const hSd = p.x_side_diff && p.x_side_gain > 1 ? spk.map(() => [0, 1].map(() => [new Float64Array(N + RM_KN), new Float64Array(N + RM_KN)])) : null;   // [s][wall][ear]: the side walls' first reflections alone (HI-END 横の反射を散らす)
     const pinCache = {}, sr = new Float64Array(nk), si = new Float64Array(nk);
     for (let s = 0; s < spk.length; s++) {
       const [pos, axis] = spk[s], rS = dist(pos, L);
@@ -5472,18 +5473,53 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
             let hr = (1.0 - fr) * T.tr[i0 * nk + k] + fr * T.tr[(i0 + 1) * nk + k], hi = (1.0 - fr) * T.ti[i0 * nk + k] + fr * T.ti[(i0 + 1) * nk + k];
             if (tg > 0.0) { const a = tg * torsoLp[k], w = -2.0 * Math.PI * fk[k] * tt, mr = 1.0 + a * Math.cos(w), mi = a * Math.sin(w), r0 = hr; hr = r0 * mr - hi * mi; hi = r0 * mi + hi * mr; }
             const ph = -wk[k] * (frac + RM_KLEAD), er = Math.cos(ph), ei = Math.sin(ph);
-            const a1 = hr * pz[0][k] - hi * pz[1][k], b1 = hr * pz[1][k] + hi * pz[0][k], mg = gk[k] * nyq[k] * xg;
+            const a1 = hr * pz[0][k] - hi * pz[1][k], b1 = hr * pz[1][k] + hi * pz[0][k], mg = gk[k] * nyq[k] * (hSd ? 1 : xg);
             sr[k] = mg * (a1 * er - b1 * ei); si[k] = mg * (a1 * ei + b1 * er);
           }
           const ker = rmIrfft(sr, si, RM_KN);
           let iS = di - RM_KLEAD, k0 = 0; if (iS < 0) { k0 = -iS; iS = 0; }
           const iE = Math.min(iS + RM_KN - k0, N + RM_KN), dst = h[s][e], dd = hDir[s][e];
           for (let i = iS, k = k0; i < iE; i++, k++) { const vk = ker[k] * fade[k]; dst[i] += vk; if (order === 0) dd[i] += vk; }
+          if (hSd && xg > 1) { const hx = hSd[s][hits[1] ? 1 : 0][e]; for (let i = iS, k = k0; i < iE; i++, k++) hx[i] += ker[k] * fade[k]; }
         }
         nImg++;
       }
     }
+    if (hSd) rmDiffuseSide(p, fs, N, h, hDir, hSd);
     return { h, hDir, hist, tFirst, nImg, nHist, histDt };
+  }
+  /** 横の反射を散らす (hiend_sidediff, 初期は切): 横の壁からの最初の反射を強める分 (hiend_side) を、鋭い 1 発ではなく、約 12 ms に
+   *  散らばって減っていく細かい反射 (時定数 3 ms) にする。足すエネルギーは同じ。約 300 Hz より下は足さない (低音の凸凹を増やさないため)。
+   *  散らばり方 32 通りを試し、左・右・中央の音色が平らで、中央の音の左右の似かた (IACC) が低い (広い) ものを選ぶ (種は固定なので、同じ設定なら毎回同じ) */
+  function rmDiffuseSide(p, fs, N, h, hDir, hSd) {
+    const TAU = 0.003, len = Math.trunc(4 * TAU * fs), st = fs / 2000, a = 1 - Math.exp(-2 * Math.PI * 300 / fs), eAdd = p.x_side_gain ** 2 - 1, mix = p.x_side_mix || 0.22;
+    for (const w of hSd) for (const r of w) for (const x of r) { let l1 = 0, l2 = 0; for (let i = 0; i < x.length; i++) { l1 += a * (x[i] - l1); const h1 = x[i] - l1; l2 += a * (h1 - l2); x[i] = h1 - l2; } }
+    const span = hSd.map((w) => w.map((r) => { let i0 = Infinity, i1 = 0; for (const x of r) for (let i = 0; i < x.length; i++) if (Math.abs(x[i]) > 1e-7) { i0 = Math.min(i0, i); i1 = Math.max(i1, i); } return [i0, i1]; }));
+    let nf = 1; while (nf < N) nf <<= 1; const bands = []; for (let f = 250; f < 9000; f *= Math.pow(2, 1 / 3)) bands.push([Math.floor(f * Math.pow(2, -1 / 6) * nf / fs), Math.ceil(f * Math.pow(2, 1 / 6) * nf / fs)]);
+    const lev = (xs) => { const X = xs.map((x) => rmRfft(x, nf)); return bands.map(([b0, b1]) => { let t = 0; for (const q of X) for (let k = b0; k <= b1; k++) t += (q.re[k] ** 2 + q.im[k] ** 2) / k; return 10 * Math.log10(t + 1e-30); }); };
+    const add2 = (u, v) => { const o = new Float64Array(N); for (let i = 0; i < N; i++) o[i] = u[i] + v[i]; return o; };
+    const cases = (y) => [[y[0][0], y[0][1]], [y[1][0], y[1][1]], [add2(y[0][0], y[1][0]), add2(y[0][1], y[1][1])]];
+    const ref = cases(hDir).map(lev); let best = null;
+    for (let seed = 1; seed <= 32; seed++) {
+      let q = seed * 7919; const rnd = () => { q = q + 0x6D2B79F5 | 0; let t = Math.imul(q ^ q >>> 15, 1 | q); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+      const add = [0, 1].map(() => [new Float64Array(N + RM_KN), new Float64Array(N + RM_KN)]);
+      for (let s = 0; s < 2; s++) for (let w = 0; w < 2; w++) {
+        const T = []; let e = 0;
+        for (let j = 0; j * st < len; j++) { const d = Math.trunc((j + (j ? rnd() : 0)) * st), g = (j && rnd() < 0.5 ? -1 : 1) * Math.exp(-d / (TAU * fs)); T.push([d, g]); e += g * g; }
+        const g0 = Math.sqrt(eAdd / e), [i0, i1] = span[s][w];
+        for (let c = 0; c < 2; c++) { const x = hSd[s][w][c], y = add[s][c]; for (const [d, g] of T) for (let i = i0; i <= i1 && i + d < y.length; i++) y[i + d] += g0 * g * x[i]; }
+      }
+      const y = h.map((r, s) => r.map((x, c) => { const o = new Float64Array(N); for (let i = 0; i < N; i++) o[i] = hDir[s][c][i] + mix * (x[i] - hDir[s][c][i] + add[s][c][i]); return o; }));
+      let cost = 0; cases(y).forEach((c, k) => { const d = lev(c).map((v, i) => v - ref[k][i]), m = d.reduce((u, v) => u + v, 0) / d.length; cost += Math.sqrt(d.reduce((u, v) => u + (v - m) ** 2, 0) / d.length); });
+      const cl = rmRfft(add2(y[0][0], y[1][0]), nf), cr = rmRfft(add2(y[0][1], y[1][1]), nf), lag = Math.round(0.001 * fs);
+      for (const f0 of [500, 1000, 2000]) {
+        const xr = new Float64Array(cl.re.length), xi = new Float64Array(cl.re.length); let el = 0, er = 0;
+        for (let k = Math.floor(f0 / Math.SQRT2 * nf / fs); k <= f0 * Math.SQRT2 * nf / fs; k++) { xr[k] = cl.re[k] * cr.re[k] + cl.im[k] * cr.im[k]; xi[k] = cl.im[k] * cr.re[k] - cl.re[k] * cr.im[k]; el += cl.re[k] ** 2 + cl.im[k] ** 2; er += cr.re[k] ** 2 + cr.im[k] ** 2; }
+        const z = rmIrfft(xr, xi, nf); let mx = 0; for (let i = -lag; i <= lag; i++) mx = Math.max(mx, Math.abs(z[(i + nf) % nf])); cost += 1.5 * mx * nf / 2 / Math.sqrt(el * er);
+      }
+      if (!best || cost < best.cost) best = { cost, add };
+    }
+    for (let s = 0; s < 2; s++) for (let c = 0; c < 2; c++) { const x = h[s][c], y = best.add[s][c]; for (let i = 0; i < x.length; i++) x[i] += y[i]; }
   }
   /** build_brir(cfg, fs): returns {parts, info} (parts: spectra the response is assembled from) */
   function buildBrir(cfg, fs, opts) {
@@ -5752,9 +5788,54 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     const v = cfg.room_rear_share !== null && cfg.room_rear_share !== undefined ? cfg.room_rear_share : rmDefaultsFor(rmParams(cfg).room_version).room_rear_share;
     return Math.min(Math.max(rmNum({ v }, 'v', 0.0), 0.0), 0.95);
   }
-  function roomResponse(parts, info, cfg, fs) {
+  /** 残響の長さ (room_rt, 秒, 0 = 部屋の計算どおり): 応答をオクターブごとに分け、直接音からの減り方だけを変えて、中音域 (500 Hz〜2 kHz) をこの長さに合わせる。
+   *  低音・高音は同じ比で動かす (伸ばすときの低音は中音域の 1.5 倍まで)。直接音は変わらない。零位相の帯域分けで、全部足すと元に戻る */
+  function rmRtMid(tOct) { return (tOct[3] + tOct[4] + tOct[5]) / 3; }
+  function rmRtTargets(tOct, rt) {
+    const v = Number(rt); if (!(v > 0)) return null;
+    const T = clip(v, 0.15, 1.2), k = clip(T / rmRtMid(tOct), 0.25, 3.0); if (Math.abs(k - 1) < 0.01) return null;
+    return tOct.map((t) => (k > 1 ? Math.min(t * k, Math.max(t, 1.5 * T)) : t * k));
+  }
+  function rmApplyRt(h, tOct, rt, n0, fs) {
+    const T2 = rmRtTargets(tOct, rt); if (!T2) return h;
+    const N = h[0][0].length; let nf = 1; while (nf < 2 * N) nf <<= 1; const nb = nf / 2 + 1, lc = RM_OCT.map(Math.log2);
+    const w = RM_OCT.map(() => new Float64Array(nb));
+    for (let k = 0; k < nb; k++) { const x = Math.log2(Math.max(k * fs / nf, 1)); let b = 0; while (b < 8 && x > lc[b + 1]) b++;
+      if (x <= lc[0]) w[0][k] = 1; else if (x >= lc[8]) w[8][k] = 1; else { const q = Math.sin(0.5 * Math.PI * (x - lc[b]) / (lc[b + 1] - lc[b])) ** 2; w[b][k] = 1 - q; w[b + 1][k] = q; } }
+    const g = RM_OCT.map((_, b) => { const d = 6.9078 * (1 / T2[b] - 1 / tOct[b]) / fs, iC = 0.8 * tOct[b] * fs, d2 = 6.9078 / T2[b] / fs, o = new Float64Array(N);
+      for (let i = 0; i < N; i++) { const t = i - n0; o[i] = t <= 0 ? 0 : (d >= 0 || t < iC ? Math.exp(-d * t) : Math.exp(-d * iC - d2 * (t - iC))) - 1; } return o; });   // (when made longer: past the point where the computed decay is about 48 dB down only its floor is left, so that is not lifted any more)
+    return h.map((r) => r.map((x) => { const X = rmRfft(x, nf), y = Float64Array.from(x);
+      for (let b = 0; b < 9; b++) { const re = new Float64Array(nb), im = new Float64Array(nb); for (let k = 0; k < nb; k++) { re[k] = X.re[k] * w[b][k]; im[k] = X.im[k] * w[b][k]; }
+        const z = rmIrfft(re, im, nf), gb = g[b]; for (let i = 0; i < N; i++) y[i] += gb[i] * z[i]; }
+      return y; }));
+  }
+  /** 手拍子の録音から部屋の残響時間 (中音域, 秒) を出す: 500 / 1k / 2k Hz の帯域で、拍ごとに減衰の -5 dB から下を直線に当てる (Schroeder の積分, 雑音は引く)。
+   *  返り値 {rt, claps, range}: rt は拍と帯域の中央値、claps は使えた拍の数、range は使えた減衰の幅 (dB)。測れなければ rt = null */
+  function rtFromClaps(x, fs) {
+    const n = x.length, H = Math.max(1, Math.round(0.005 * fs)), nh = Math.floor(n / H);
+    const bpf = (f0) => { const wv = 2 * Math.PI * f0 / fs, al = Math.sin(wv) / (2 * 1.4), a0 = 1 + al, b = al / a0, a1 = -2 * Math.cos(wv) / a0, a2 = (1 - al) / a0; let y = x; for (let p = 0; p < 2; p++) { const o = new Float64Array(n); let z1 = 0, z2 = 0; for (let i = 0; i < n; i++) { const v = y[i], u = b * v + z1; z1 = -a1 * u + z2; z2 = -b * v - a2 * u; o[i] = u; } y = o; } return y; };
+    const env = (y) => { const e = new Float64Array(nh); for (let j = 0; j < nh; j++) { let t = 0; for (let i = j * H; i < (j + 1) * H; i++) t += y[i] * y[i]; e[j] = t / H; } return e; };
+    const E = [500, 1000, 2000].map((f) => env(bpf(f))), all = E[0].map((v, j) => v + E[1][j] + E[2][j]);
+    const pct = (a, q) => { const b = Array.from(a).sort((u, v) => u - v); return b.length ? b[Math.min(b.length - 1, Math.floor(q * b.length))] : 0; };
+    const quiet = Math.max(pct(all, 0.2), 1e-14), top = all.reduce((u, v) => Math.max(u, v), 0), on = [], gap = Math.round(0.7 / 0.005);
+    for (let j = 0; j < nh; j++) if (all[j] > quiet * 300 && all[j] > top * 0.01) { let k = j; for (let i = j; i < Math.min(nh, j + 10); i++) if (all[i] > all[k]) k = i; if (!on.length || k - on[on.length - 1] > gap) on.push(k); j = Math.max(j, k + 10); }
+    const ts = [], rs = [], used = new Set();
+    on.forEach((k, c) => { const end = Math.min(nh, c + 1 < on.length ? on[c + 1] - 6 : nh, k + Math.round(2.5 / 0.005)); if (end - k < 60) return;
+      for (const e of E) {
+        const seg = e.subarray(k, end), nz = pct(seg.subarray(Math.floor(seg.length * 0.7)), 0.5); let pk = 0; for (let i = 0; i < 6; i++) pk = Math.max(pk, seg[i]);
+        let m = 0; while (m < seg.length - 3 && (seg[m] + seg[m + 1] + seg[m + 2]) / 3 > nz * 3) m++;   // the decay sinks into the noise here
+        if (m < 8) continue; const L = new Float64Array(m); let t = 0; for (let i = m - 1; i >= 0; i--) { t += Math.max(seg[i] - nz, 0); L[i] = t; }
+        const range = 10 * Math.log10(pk / Math.max(nz, 1e-20)), lo = -Math.min(25, range - 12); if (lo > -15) continue;
+        let sx = 0, sy = 0, sxx = 0, sxy = 0, q = 0; for (let i = 0; i < m; i++) { const d = 10 * Math.log10(L[i] / L[0] + 1e-30); if (d <= -5 && d >= lo) { const u = i * H / fs; sx += u; sy += d; sxx += u * u; sxy += u * d; q++; } }
+        if (q < 4) continue; const sl = (q * sxy - sx * sy) / (q * sxx - sx * sx); if (sl < -20 && sl > -1200) { ts.push(-60 / sl); rs.push(range); used.add(c); }
+      } });
+    if (ts.length < 2) return { rt: null, claps: used.size, range: 0 };
+    return { rt: pct(ts, 0.5), claps: used.size, range: pct(rs, 0.5) };
+  }
+  function roomResponse(parts, info, cfg, fs, rt) {
     const mix = rmEffectiveMix(cfg), normDb = rmNum(cfg, 'room_norm_db', 0.0), norm = rmNum(cfg, 'room_norm', 1.0) >= 0.5, trim = rmNum(cfg, 'room_trim', 1.0) >= 0.5;
     let h = rmAssemble(parts, mix);
+    if (rt > 0) h = rmApplyRt(h, info.t_oct, rt, rmPyRound(info.direct_ms * 1e-3 * fs), fs);
     if (info.truncated) { const n = h[0][0].length, q = Math.trunc(n / 6); for (const r of h) for (const x of r) for (let k = 1; k <= q; k++) x[n - q + k - 1] *= 0.5 * (1.0 + Math.cos(Math.PI * k / q)); }
     h = rmApplyRear(h, parts, info, fs, rmLayoutOf(cfg), rmRearShareOf(cfg), cfg._rearOpts);
     let lead = 0;
@@ -5827,16 +5908,18 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     const sig = JSON.stringify(sigCfg) + '|' + fs + '|' + mode;
     let built = cache && cache.sig === sig ? cache.built : null;
     if (!built) built = buildBrir(mode === 'pro22' ? Object.assign({}, c, { room_mix_db: 0.0, room_eq_bass: 0.0, room_eq_tone: 0.0 }) : c, fs, opts);
-    const r = mode === 'pro22' ? pro22Response(built.parts, built.info, c, fs) : roomResponse(built.parts, built.info, c, fs);
+    const rt = mode === 'room' ? Number(S.room_rt60) || 0 : 0;   // 残響の長さ (0 = 計算どおり)
+    const r = mode === 'pro22' ? pro22Response(built.parts, built.info, c, fs) : roomResponse(built.parts, built.info, c, fs, rt);
     let center = null;
     const cs = mode === 'room' ? rmCenterOf(c) : null;
     if (cs !== null) {                                  // the centre loudspeaker: both speakers at 0 deg = one speaker in the middle
       let cb = cache && cache.csig === sig ? cache.cbuilt : null;
       if (!cb) cb = buildBrir(Object.assign({}, c, { room_spk_az: 0.0 }), fs, opts && opts.cnoise ? { noise: opts.cnoise } : undefined);
-      const d = rmCenterDelta(built, cb, r, fs, !!S.room_vclear);
+      const d = rmCenterDelta(built, cb, r, fs, !!S.room_vclear, rt);
       center = { strength: cs, delta: d.delta, matchDb: d.matchDb, cbuilt: cb };
     }
-    return { sig, built, resp: r, info: built.info, center };
+    const t2 = rt > 0 ? rmRtTargets(built.info.t_oct, rt) : null;
+    return { sig, built, resp: r, info: t2 ? Object.assign({}, built.info, { t_oct: t2 }) : built.info, center };
   }
 
   // ---- the realtime convolution -------------------------------------------------------------------------------------------
@@ -6061,8 +6144,9 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   /** (2 ears) early response of the centre loudspeaker minus the phantom centre, loudness matched (PC _center_delta) */
   // 声の響きを減らす (room_vclear, 初期は切): 中央の音だけ、直接音から 30〜60 ms より後の響きを 3 dB 下げる (0.45 秒まで。最後の 0.1 秒で元に戻す)
   const VCLEAR_DB = 3.0, VCLEAR_MS = [30.0, 60.0], VCLEAR_LEN_S = 0.45, VCLEAR_OUT_S = 0.10;
-  function rmCenterDelta(built, cbuilt, resp, fs, vclear) {
-    const hc0 = rmAssemble(cbuilt.parts, resp.mixDb, built.parts.eqG || undefined), lead = resp.lead, gn = resp.gain;
+  function rmCenterDelta(built, cbuilt, resp, fs, vclear, rt) {
+    let hc0 = rmAssemble(cbuilt.parts, resp.mixDb, built.parts.eqG || undefined); if (rt > 0) hc0 = rmApplyRt(hc0, cbuilt.info.t_oct, rt, rmPyRound(cbuilt.info.direct_ms * 1e-3 * fs), fs);
+    const lead = resp.lead, gn = resp.gain;
     const hc = [0, 1].map((e) => { const a = hc0[0][e], b = hc0[1][e], o = new Float64Array(Math.max(0, a.length - lead)); for (let i = 0; i < o.length; i++) o[i] = (a[i + lead] + b[i + lead]) * gn; return o; });
     const ph = [0, 1].map((e) => { const a = resp.h[0][e], b = resp.h[1][e], o = new Float64Array(a.length); for (let i = 0; i < a.length; i++) o[i] = a[i] + b[i]; return o; });
     const n = Math.min(hc[0].length, ph[0].length); let nf = 1; while (nf < n) nf <<= 1;
@@ -7488,7 +7572,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   // --- ビルド関数 (v2: 直接音1.0基準 1/sqrt(2) 整合 ＋ 3〜8 ms ハース立ち上げ窓) ---
   function fieldBuild(cfg, fs, notch) {
     const t0 = Date.now(), p = rmParams(roomCoreConfig(cfg, notch)), headA = headRadiusOf(cfg);   // the same settings as ROOM (distance r_distance, each ear's N1 / N2)
-    if (Number(cfg.x_side_gain) > 0) p.x_side_gain = Number(cfg.x_side_gain);   // (HI-END only)
+    if (Number(cfg.x_side_gain) > 0) { p.x_side_gain = Number(cfg.x_side_gain); p.x_side_diff = !!cfg.x_side_diff; p.x_side_mix = Math.pow(10, Number(cfg.room_mix_db ?? -3.0) / 20) * Math.SQRT1_2; }   // (HI-END only)
     RM_HEAD_A = headA;                               // the early reflections and the head's coherence use the measured head
     const W = p.room_width, H = p.room_height, D = p.room_front + p.room_back;
     const L = [clip(W / 2 + p.room_offset_m, 0.3, W - 0.3), clip(p.room_back, 0.3, D - 0.3), clip(p.room_listener_z, 0.3, H - 0.2)];
@@ -7754,7 +7838,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       room_width: null, room_front: null, room_back: null, room_height: null,
       r_distance: dist, room_spk_dist: dist, room_spk_az: c.az, room_spk_z: 1.2, room_listener_z: 1.2, room_offset_m: 0.1, room_toe_in: 1, room_dir: c.dir,
       field_send_hp: c.sendHp, field_fc: c.fc,
-      room_material: 'listening_room', wall_faces_6d: hiendFaces2On(S) ? hiendFaces(c.ab2, S && S.hiend_ceil, HIEND_FACES2) : hiendFaces(c.ab, S && S.hiend_ceil), x_rt_mid: hiendRt(S), x_side_gain: hiendSide(S), audience_absorb_low: 0, room_bass_trap: 0.45, room_mid_abs: 0,
+      room_material: 'listening_room', wall_faces_6d: hiendFaces2On(S) ? hiendFaces(c.ab2, S && S.hiend_ceil, HIEND_FACES2) : hiendFaces(c.ab, S && S.hiend_ceil), x_rt_mid: hiendRt(S), x_side_gain: hiendSide(S), x_side_diff: !!(S && S.hiend_sidediff), audience_absorb_low: 0, room_bass_trap: 0.45, room_mid_abs: 0,
       room_ceiling_scatter: null, room_ceiling_abs: 0, room_scatter: null, room_order: 3, room_pinna: 0.5, room_torso: 0.5,
       room_mix_db: clip(hiendNum(S && S.hiend_room_db, -10), -30, 0),
       // 響きを足す (hiend_live, 初期は入): 初期反射の立ち上げ窓を 2〜5 ms に縮め、残響の始まりを早め (下限 25 ms)、すき間を埋める。切ると前の HI-END と同じ
@@ -10263,7 +10347,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     fieldBuild, fieldPlan, FieldAlt, FieldEngine, FieldDirect, FieldSend, FieldFdn8, HIEND_CLASSES, hiendClassOf, hiendLive, hiendFaces2On, hiendConfig, hiendPlan, HiendTone, HiendAlt, air9Plan, air9Config,
     TUBE_MODELS, TubeStage, TubeCore, tubeMakeup, AtmosStage, atPlan, atDesign, atDescribe, atSeason, atGeometry, atShadowDb,
     Engine, Limiter, AncStage, LoudStage, MODE_CLASSES, Air9Mode, AirLiteMode, buildSpeakerIr, EqFirStage, designFirPair, parseEqPc, fpDpss, fpRfft, fpIrfft, fpPchip, fpWindow, ExStage, exHilbert, exButterHp2,
-    RemoteRoomAlt, RoomRtServer, buildBrir, rmAssemble, CenterUpmix, CenterConv, rmCenterOf, rmCenterDelta, rmDefaultsFor, rmLayoutOf, rmRearShareOf, rmApplyRear, rmImagePart, rmTorsoReflection, RM_LAYOUTS, roomResponse, pro22Response, roomBuild, roomCoreConfig, roomConvPlan, RoomConv, RoomMode, rmRfft, rmIrfft, rmFft, sphereTable, sphBessel, rmParams, rmFaceMaterial, rmEyring, rmLayout, rmButterResp, rmMinPhase, ROOM_DEFAULTS, P22_DEFAULTS, Pro10V3, Pro12V2, Pro13, Pro14V2, Pro15, Pro16, Pro17, Air8, Pro21, Pro20, WetShaper, wetShapeFir, directivityNodesDb, chValue, GainRamp,
+    RemoteRoomAlt, RoomRtServer, buildBrir, rmAssemble, CenterUpmix, CenterConv, rtFromClaps, rmApplyRt, rmRtTargets, rmCenterOf, rmCenterDelta, rmDefaultsFor, rmLayoutOf, rmRearShareOf, rmApplyRear, rmImagePart, rmTorsoReflection, RM_LAYOUTS, roomResponse, pro22Response, roomBuild, roomCoreConfig, roomConvPlan, RoomConv, RoomMode, rmRfft, rmIrfft, rmFft, sphereTable, sphBessel, rmParams, rmFaceMaterial, rmEyring, rmLayout, rmButterResp, rmMinPhase, ROOM_DEFAULTS, P22_DEFAULTS, Pro10V3, Pro12V2, Pro13, Pro14V2, Pro15, Pro16, Pro17, Air8, Pro21, Pro20, WetShaper, wetShapeFir, directivityNodesDb, chValue, GainRamp,
     BauerV3, Bs2b, Fdn, TapSet: makeTapSet, VertTaps, Cascade, calibrationScale,
     designBauerV3, normaliseParams, normaliseV4, headRadiusOf, levelsDb, rtScale, butterHP2, peaking, shelf, lowpass1,
     DEFAULTS, V4_DEFAULTS, ENGINE_DEFAULTS, FDN_MS, AP_MS,
@@ -10294,7 +10378,7 @@ const DEFAULTS = {
   p21_air_db_per_m: [0.0, 0.01, 0.04, 0.10],
   eq_first: true, eq_engine: 'min', pc_hpf: '', pc_phase: '', pc_window: '', pc_taps: '', pcfir: { taps: 43200, window_idx: '1', kaiser_beta: 8.6, hpf: 20.0, lpf: 20000.0, filter_ver: 2, interp_mode: 'hermite', phase_mode: 'pure', norm_mode: 'off', h4_ha_weight: 1.0, h4_pa_depth: 1.0, h5_min_hz: 80.0, mix_mode: 'avg' },
   ex_enabled: false, ex_mode: 'standard', room_material: 'standard', room_version: 4, room_layout: '3-2', room_rt: 0,
-  p14v2_plus: false, pro20_plus: false, air8_plus: false, field_gapfix: false, pro20_cer_new: false, hiend_bassfix: false, room_vclear: false, hiend_class: 'floor', hiend_live: true, hiend_faces2: true, air9_cubic: true,
+  p14v2_plus: false, pro20_plus: false, air8_plus: false, field_gapfix: false, pro20_cer_new: false, hiend_bassfix: false, hiend_sidediff: false, room_rt60: 0, room_vclear: false, hiend_class: 'floor', hiend_live: true, hiend_faces2: true, air9_cubic: true,
   tu_pre: 'off', tu_pow: 'off', tu_mem_pre: '12ax7', tu_mem_pow: '300b', tu_master_drive: 1.0, tube_mode: 'transparent',
   snell_enabled: false, snell_dist: 70, snell_dT: 5, snell_layer_m: 10, snell_h_src: 3, snell_h_ear: 1.6, snell_level_comp: true, snell_link_air: true,
   iso_air_enabled: false, air_hpa: 1013,
@@ -10508,6 +10592,7 @@ const SPEC = {
   room_spk_z: ['スピーカーの高さ (耳は 1.2 m)', 0.5, 2.0, 0.01, 1.0, ' m', 2],
   room_spk_lf_hz: ['スピーカーの低音の下限 (PC版 35 Hz)', 15, 80, 1, 35, ' Hz', 0],
   room_offset_m: ['聴く位置の左右のずれ', 0, 1, 0.01, 0.30, ' m', 2],
+  room_rt60: ['残響の長さ (0 = 計算どおり)', 0, 1.2, 0.05, 0, ' 秒', 2],
   room_mix_db: ['響きの量 (0 = 物理どおり)', -12, 6, 0.1, 0, ' dB', 1],
   room_ceiling_scatter: ['天井の反射をばらす', 0, 0.95, 0.01, 0.9, '', 2],
   room_bass_trap: ['低音を吸う壁 (バストラップ)', 0, 1, 0.01, 0.25, '', 2],
@@ -10672,8 +10757,8 @@ const MODES = {
     ctl: ['room_mix_db', 'field_depth', 'field_adapt', 'field_clarity', 'p21_room_width', 'p21_room_front', 'p21_room_back', 'p21_room_height', 'r_distance', 'room_spk_az', 'room_spk_z', 'room_offset_m', 'room_ceiling_scatter', 'room_bass_trap', 'room_dir', 'room_order', 'air_temp', 'air_humidity'] },
   room: { name: 'ROOM', replace: true, extra: 'room',
     note: '部屋の大きさ・壁の材質・スピーカーと聴き手の位置から、2本のスピーカーが部屋で鳴った音を両耳で受けた応答 (反射3回までの鏡像、拡散した残響、低音の部屋の共振) を計算し、その応答を曲に畳み込みます。PC版の ROOM と同じ計算です (Ver 1〜4 を選べます)。クロスフィードは使いません (左右の回り込みは部屋と頭のモデルが作ります)。',
-    simple: ['r_distance', 'room_mix_db'],
-    ctl: ['room_mix_db', 'p21_room_width', 'p21_room_front', 'p21_room_back', 'p21_room_height', 'r_distance', 'room_spk_az', 'room_spk_z', 'room_spk_lf_hz', 'room_offset_m', 'room_ceiling_scatter', 'room_bass_trap', 'room_eq_bass', 'room_eq_tone', 'room_dir', 'room_pinna', 'room_mid_abs', 'room_torso', 'room_rear_share', 'room_center', 'room_norm_db', 'room_order', 'air_temp', 'air_humidity'] },
+    simple: ['r_distance', 'room_mix_db', 'room_rt60'],
+    ctl: ['room_mix_db', 'room_rt60', 'p21_room_width', 'p21_room_front', 'p21_room_back', 'p21_room_height', 'r_distance', 'room_spk_az', 'room_spk_z', 'room_spk_lf_hz', 'room_offset_m', 'room_ceiling_scatter', 'room_bass_trap', 'room_eq_bass', 'room_eq_tone', 'room_dir', 'room_pinna', 'room_mid_abs', 'room_torso', 'room_rear_share', 'room_center', 'room_norm_db', 'room_order', 'air_temp', 'air_humidity'] },
   pro22: { name: 'Pro 22', bauer: true, extra: 'room',
     note: '直接音は入力のまま (クロスフィードは掛けられます) にして、ROOM と同じ部屋の反射と残響だけを足します。PC版の Pro22 と同じ計算です。',
     ctl: ['p22_level_db', 'p22_late_db', 'p21_room_width', 'p21_room_front', 'p21_room_back', 'p21_room_height', 'r_distance', 'room_spk_az', 'room_spk_z', 'room_spk_lf_hz', 'room_offset_m', 'room_ceiling_scatter', 'room_bass_trap', 'room_dir', 'room_pinna', 'room_order', 'air_temp', 'air_humidity'] },
@@ -13681,6 +13766,31 @@ const MODE_VFM = {
   air9: ['vfm_air9', VFM_TXT + '測定では、残響の色付きと目立つ山が減りました (6.1 → 5.9 dB、山は半分以下)。処理は約 1 割重くなります。'],
 };
 // the improvements of rev121 (試験中): a second switch for these modes; off = the sound so far
+// 手拍子で部屋を測る: the microphone for 9 s, the decay time worked out here (DSP.rtFromClaps), nothing kept or sent
+let rtBusy = false;
+async function rtMeasure() {
+  if (rtBusy) return;
+  const say = (t) => { const m = $('rtMsg'); if (m) m.textContent = t; };
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { say('このブラウザではマイクを使えません。スライダーで長さを決めてください。'); return; }
+  rtBusy = true; let st = null, ac = null, sp = null;
+  try {
+    if (!audio.paused) audio.pause();   // (the song would leak into the measurement)
+    say('マイクの準備中です…');
+    try { st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 1 } } }); }
+    catch (e) { say('マイクを使えませんでした。ブラウザの設定でマイクを「許可」にして、もう一度押してください。'); return; }
+    ac = new (window.AudioContext || window.webkitAudioContext)(); await ac.resume();
+    const src = ac.createMediaStreamSource(st), buf = []; sp = ac.createScriptProcessor(4096, 1, 1); const mute = ac.createGain(); mute.gain.value = 0;
+    sp.onaudioprocess = (ev) => buf.push(Float32Array.from(ev.inputBuffer.getChannelData(0))); src.connect(sp); sp.connect(mute); mute.connect(ac.destination);
+    for (let k = 9; k > 0; k--) { say(`端末から 1〜2 m 離れて、大きく 3 回、2 秒おきに手をたたいてください… あと ${k} 秒`); await new Promise((r) => setTimeout(r, 1000)); }
+    const skip = Math.round(0.4 * ac.sampleRate), n = buf.reduce((a, b) => a + b.length, 0), x = new Float64Array(n); let o = 0; for (const b of buf) { x.set(b, o); o += b.length; }
+    const r = n > skip + ac.sampleRate ? DSP.rtFromClaps(x.subarray(skip), ac.sampleRate) : { rt: null };
+    if (r.rt === null) { say('うまく測れませんでした。静かにして、もう少し大きな音で 3 回たたいてください。'); return; }
+    const v = Math.min(1.2, Math.max(0.15, Math.round(r.rt * 20) / 20));
+    say(`この部屋の残響は 約 ${r.rt.toFixed(2)} 秒でした (手拍子 ${r.claps} 回から)。残響の長さを ${v.toFixed(2)} 秒にしました。元に戻すときは 0 にします。`);
+    setKey('room_rt60', v, null);
+  } catch (e) { say('測れませんでした：' + (e && e.message || e)); }
+  finally { rtBusy = false; if (sp) sp.onaudioprocess = null; if (st) for (const t of st.getTracks()) t.stop(); if (ac) ac.close().catch(() => {}); }
+}
 const MODE_FIX = {
   pro20: ['pro20_cer_new', '声の反射を並べ直す (改良版・試験中)', '中央の音 (声) に足す正面の初期反射 4 本の、角度と時間差を並べ直します。測定では (初期値で)、中央の音の左右の相関が 630 Hz で −0.18 → +0.29、1 kHz で −0.18 → +0.42 になり、負の帯域がなくなりました (負だと音像が頭の中や後ろに浮きやすい)。反射が作る音色の凸凹も 7.4 → 4.1 dB に減ります。200 Hz 付近の声の厚みが約 5 dB 増え、1〜2 kHz は 1〜2 dB 下がります。処理の重さは同じです。「正面の初期反射 (CER)」が 0 のときは何も変わりません。'],
   hiend: ['hiend_bassfix', '低音の凸凹をならす (改良版・試験中)', '部屋の響きが低音 (70〜400 Hz) に作る山と谷を、部屋を作るときに測って EQ 5 個で浅くします。低音の量はほぼ変えません。測定では、中央の音の凸凹が 7.9 → 4.6 dB (大型フロア)・4.3 → 2.9 dB (トールボーイ)・6.2 → 4.3 dB (ブックシェルフ) になりました。部屋を作り直します。'],
@@ -13713,6 +13823,10 @@ function renderMode() {
     const FX = MODE_FIX[S.mode];
     if (FX) $('modeEasy').insertAdjacentHTML('beforeend', `<div class="sw"><div class="t"><b>${FX[1]}</b><span>${FX[2]} 切ると今までと同じ音です。</span></div><button class="tog" id="fixOn" aria-pressed="false" aria-label="${FX[1]}"></button></div>`);
     if (FX) $('fixOn').onclick = () => { S[FX[0]] = !S[FX[0]]; save(); renderMode(); pushParams(); };
+    if (S.mode === 'hiend') {
+      $('modeEasy').insertAdjacentHTML('beforeend', '<div class="sw"><div class="t"><b>横の反射を散らす (改良版・試験中)</b><span>左右の壁からの最初の反射を強めている分を、鋭い 1 発から、約 12 ms に散らばる細かい反射に替えます (足すエネルギーは同じ)。測定では、中央の音の広がり (IACC_E3、低いほど広い) が大型フロアで 0.80 → 0.78、トールボーイで 0.75 → 0.68、ブックシェルフで 0.62 → 0.56 になりました。「横の反射」を強くしたときの音色の凸凹も減ります。トールボーイとブックシェルフでは音色の凸凹がわずかに (約 0.1 dB) 増えます。部屋を作り直します。 切ると今までと同じ音です。</span></div><button class="tog" id="sdOn" aria-pressed="false" aria-label="横の反射を散らす"></button></div>');
+      $('sdOn').onclick = () => { S.hiend_sidediff = !S.hiend_sidediff; save(); renderMode(); pushParams(); };
+    }
     const VF = MODE_VFM[S.mode];
     if (VF) $('modeEasy').insertAdjacentHTML('beforeend', `<div class="sw"><div class="t"><b>残響をなめらかに (VFM・試験中)</b><span>${VF[1]} 切ると今までと同じ音です。</span></div><button class="tog" id="vfmOn" aria-pressed="false" aria-label="残響をなめらかに"></button></div>`);
     if (VF) $('vfmOn').onclick = () => { S[VF[0]] = !S[VF[0]]; save(); renderMode(); pushParams(); };
@@ -13725,7 +13839,11 @@ function renderMode() {
       easy(`<details class="easy" id="roomEasy"${S.easyClosed ? '' : ' open'}><summary class="easyH">かんたん調整</summary>
         ${ctlRow('r_distance', 'e_', '距離（奥行き）')}<div class="hint">遠くすると音が奥へ下がり、響きの割合も増えます。部屋の壁より遠くには置けません（そこで止まります）。</div>
         ${ctlRow('room_mix_db', 'e_', '響きの量')}<div class="hint">0 dB が部屋の計算どおりです。下げるとエコーが減り、上げると増えます。</div>
-        <div class="row"><button class="btn small" id="roomEasyReset" type="button">2つとも初期値に戻す</button></div></details>`);
+        ${S.mode === 'room' ? ctlRow('room_rt60', 'e_', '残響の長さ（改良版・試験中）') + `<div class="hint">0 = 部屋の計算どおり（今までと同じ音）。0.15〜1.2 秒にすると、響きの減り方だけをその長さに合わせます。いま聴いている実際の部屋と近い長さにすると、音が頭の外に出やすいという研究があります。下のボタンで実際の部屋を測れます。</div>
+        <div class="row"><button class="btn small" id="rtMeasure" type="button">手拍子で部屋を測る</button></div>
+        <div class="msg" id="rtMsg">端末のマイクを 9 秒間だけ使います。音は端末の中で計算し、保存も送信もしません。</div>` : ''}
+        <div class="row"><button class="btn small" id="roomEasyReset" type="button">${S.mode === 'room' ? '3つ' : '2つ'}とも初期値に戻す</button></div></details>`);
+      if ($('rtMeasure')) $('rtMeasure').onclick = rtMeasure;
       if (S.mode === 'room') easy(`<div class="ctl"><label for="roomRt">計算するコア（試験中）</label><span></span><select id="roomRt"><option value="0">音の処理と同じ（遅れなし）</option><option value="1">別のコア・遅れ 約 32 ms</option><option value="2">別のコア・遅れ 約 64 ms</option><option value="3">別のコア・遅れ 約 128 ms</option></select></div>
         <div class="hint">ROOM の計算を、音を鳴らす処理とは別の CPU コアに移します。音全体がその分だけ遅れますが、スマホで音が途切れるときに効くことがあります。上の段の「負荷」が音を鳴らす処理の重さ、下の「別のコアの負荷」が移した計算の重さです。動画を見ながらだと口の動きと声がずれます。</div>`);
       add('<details class="roomMore" id="roomMore"><summary>部屋の詳しい設定（大きさ・壁・スピーカーの位置など）</summary><div id="roomMoreIn"></div></details>');
@@ -13788,6 +13906,7 @@ function renderMode() {
   if (M.dither) $('ditherOn').setAttribute('aria-pressed', String(!!S.pro17_dither_on));
   if (MODE_PLUS[S.mode] && $('plusOn')) $('plusOn').setAttribute('aria-pressed', String(!!S[MODE_PLUS[S.mode][0]]));
   if (MODE_FIX[S.mode] && $('fixOn')) $('fixOn').setAttribute('aria-pressed', String(!!S[MODE_FIX[S.mode][0]]));
+  if ($('sdOn')) $('sdOn').setAttribute('aria-pressed', String(!!S.hiend_sidediff));
   if (MODE_VFM[S.mode] && $('vfmOn')) $('vfmOn').setAttribute('aria-pressed', String(!!S[MODE_VFM[S.mode][0]]));
   if (M.fdn) $('fdnOn').setAttribute('aria-pressed', String(!!S.fdn_enabled));
   if (M.extra === 'p21') renderWalls();
@@ -13847,7 +13966,7 @@ function modeResetKeys(mode) {
   if (MODE_PLUS[mode]) ks.add(MODE_PLUS[mode][0]);
   if (MODE_VFM[mode]) ks.add(MODE_VFM[mode][0]);
   if (MODE_FIX[mode]) ks.add(MODE_FIX[mode][0]);
-  if (M.extra === 'hiend') { ks.add('hiend_class'); ks.add('hiend_live'); ks.add('hiend_faces2'); }
+  if (M.extra === 'hiend') { ks.add('hiend_class'); ks.add('hiend_live'); ks.add('hiend_faces2'); ks.add('hiend_sidediff'); }
   if (M.extra === 'p23') { ks.add('p23_source'); ks.add('p23_protect'); }
   if (M.extra === 'room') for (const k of ['room_material', 'room_version', 'room_layout', 'wall_faces_6d', 'audience_absorb_low']) ks.add(k);   // the faces: deleted = the start values (null = 面ごとの材質を外した状態)
   if (M.extra === 'p21') { for (const w of DSP.P21_SURF) ks.add('p21_reflect_' + w); ks.add('p21_air_db_per_m'); }
@@ -14227,7 +14346,7 @@ self.onmessage = (ev) => {
     cache[mode] = { sig: r.sig, built: r.built, csig: r.center ? r.sig : null, cbuilt: r.center ? r.center.cbuilt : null };
     const plan = ExoDSP.roomConvPlan(r.resp.h, 128); plan.dry = r.resp.dry;
     if (r.center) { const z = new Float64Array(r.center.delta[0].length); plan.center = ExoDSP.roomConvPlan([[r.center.delta[0], r.center.delta[1]], [z, z]], 128); plan.centerStrength = r.center.strength; plan.centerFs = fs; }
-    const inf = r.info, info = { taps: plan.nTaps, fs, t500: inf.t_oct[3], dims: inf.dims, first_ms: inf.first_refl_ms, build_ms: inf.build_ms,
+    const inf = r.info, info = { taps: plan.nTaps, fs, t500: inf.t_oct[3], tmid: (inf.t_oct[3] + inf.t_oct[4] + inf.t_oct[5]) / 3, dims: inf.dims, first_ms: inf.first_refl_ms, build_ms: inf.build_ms,
       gain_db: r.resp.gainDb, mix_db: r.resp.mixDb, meas: r.resp.meas || null, truncated: inf.truncated, absorb_extra: inf.absorb_extra, n_images: inf.n_images,
       center: r.center ? { strength: r.center.strength, match_db: r.center.matchDb, latency_ms: 1000 * (fs > 60000 ? 1024 : 512) / fs } : null };
     self.postMessage({ id, mode, plan, info }, plan.tiers.map((t) => t.H.buffer).concat(plan.center ? plan.center.tiers.map((t) => t.H.buffer) : []));
@@ -14247,8 +14366,8 @@ function roomWorkerGet() {
 }
 function roomKey(req) {
   if (req.mode === 'air9') { const c = DSP.air9Config(req.notch > 0 ? Object.assign({}, req.S, { air4_notch_hz: req.notch }) : req.S); delete c.air9_adapt; return JSON.stringify(c) + '|' + req.fs + '|air9'; }   // air9_adapt / CER: no new build
-  if (req.mode === 'hiend') { const c = DSP.hiendConfig(req.S); return JSON.stringify(DSP.roomCoreConfig(c, req.notch)) + '|' + req.fs + '|hiend|' + JSON.stringify([c.room_mix_db, c.room_spk_dist, DSP.hiendClassOf(req.S), req.S.head_a || 0, DSP.hiendLive(req.S), c.x_rt_mid, c.x_side_gain, !!req.S.hiend_bassfix]); }
-  return JSON.stringify(DSP.roomCoreConfig(req.S, req.notch)) + '|' + req.fs + '|' + req.mode + (req.mode === 'field' ? '|' + JSON.stringify([req.S.room_mix_db, !!req.S.field_gapfix, req.S.head_a || 0]) : '') + (req.mode === 'room' && req.S.room_vclear ? '|vclear' : ''); }
+  if (req.mode === 'hiend') { const c = DSP.hiendConfig(req.S); return JSON.stringify(DSP.roomCoreConfig(c, req.notch)) + '|' + req.fs + '|hiend|' + JSON.stringify([c.room_mix_db, c.room_spk_dist, DSP.hiendClassOf(req.S), req.S.head_a || 0, DSP.hiendLive(req.S), c.x_rt_mid, c.x_side_gain, !!req.S.hiend_bassfix, c.x_side_diff]); }
+  return JSON.stringify(DSP.roomCoreConfig(req.S, req.notch)) + '|' + req.fs + '|' + req.mode + (req.mode === 'field' ? '|' + JSON.stringify([req.S.room_mix_db, !!req.S.field_gapfix, req.S.head_a || 0]) : '') + (req.mode === 'room' && req.S.room_vclear ? '|vclear' : '') + (req.mode === 'room' && Number(req.S.room_rt60) > 0 ? '|rt' + Number(req.S.room_rt60) : ''); }
 function roomRequest(prm) {
   if (!ROOM_MODES.has(S.mode) || !ctx) { roomShow(); return; }
   const req = { S: JSON.parse(JSON.stringify(S)), fs: engFs(), mode: S.mode, notch: prm ? prm.notch_hz || 0 : 0 };
@@ -14277,7 +14396,7 @@ function roomKick() {
       if (r.center) { const z = new Float64Array(r.center.delta[0].length); plan.center = DSP.roomConvPlan([[r.center.delta[0], r.center.delta[1]], [z, z]], 128); plan.centerStrength = r.center.strength; plan.centerFs = req.fs; }
       const inf = r.info;
       roomStat.pending = req;
-      roomDone({ id: req.id, mode: req.mode, plan, info: { taps: plan.nTaps, fs: req.fs, t500: inf.t_oct[3], dims: inf.dims, first_ms: inf.first_refl_ms, build_ms: inf.build_ms,
+      roomDone({ id: req.id, mode: req.mode, plan, info: { taps: plan.nTaps, fs: req.fs, t500: inf.t_oct[3], tmid: (inf.t_oct[3] + inf.t_oct[4] + inf.t_oct[5]) / 3, dims: inf.dims, first_ms: inf.first_refl_ms, build_ms: inf.build_ms,
         gain_db: r.resp.gainDb, mix_db: r.resp.mixDb, meas: r.resp.meas || null, truncated: inf.truncated, absorb_extra: inf.absorb_extra, n_images: inf.n_images,
         center: r.center ? { strength: r.center.strength, match_db: r.center.matchDb, latency_ms: 1000 * (req.fs > 60000 ? 1024 : 512) / req.fs } : null } });
     } catch (e) { roomStat.pending = req; roomDone({ id: req.id, mode: req.mode, error: String(e && e.message || e) }); }
@@ -14354,7 +14473,7 @@ function roomShow() {
     t = `動作中 | 直接音はそのまま (頭の回り込みだけ) | 初期反射 ${(inf.taps / inf.fs * 1000).toFixed(0)} ms (鏡像 ${inf.n_images} 本 + 散乱) + 残響 8 本 | 響き 低 ${inf.rt[0].toFixed(2)} / 中 ${inf.rt[1].toFixed(2)} / 高 ${inf.rt[2].toFixed(2)} 秒 | 部屋 ${inf.dims[0].toFixed(1)}×${inf.dims[1].toFixed(1)}×${inf.dims[2].toFixed(1)} m | 響きの量 ${Number(S.room_mix_db).toFixed(1)} dB | 作成 ${(inf.build_ms / 1000).toFixed(2)} 秒${inf.gap ? ' | すき間埋め 入' : ''}`;
   }
   else if (inf) {
-    t = `動作中 | 応答 ${(inf.taps / inf.fs).toFixed(2)} 秒 | 響き (500 Hz) ${inf.t500.toFixed(2)} 秒 | 部屋 ${inf.dims[0].toFixed(1)}×${inf.dims[1].toFixed(1)}×${inf.dims[2].toFixed(1)} m | 反射 ${inf.n_images} 本 | 作成 ${(inf.build_ms / 1000).toFixed(1)} 秒`;
+    t = `動作中 | 応答 ${(inf.taps / inf.fs).toFixed(2)} 秒 | 響き (中音域) ${inf.tmid.toFixed(2)} 秒・(500 Hz) ${inf.t500.toFixed(2)} 秒 | 部屋 ${inf.dims[0].toFixed(1)}×${inf.dims[1].toFixed(1)}×${inf.dims[2].toFixed(1)} m | 反射 ${inf.n_images} 本 | 作成 ${(inf.build_ms / 1000).toFixed(1)} 秒`;
     if (md === 'room') { const lay = DSP.rmLayoutOf(S), rs = DSP.rmRearShareOf(S); t += ` | Ver ${DSP.rmParams(S).room_version} | 並び ${lay}${rs > 0 ? ` (後ろの響き ${(100 * rs).toFixed(0)}%)` : ''}`;
       if (inf.center) t += ` | 中央スピーカー ${inf.center.strength.toFixed(2)} (遅れ +${inf.center.latency_ms.toFixed(0)} ms)`; }
     if (md === 'room') t += ` | 距離 ${Number(S.room_spk_dist !== undefined ? S.room_spk_dist : S.r_distance).toFixed(2)} m | 響きの量 ${inf.mix_db >= 0 ? '+' : ''}${inf.mix_db.toFixed(1)} dB | 音量補正 ${inf.gain_db.toFixed(1)} dB`;
