@@ -7244,84 +7244,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   // sound (with the crossfeed when it is on), so only the room is passed on - otherwise the direct sound came twice (+6 dB).
   class Pro22Alt { constructor(fs) { this.fs = fs; this.replaces = false; this.nativeDir = true; this.rm = new RoomMode(fs); } set() {}
     block(a, b, c, d, n) { this.rm.process(a, b, c, d, n); for (let i = 0; i < n; i++) { c[i] -= a[i]; d[i] -= b[i]; } } }
-  // ---- ROOM on another core (experimental) ------------------------------------------------------------------------
-  // The AudioWorklet only collects C-sample chunks and posts them (through a MessagePort) to a Worker that runs the same
-  // RoomMode; the processed chunk comes back and is played D samples after its input, so the whole output is D later.
-  // A chunk that is not back in time plays as silence and is counted (miss). Same output as RoomAlt, just delayed.
-  class RemoteRoomAlt {
-    constructor(fs, port, C, D) {
-      this.fs = fs; this.replaces = true; this.nativeDir = true; this.remote = true; this.port = port;
-      this.C = C; this.D = Math.max(D, 2 * C); this.pool = []; this.q = new Map(); this.epoch = 0;
-      this.rm = { conv: null, setPlan: (plan) => {   // a plan that reaches the worklet goes on to the Worker
-        const tr = plan.tiers.map((t) => t.H.buffer).concat(plan.center ? plan.center.tiers.map((t) => t.H.buffer) : []);
-        this.port.postMessage({ t: 'plan', plan }, tr); } };
-      this.missN = 0; this.lateN = 0; this.rtt = 0; this.sent = new Map();
-      port.onmessage = (ev) => {
-        const m = ev.data;
-        if (m.t === 'blk') {
-          const t0 = this.sent.get(m.s); if (t0 !== undefined) { this.sent.delete(m.s); this.rtt = Math.max(this.rtt, Date.now() - t0); }
-          if (m.e !== this.epoch || m.s < this.pk) { if (m.e === this.epoch) this.lateN++; this.give(m.L); this.give(m.R); return; }
-          this.q.set(m.s, m);
-        } else if (m.t === 'ready') this.rm.conv = m.ready ? true : null;
-      };
-      this.reset();
-    }
-    give(a) { if (a && a.length === this.C && this.pool.length < 64) this.pool.push(a); }
-    take() { return this.pool.pop() || new Float32Array(this.C); }
-    reset() {
-      this.epoch++; for (const m of this.q.values()) { this.give(m.L); this.give(m.R); } this.q.clear(); this.sent.clear();
-      if (this.cur) { this.give(this.cur.L); this.give(this.cur.R); }
-      this.inL = this.take(); this.inR = this.take(); this.fill = 0; this.seq = 0;
-      this.pre = this.D; this.pk = 0; this.po = 0; this.cur = null;
-      this.port.postMessage({ t: 'reset', e: this.epoch });
-    }
-    set() {}
-    stats() { const r = { miss: this.missN, late: this.lateN, rtt: this.rtt, D: this.D, C: this.C, ready: !!this.rm.conv }; this.missN = 0; this.lateN = 0; this.rtt = 0; return r; }
-    block(a, b, c, d, n) {
-      if (typeof currentFrame !== 'undefined') { if (this.nextFrame !== undefined && currentFrame !== this.nextFrame) this.reset(); this.nextFrame = currentFrame + n; }
-      const C = this.C;
-      for (let i = 0; i < n; i++) {
-        this.inL[this.fill] = a[i]; this.inR[this.fill] = b[i];
-        if (++this.fill === C) {
-          const s = this.seq++; this.sent.set(s, Date.now());
-          this.port.postMessage({ t: 'blk', e: this.epoch, s, L: this.inL, R: this.inR }, [this.inL.buffer, this.inR.buffer]);
-          this.inL = this.take(); this.inR = this.take(); this.fill = 0;
-        }
-        if (this.pre > 0) { this.pre--; c[i] = 0; d[i] = 0; continue; }
-        if (!this.cur) { const m = this.q.get(this.pk); if (m) { this.q.delete(this.pk); this.cur = m; } }
-        if (this.cur) { c[i] = this.cur.L[this.po]; d[i] = this.cur.R[this.po]; } else { c[i] = 0; d[i] = 0; this.missN++; }
-        if (++this.po === C) { if (this.cur) { this.give(this.cur.L); this.give(this.cur.R); } this.cur = null; this.po = 0; this.pk++; }
-      }
-    }
-  }
-  /** the Worker side: one RoomMode; chunks in, the same chunks back with the room applied */
-  class RoomRtServer {
-    constructor(fs, port, report) {
-      this.fs = fs; this.rm = new RoomMode(fs); this.port = port; this.epoch = -1; this.busy = 0; this.audio = 0; this.report = report || null;
-      this.oL = null; this.oR = null;
-      port.onmessage = (ev) => this.onMsg(ev.data);
-    }
-    setPlan(plan) { this.rm.setPlan(plan); this.port.postMessage({ t: 'ready', ready: true }); }
-    onMsg(m) {
-      if (m.t === 'plan') { this.setPlan(m.plan); return; }
-      if (m.t === 'reset') { this.epoch = m.e; return; }
-      if (m.t !== 'blk') return;
-      const n = m.L.length, t0 = (typeof performance !== 'undefined' ? performance : Date).now();
-      if (!this.oL || this.oL.length !== n) { this.oL = new Float32Array(n); this.oR = new Float32Array(n); }
-      this.rm.process(m.L, m.R, this.oL, this.oR, n);
-      m.L.set(this.oL); m.R.set(this.oR);
-      this.port.postMessage(m, [m.L.buffer, m.R.buffer]);
-      this.busy += (typeof performance !== 'undefined' ? performance : Date).now() - t0; this.audio += n;
-      if (this.audio >= this.fs && this.report) { this.report({ pct: this.busy / (this.audio / this.fs * 1000) * 100 }); this.busy = 0; this.audio = 0; }
-    }
-  }
-  /** ROOM to another core (port from the main thread) or back here (port null; the main thread sends the plan again) */
-  Engine.prototype.setRoomRemote = function (port, C, D) {
-    this.altCache.room = port ? new RemoteRoomAlt(this.fs, port, C, D) : new RoomAlt(this.fs);
-    if (this.mode === 'room') this.alt = this.altCache.room;
-  };
   Engine.prototype.modeDiag = function () { const a = this.alt; return a && typeof a.diag === 'function' ? a.diag() : null; };   // (Pro 23: what it measured)
-  Engine.prototype.rtStats = function () { const a = this.altCache.room; return a && a.remote ? a.stats() : null; };
   /** the response a ROOM / Pro22 build made on the main thread (roomConvPlan) */
   Engine.prototype.setRoom = function (mode, plan) {
     if (!this.altCache[mode]) this.altCache[mode] = new (mode === 'pro22' ? Pro22Alt : mode === 'field' ? FieldAlt : mode === 'hiend' ? HiendAlt : mode === 'air9' ? Air9Alt : RoomAlt)(this.fs);
@@ -10685,7 +10608,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     fieldBuild, fieldPlan, FieldAlt, FieldEngine, FieldDirect, FieldSend, FieldFdn8, HIEND_CLASSES, hiendClassOf, hiendLive, hiendFaces2On, hiendConfig, hiendPlan, HiendTone, HiendAlt, air9Plan, air9Config,
     TUBE_MODELS, TubeStage, TubeCore, tubeMakeup, AtmosStage, atPlan, atDesign, atDescribe, atSeason, atGeometry, atShadowDb,
     Engine, Limiter, AncStage, LoudStage, MODE_CLASSES, Air9Mode, AirLiteMode, buildSpeakerIr, EqFirStage, designFirPair, parseEqPc, fpDpss, fpRfft, fpIrfft, fpPchip, fpWindow, ExStage, exHilbert, exButterHp2,
-    RemoteRoomAlt, RoomRtServer, buildBrir, rmAssemble, CenterUpmix, CenterConv, rtFromClaps, rmApplyRt, rmRtTargets, rmCenterOf, rmCenterDelta, rmDefaultsFor, rmLayoutOf, rmRearShareOf, rmApplyRear, rmImagePart, rmTorsoReflection, RM_LAYOUTS, roomResponse, pro22Response, roomBuild, roomCoreConfig, roomConvPlan, RoomConv, RoomMode, rmRfft, rmIrfft, rmFft, sphereTable, sphBessel, rmParams, rmFaceMaterial, rmEyring, rmLayout, rmButterResp, rmMinPhase, ROOM_DEFAULTS, P22_DEFAULTS, Pro10V3, Pro12V2, Pro13, Pro14V2, Pro15, Pro16, Pro17, Air8, Pro21, Pro20, WetShaper, wetShapeFir, directivityNodesDb, chValue, GainRamp,
+    buildBrir, rmAssemble, CenterUpmix, CenterConv, rtFromClaps, rmApplyRt, rmRtTargets, rmCenterOf, rmCenterDelta, rmDefaultsFor, rmLayoutOf, rmRearShareOf, rmApplyRear, rmImagePart, rmTorsoReflection, RM_LAYOUTS, roomResponse, pro22Response, roomBuild, roomCoreConfig, roomConvPlan, RoomConv, RoomMode, rmRfft, rmIrfft, rmFft, sphereTable, sphBessel, rmParams, rmFaceMaterial, rmEyring, rmLayout, rmButterResp, rmMinPhase, ROOM_DEFAULTS, P22_DEFAULTS, Pro10V3, Pro12V2, Pro13, Pro14V2, Pro15, Pro16, Pro17, Air8, Pro21, Pro20, WetShaper, wetShapeFir, directivityNodesDb, chValue, GainRamp,
     BauerV3, Bs2b, Fdn, TapSet: makeTapSet, VertTaps, Cascade, calibrationScale,
     designBauerV3, normaliseParams, normaliseV4, headRadiusOf, levelsDb, rtScale, butterHP2, peaking, shelf, lowpass1,
     DEFAULTS, V4_DEFAULTS, ENGINE_DEFAULTS, FDN_MS, AP_MS,
@@ -10715,7 +10638,7 @@ const DEFAULTS = {
   anc_on: false, loud_on: false, loud_db: 10, eqOn: false, eqPre: true, eqName: '', hrOn: false, hrSync: true, hrName: '', hr_mode: 'keep',
   p21_air_db_per_m: [0.0, 0.01, 0.04, 0.10],
   eq_first: true, eq_engine: 'min', pc_hpf: '', pc_phase: '', pc_window: '', pc_taps: '', pcfir: { taps: 43200, window_idx: '1', kaiser_beta: 8.6, hpf: 20.0, lpf: 20000.0, filter_ver: 2, interp_mode: 'hermite', phase_mode: 'pure', norm_mode: 'off', h4_ha_weight: 1.0, h4_pa_depth: 1.0, h5_min_hz: 80.0, mix_mode: 'avg' },
-  ex_enabled: false, ex_mode: 'standard', room_material: 'standard', room_version: 4, room_layout: '3-2', room_rt: 0,
+  ex_enabled: false, ex_mode: 'standard', room_material: 'standard', room_version: 4, room_layout: '3-2',
   p14v2_plus: false, pro20_plus: false, air8_plus: false, field_gapfix: false, pro20_cer_new: false, hiend_bassfix: false, hiend_sidediff: false, room_rt60: 0, room_vclear: false, hiend_class: 'floor', hiend_live: true, hiend_faces2: true, air9_cubic: true,
   tu_pre: 'off', tu_pow: 'off', tu_mem_pre: '12ax7', tu_mem_pow: '300b', tu_master_drive: 1.0, tube_mode: 'transparent',
   snell_enabled: false, snell_dist: 70, snell_dT: 5, snell_layer_m: 10, snell_h_src: 3, snell_h_ear: 1.6, snell_level_comp: true, snell_link_air: true,
@@ -11115,6 +11038,7 @@ for (const [k, v] of Object.entries(SPEC)) FMT[k] = (x) => x.toFixed(v[6]) + v[5
 FMT.mat_dir_strength = (v) => Math.round(v * 100) + ' %'; FMT.p_front = FMT.p_height = (v) => v.toFixed(0);
 let S = Object.assign({}, DEFAULTS);
 try { Object.assign(S, JSON.parse(localStorage.getItem(LS) || '{}')); } catch (e) { /* storage unavailable */ }
+delete S.room_rt;   // (ROOM on another core: removed in rev125, it dropped sound)
 if (S.lockFx === undefined) S.lockFx = true;
 S.bypass = false;
 const save = () => { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) { /* ignore */ } };
@@ -12203,7 +12127,7 @@ class ExoProc extends AudioWorkletProcessor {
     this.trk = null; this.tid = -1; this.tpos = 0; this.tplay = false; this.tnext = 0;
     this.nxt = null; this.tloop = false;           // gapless: the next song (handed over ahead); 1 曲リピート without a gap
     this.z = new Float32Array(128); this.busy = 0; this.frames = 0;
-    this.port.onmessage = (ev) => { const m = ev.data; if (m.type === 'params') { this.e.setParams(m.params, m.geo, m.cal); this.anc.set(m.params); this.loud.set(m.params); } else if (m.type === 'post') this.e.setPost(m.spec); else if (m.type === 'room') this.e.setRoom(m.mode, m.plan); else if (m.type === 'eqfir') this.e.setEqFir(m.plan, m.delay); else if (m.type === 'atmos') this.e.setAtmos(m.plan); else if (m.type === 'roomRemote') this.e.setRoomRemote(m.port, m.C, m.D);
+    this.port.onmessage = (ev) => { const m = ev.data; if (m.type === 'params') { this.e.setParams(m.params, m.geo, m.cal); this.anc.set(m.params); this.loud.set(m.params); } else if (m.type === 'post') this.e.setPost(m.spec); else if (m.type === 'room') this.e.setRoom(m.mode, m.plan); else if (m.type === 'eqfir') this.e.setEqFir(m.plan, m.delay); else if (m.type === 'atmos') this.e.setAtmos(m.plan);
       else if (m.type === 'trk') { this.trk = m.L ? { L: m.L, R: m.R, len: m.L.length } : null; this.tid = m.id; this.tpos = 0; this.tplay = false; this.nxt = null; this.tloop = false; }
       else if (m.type === 'trkNext') this.nxt = m.L ? { id: m.id, L: m.L, R: m.R, len: m.L.length } : null;
       else if (m.type === 'tnextGo') {
@@ -12263,7 +12187,7 @@ class ExoProc extends AudioWorkletProcessor {
     this.lim.process(oL, oR, oL, oR, n);
     this.busy += Date.now() - t0; this.frames += n;
     if (this.frames >= sampleRate) {          // once a second: how much of the time budget the engine used, and the limiter
-      this.port.postMessage({ type: 'load', pct: this.busy / (this.frames / sampleRate * 1000) * 100, lim: this.lim.reduction, rt: this.e.rtStats(), md: this.e.modeDiag() });
+      this.port.postMessage({ type: 'load', pct: this.busy / (this.frames / sampleRate * 1000) * 100, lim: this.lim.reduction, md: this.e.modeDiag() });
       this.busy = 0; this.frames = 0; this.lim.reduction = 1;
     }
     return true;
@@ -12335,7 +12259,7 @@ async function initAudio(sink, live) {
     await ctx.audioWorklet.addModule(url);
     node = new AudioWorkletNode(ctx, 'exo-proc', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { up: UPN } });
     inGain.connect(node); node.connect(ctx.destination);
-    node.port.onmessage = (ev) => { const m = ev.data; if (m && m.type === 'load') { liveLoad = m.pct; loadNote(m.pct); limDb = 20 * Math.log10(Math.max(1e-6, m.lim)); rtNote(m.rt); p23Note(m.md); updateStatus(); }
+    node.port.onmessage = (ev) => { const m = ev.data; if (m && m.type === 'load') { liveLoad = m.pct; loadNote(m.pct); limDb = 20 * Math.log10(Math.max(1e-6, m.lim)); p23Note(m.md); updateStatus(); }
       else if (m && m.type === 'caps') { directOk = !!m.direct; if (capsDone) capsDone(); }
       else if (m && (m.type === 'tpos' || m.type === 'tend' || m.type === 'tswap')) audio.fromWorklet(m); };
     mode = 'AudioWorklet';
@@ -12348,7 +12272,6 @@ async function initAudio(sink, live) {
   const { prm, geo, cal } = buildParams();
   if (node) node.port.postMessage({ type: 'params', params: prm, geo, cal }); else engineMain.setParams(prm, geo, cal);
   pushPost(true);
-  roomRtApply();
   roomRequest(prm);
   updateStatus(); upUi();
 }
@@ -12462,7 +12385,6 @@ async function rebuildAudio(sinkWant) {
     const old = ctx;
     try { if (node) { node.port.onmessage = null; node.disconnect(); } if (fallback) { fallback.onaudioprocess = null; fallback.disconnect(); } } catch (e) { /* ignore */ }
     ctx = null; node = null; inGain = null; fallback = null; engineMain = null; mode = ''; liveLoad = null; devRate = 0; UPN = 1;
-    rtLast = null;                                     // the ROOM worker (if on) is joined to the new node
     try { await old.close(); } catch (e) { /* ignore */ }
     const el2 = document.createElement('audio'); el2.id = 'audio'; el2.preload = 'auto'; el2.setAttribute('playsinline', '');
     audioEl.replaceWith(el2); audioEl = el2; audio.swap(el2, t);
@@ -14181,8 +14103,6 @@ function renderMode() {
         <div class="msg" id="rtMsg">端末のマイクを 9 秒間だけ使います。音は端末の中で計算し、保存も送信もしません。</div>` : ''}
         <div class="row"><button class="btn small" id="roomEasyReset" type="button">${S.mode === 'room' ? '3つ' : '2つ'}とも初期値に戻す</button></div></details>`);
       if ($('rtMeasure')) $('rtMeasure').onclick = rtMeasure;
-      if (S.mode === 'room') easy(`<div class="ctl"><label for="roomRt">計算するコア（試験中）</label><span></span><select id="roomRt"><option value="0">音の処理と同じ（遅れなし）</option><option value="1">別のコア・遅れ 約 32 ms</option><option value="2">別のコア・遅れ 約 64 ms</option><option value="3">別のコア・遅れ 約 128 ms</option></select></div>
-        <div class="hint">ROOM の計算を、音を鳴らす処理とは別の CPU コアに移します。音全体がその分だけ遅れますが、スマホで音が途切れるときに効くことがあります。上の段の「負荷」が音を鳴らす処理の重さ、下の「別のコアの負荷」が移した計算の重さです。動画を見ながらだと口の動きと声がずれます。</div>`);
       add('<details class="roomMore" id="roomMore"><summary>部屋の詳しい設定（大きさ・壁・スピーカーの位置など）</summary><div id="roomMoreIn"></div></details>');
       const inner = $('roomMoreIn'); add = (html) => inner.insertAdjacentHTML('beforeend', html);
     }
@@ -14258,7 +14178,6 @@ function renderMode() {
     $('hiendClass').onchange = () => { S.hiend_class = $('hiendClass').value; S.hiend_dist = DSP.HIEND_CLASSES[S.hiend_class].dist; save(); refreshCtls(); pushParams(); };
   }
   if (M.extra === 'room') {
-    if ($('roomRt')) { $('roomRt').value = String(roomRtLevel()); $('roomRt').disabled = EXT; $('roomRt').onchange = () => { S.room_rt = Number($('roomRt').value); save(); roomRtApply(); }; }
     $('roomMat').value = S.room_material || 'standard';
     $('roomMat').onchange = () => { S.room_material = $('roomMat').value; save(); pushParams(); };
     $('roomFaces').hidden = !(S.wall_faces_6d && typeof S.wall_faces_6d === 'object' && Object.keys(S.wall_faces_6d).length);
@@ -14752,48 +14671,11 @@ function roomDone(m) {
   }
   roomKick();
 }
-// ---- ROOM on another core (experimental): see RemoteRoomAlt / RoomRtServer in the engine ------------------------------
-const ROOM_RT = [null, { C: 512, D: 1536 }, { C: 1024, D: 3072 }, { C: 2048, D: 6144 }];   // D = extra delay in samples (C = chunk)
 const roomPlanKeep = {};
-let rtWorker = null, rtStat = null, rtLoad = null, rtLast = null;
 function roomPlanSend(mode) {                        // a copy each time: the transfer empties what it sends
   const p = roomPlanKeep[mode]; if (!p || !node) return;
   const c = structuredClone(p);
   node.port.postMessage({ type: 'room', mode, plan: c }, c.tiers.map((t) => t.H.buffer).concat(c.center ? c.center.tiers.map((t) => t.H.buffer) : []));
-}
-function roomRtLevel() { const v = Number(S.room_rt) || 0; return EXT || typeof Worker === 'undefined' || typeof MessageChannel === 'undefined' ? 0 : Math.max(0, Math.min(3, v)); }
-function roomRtApply() {
-  if (!node || !ctx) return;
-  const lv = roomRtLevel(), want = lv ? lv + ':' + engFs() : '';
-  if (want === rtLast) return;
-  rtLast = want; rtStat = null; rtLoad = null;
-  if (rtWorker) { rtWorker.terminate(); rtWorker = null; }
-  if (!lv) { node.port.postMessage({ type: 'roomRemote', port: null }); roomPlanSend('room'); roomShow(); return; }
-  try {
-    rtWorker = new Worker(URL.createObjectURL(new Blob([$('dsp').textContent + '\n' + ROOM_RT_TAIL], { type: 'application/javascript' })));
-    rtWorker.onmessage = (ev) => { if (ev.data && ev.data.type === 'load') { rtLoad = ev.data.pct; roomShow(); } };
-    const ch = new MessageChannel(), cfg = ROOM_RT[lv];
-    rtWorker.postMessage({ type: 'init', fs: engFs(), port: ch.port2 }, [ch.port2]);
-    node.port.postMessage({ type: 'roomRemote', port: ch.port1, C: cfg.C, D: cfg.D }, [ch.port1]);
-    roomPlanSend('room');
-  } catch (e) { console.warn('ROOM worker failed', e); S.room_rt = 0; rtLast = null; roomRtApply(); }
-  roomShow();
-}
-function rtNote(r) {                                 // the first 2 s after a switch are the Worker starting up: not counted
-  if (!r) { rtStat = null; return; }
-  const o = rtStat || { n: 0, missTotal: 0, warm: 0 }; const warm = o.n < 2;
-  rtStat = Object.assign({}, r, { n: o.n + 1, missTotal: o.missTotal + (warm ? 0 : r.miss), warm: o.warm + (warm ? r.miss : 0), rttMax: r.rtt }); roomShow();
-}
-const ROOM_RT_TAIL = `
-let srv = null;
-self.onmessage = (ev) => { const m = ev.data; if (m && m.type === 'init') srv = new ExoDSP.RoomRtServer(m.fs, m.port, (r) => self.postMessage({ type: 'load', pct: r.pct })); };`;
-function rtText() {
-  const lv = roomRtLevel(); if (!lv || !ctx) return '';
-  const cfg = ROOM_RT[lv], ms = 1000 * cfg.D / engFs();
-  let t = ` | 別のコアで計算: 遅れ +${ms.toFixed(0)} ms`;
-  if (rtLoad != null) t += ` ・ 別のコアの負荷 約${rtLoad.toFixed(0)}%`;
-  if (rtStat) t += ` ・ 間に合わなかった音 ${rtStat.missTotal ? (1000 * rtStat.missTotal / engFs()).toFixed(0) + ' ms 分' : 'なし'}・往復 最大 ${rtStat.rttMax} ms`;
-  return t;
 }
 function roomShow() {
   const el = $('roomInfo'); if (!el || !ROOM_MODES.has(S.mode)) return;
@@ -14818,7 +14700,6 @@ function roomShow() {
     if (inf.absorb_extra > 0) t += ` | 響きが長すぎるので吸音を ${(100 * inf.absorb_extra).toFixed(0)}% 足して短縮`;
     if (inf.truncated) t += ' | 応答の終わりを丸めています';
   } else t = '部屋の応答を作成中 …';
-  if (md === 'room') t += rtText();
   el.textContent = t;
 }
 
