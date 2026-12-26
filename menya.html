@@ -1,0 +1,1023 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="ヘッドホンで聴く、ラーメン屋のカウンターの立体音響。店主が麺・味・油のお好みを聞いてくれます。">
+<meta property="og:title" content="バーチャル麺屋おあしす">
+<meta property="og:description" content="ヘッドホンで聴く、ラーメン屋のカウンターの立体音響。店主が麺・味・油のお好みを聞いてくれます。">
+<link rel="icon" href="icon.svg">
+<style>body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
+<title>バーチャル麺屋おあしす</title>
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#08201f);--ink:light-dark(#10211f,#eaf6f2);--sub:light-dark(#48605c,#a9c6bf);--teal:light-dark(#14625f,#0d4442);--teal2:light-dark(#0e4b4a,#093231);--yel:#ffc62e;--line:light-dark(#d5e4e0,#1e4a47);--soft:light-dark(#e9f4f1,#103532);--red:#d2342a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:500 16px/1.65 "Zen Kaku Gothic New","Hiragino Sans","Noto Sans CJK JP",sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,3.5vw,52px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.in{max-width:1120px;margin:auto}
+h1,h2{font-family:"Dela Gothic One","Zen Kaku Gothic New",sans-serif;font-weight:400;line-height:1.15;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,4.4vw,48px)}h2{font-size:clamp(22px,2.8vw,30px);margin-bottom:14px}
+.shop{background:linear-gradient(170deg,var(--teal),var(--teal2));color:#fff}
+.shop .in{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px 40px;align-items:start}
+.pic{grid-row:1/3}
+#map{width:100%;display:block;border-radius:10px;user-select:none;-webkit-user-select:none}
+.s{cursor:grab;touch-action:none;outline:none}.s:focus-visible .hit{stroke:var(--yel);stroke-width:5}
+.s text{font:900 21px "Zen Kaku Gothic New","Noto Sans CJK JP",sans-serif;text-anchor:middle;fill:#fff;stroke:#0b2b2a;stroke-width:5;paint-order:stroke;pointer-events:none}
+.rp{fill:none;stroke:#ffc62e;stroke-width:5;opacity:0;pointer-events:none}.rp.on{animation:rp .9s ease-out}
+@keyframes rp{from{r:20px;opacity:1}to{r:78px;opacity:0}}
+.lead{margin:8px 0 16px;max-width:32em}
+button,.btn{font:inherit;font-weight:900;border:0;border-radius:6px;min-height:46px;padding:8px 16px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;background:var(--soft);color:var(--ink)}
+.main{background:var(--yel);color:#10211f;font-size:18px;min-height:54px}
+.shop .sec{background:#ffffff22;color:#fff}
+.acts{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.seg{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 16px}
+.seg button{background:#ffffff1f;color:#fff;font-size:15px;min-height:44px;padding:6px 14px}.seg button[aria-pressed=true]{background:#fff;color:#0e4b4a}
+.lab{font-weight:900;margin:0}
+:focus-visible{outline:3px solid var(--yel);outline-offset:3px}
+.ask{background:#fff;color:#10211f;border-radius:8px;padding:16px 16px 18px;margin-top:16px}.ah{display:flex;justify-content:space-between;align-items:center;gap:12px}.ah h2{margin:0}#pv{width:104px;height:104px;flex:none}
+.ask fieldset{border:0;padding:0;margin:0 0 10px;display:grid;grid-template-columns:1.8em repeat(3,minmax(0,1fr));gap:8px;align-items:center}.ask legend{display:contents}.ask fieldset b{font-weight:900;font-size:18px}
+.ask fieldset.two{grid-template-columns:1.8em repeat(2,minmax(0,1fr))}.rice{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}.ask .rice button{flex-direction:column;gap:2px;padding:12px 8px;font-size:19px;line-height:1.4}.rice small{font-weight:500;font-size:13px}.rice svg{width:84px;height:84px}.ask button{background:#e9f4f1;color:#10211f;padding:6px 6px;min-height:46px}.ask button[aria-pressed=true]{background:#d2342a;color:#fff}.ask .acts{margin-top:14px}.ask #askok{background:#ffc62e;padding:8px 20px;min-height:50px}.ask #askno{padding:8px 16px}
+.rd{margin:6px 0 16px}.rd p{margin:0 0 8px;overflow-wrap:anywhere}.rd label.btn{background:var(--yel);color:#10211f}#rlist{list-style:none;margin:8px 0 0;padding:0;max-height:240px;overflow-y:auto}#rlist li{display:flex;align-items:center;border-top:1px solid #ffffff33}#rlist button{background:none;color:#fff;font-weight:500;min-height:44px;padding:4px 0}#rlist .t{flex:1;justify-content:flex-start;text-align:left;overflow-wrap:anywhere}#rlist .t[aria-current=true]{font-weight:900;color:var(--yel)}#rlist span{flex:none;font-size:14px;opacity:.75;padding-left:14px}#rlist .x{flex:none;padding:4px 0 4px 14px;font-size:14px}
+.fix{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 18px}.fix button{background:var(--yel);color:#10211f;padding:6px 4px;min-height:50px;line-height:1.3}
+#cap{min-height:3.3em;margin:14px 0;font-weight:700}
+input[type=range]{width:100%;accent-color:var(--red);height:44px;margin:0}
+.shop input[type=range]{accent-color:var(--yel)}
+.mix{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 44px}
+.ch{display:grid;grid-template-columns:6.5em minmax(0,1fr) auto;gap:4px 14px;align-items:center;border-top:2px solid var(--line);padding:8px 0}
+.ch b{font-weight:900;line-height:1.3}.ch label.btn{font-size:14px;padding:6px 12px;min-height:44px}
+.ch .fn{grid-column:1/-1;font-size:14px;color:var(--sub);margin:0;overflow-wrap:anywhere}.ch .fn:empty{display:none}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0}input[type=file]:focus-visible+label{outline:3px solid var(--red)}
+.use{background:var(--soft)}.use .in{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px 36px}.use h3{margin:0 0 4px;font-size:19px;font-weight:900}.use p{margin:0}
+#dark{position:fixed;inset:0;background:#000;color:#5b5b5b;z-index:9;display:grid;place-items:center;border-radius:0;width:100%;font-weight:500}
+@media(max-width:820px){.shop .in,.mix,.use .in{grid-template-columns:minmax(0,1fr)}.pic{grid-row:auto;order:2;margin-inline:-6px}.a{order:1}.b{order:3}}
+@media(prefers-reduced-motion:reduce){.rp.on{animation-duration:.01s}}
+</style>
+</head>
+<body>
+<div class="band shop"><div class="in">
+  <div class="pic"><svg id="map" viewBox="0 0 600 660" role="group" aria-label="上から見た店内。音の出るものを動かせます"></svg></div>
+  <div class="a"><h1>バーチャル麺屋おあしす</h1><p class="lead">ヘッドホンかイヤホンで聴いてください。店の中のものを指で動かすと、聞こえる方向も変わります。壁や床の反射まで、ExoSpaceのROOMで計算しています。</p>
+    <div class="acts"><button class="main" id="go">のれんをくぐる</button><button class="sec" id="orderb">一杯たのむ</button></div>
+    <div class="ask" id="ask" hidden><div class="ah"><h2 id="askh"></h2><svg id="pv" viewBox="-51 -52 102 102" role="img" aria-label="選んだお好みの丼"></svg></div><div id="opts"></div><div class="acts"><button id="askok">これでお願いします</button><button id="askno">やめる</button></div></div></div>
+  <div class="b"><p id="cap" aria-live="polite">最初は音量を小さめにしてから入ってください。</p>
+    <div class="fix" id="fix" hidden><button data-d="1">もう少し濃く</button><button data-d="0">ちょうどいい</button><button data-d="-1">もう少し薄く</button></div>
+    <p class="lab">店のようす</p><div class="seg" id="mode"></div>
+    <p class="lab">ラジオ</p>
+    <div class="rd"><p id="rnow"></p><div class="acts"><input type="file" id="rf" accept="audio/*,.mp3,.m4a,.flac,.wav,.ogg,.aac,.opus" multiple><label class="btn" for="rf">好きな曲を入れる</label><button class="sec" id="rplay">止める</button><button class="sec" id="rnext">次の曲</button><button class="sec" id="rtone"></button></div><label for="rvol">ラジオの音量</label><input type="range" id="rvol" min="0" max="200" value="100"><ul id="rlist"></ul></div>
+    <p class="lab">店主の声</p><div class="seg" id="vsel"></div>
+    <p class="lab">立体音響</p><div class="seg" id="eng"></div>
+    <p class="lab">閉店タイマー</p><div class="seg" id="tm"></div>
+    <label class="lab" for="vol">店全体の音量</label><input type="range" id="vol" min="0" max="100" value="60">
+    <div class="acts"><button class="sec" id="blk">画面を暗くする</button><button class="sec" id="rst">配置を戻す</button></div></div>
+</div></div>
+<div class="band"><div class="in"><h2>音をひとつずつ調整する</h2><p style="margin:0 0 14px">音量を変えたり、自分で録った音に差し替えたりできます。店主の差し替えは「いらっしゃいませ」に使われます。</p><div class="mix" id="mix"></div></div></div>
+<div class="band use"><div class="in">
+  <div><h3>静かすぎて落ち着かないとき</h3><p>「仕込み中」がおすすめです。人の声がなく、鍋と包丁の音だけが続きます。</p></div>
+  <div><h3>一人のご飯がさびしいとき</h3><p>「家系の活気」で、一杯たのんでください。食券を買うとお好みを聞かれ、ライスは白飯かまぶしを選べます。</p></div>
+  <div><h3>イヤホンの定位を試したいとき</h3><p>目を閉じて、湯切りが左前、扉が右うしろに聞こえるかを確かめてください。</p></div>
+</div></div>
+<div class="band"><div class="in" style="font-size:14px"><p style="margin:0">店主と店員の声：VOICEVOX:玄野武宏、VOICEVOX:青山龍星、VOICEVOX:白上虎太郎<br>ラジオの曲：しゃろう<br>食べる音：diggy、marcjunker、scottc6115（Freesound、CC0）<br>立体音響：ExoSpace ROOM　© 麺屋おあしす (Menya Oasis)<br>入れた曲や録音は、このブラウザの中だけに保存され、送信されません。</p></div></div>
+<button id="dark" hidden>画面をタップすると戻ります</button>
+<script>
+/*SYNTH*/
+function makeSynth(sr){
+  let sd=20261226;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647,nz=()=>rnd()*2-1,buf=s=>new Float32Array(Math.ceil(s*sr));
+  const bp=(f,q)=>{let a1,a2,b0,x1=0,x2=0,y1=0,y2=0;const set=(f,q)=>{const w=2*Math.PI*Math.min(f,sr*.45)/sr,al=Math.sin(w)/(2*q),a0=1+al;b0=al/a0;a1=-2*Math.cos(w)/a0;a2=(1-al)/a0};set(f,q);const g=x=>{const y=b0*(x-x2)-a1*y1-a2*y2;x2=x1;x1=x;y2=y1;y1=y;return y};g.set=set;return g};
+  const lp=f=>{let y=0;const a=1-Math.exp(-2*Math.PI*f/sr);return x=>y+=a*(x-y)};
+  const add=(o,t,len,fn)=>{const s=Math.floor(t*sr),n=Math.floor(len*sr);for(let i=0;i<n&&s+i<o.length;i++)o[s+i]+=fn(i/sr)};
+  const ring=(o,t,ps,dec,amp)=>{for(const p of ps){const ph=rnd()*6,d=dec*(.6+rnd()*.6),a=amp*(.5+rnd()*.5);add(o,t,d*5,x=>Math.sin(6.2832*p*x+ph)*Math.exp(-x/d)*a*Math.min(1,x*2000))}};
+  const fin=(o,pk=.9)=>{let m=0;for(const v of o)m=Math.max(m,Math.abs(v));if(m)for(let i=0;i<o.length;i++)o[i]*=pk/m;const f=Math.floor(sr*.005);for(let i=0;i<f;i++){o[i]*=i/f;o[o.length-1-i]*=i/f}return o};
+  const loop=(o,x=.5)=>{const n=Math.floor(x*sr),r=o.slice(0,o.length-n);for(let i=0;i<n;i++){const k=i/n;r[i]=o[i]*Math.sqrt(k)+o[o.length-n+i]*Math.sqrt(1-k)}let m=0;for(const v of r)m=Math.max(m,Math.abs(v));for(let i=0;i<r.length;i++)r[i]*=.9/m;return r};
+  const sp={};
+  sp.pot=()=>{const o=buf(8.5),l=lp(420),b=bp(900,.7);add(o,0,8.5,()=>{const n=nz();return l(n)*.55+b(n)*.12});for(let i=0;i<190;i++){const f=260+rnd()*620,d=.02+rnd()*.05,a=.08+rnd()*.22;add(o,rnd()*8.3,d*5,x=>Math.sin(6.2832*(f*x+f*4*x*x))*Math.exp(-x/d)*a*Math.min(1,x*400))}return loop(o)};
+  sp.rain=()=>{const o=buf(8.5),h=bp(5200,.5),l=lp(700);add(o,0,8.5,()=>{const n=nz();return h(n)*.35+l(n)*.18});for(let i=0;i<420;i++){const b=bp(1400+rnd()*4200,3),a=.2+rnd()*.7;add(o,rnd()*8.4,.03,x=>b(nz())*Math.exp(-x/.005)*a*.5)}const w1=lp(1500),w2=lp(2600);for(let i=0;i<o.length;i++)o[i]=w2(w1(o[i]));return loop(o)};
+  sp.fan=()=>{const o=buf(8.5),a=lp(170),b=lp(170),c=lp(850),d=lp(1700);add(o,0,8.5,x=>{const n=nz();return b(a(n))*5+d(c(n))*.42+(Math.sin(6.2832*98*x)*.05+Math.sin(6.2832*196*x)*.02)*(1+.2*Math.sin(x*8.6))});return loop(o)};
+  sp.dish=()=>{const n=3+Math.floor(rnd()*3),o=buf(1.5);let t=.02;for(let k=0;k<n;k++){const l=lp(1300),a=.6+rnd()*.4;add(o,t,.12,x=>(Math.sin(6.2832*210*x)*.7+l(nz())*.8)*Math.exp(-x/.018)*a);ring(o,t,[930+rnd()*200,1780+rnd()*300,2900+rnd()*400,4300],.045,.4*a);t+=.12+rnd()*.24}return fin(o,.8)};
+  sp.kon=()=>{const n=2+Math.floor(rnd()*3),o=buf(2.6),w=bp(620,.8),l=lp(1500),b=.94+rnd()*.14;let t=.12;for(let k=0;k<n;k++){const a=(k%2?.72:1)*(.85+rnd()*.15),d=b*(1+(rnd()-.5)*.03);
+    add(o,Math.max(0,t-.16),.34,x=>w(nz())*Math.sin(Math.PI*x/.34)**2*.16);add(o,t,.05,x=>l(nz())*Math.exp(-x/.004)*1.5*a*Math.min(1,x*2500));
+    for(const[f,q,g]of[[305,.06,.4],[640,.09,1],[975,.065,.8],[1420,.045,.52],[2150,.026,.25],[3300,.014,.13]]){const ph=rnd()*.6;add(o,t,q*6,x=>Math.sin(6.2832*f*d*x+ph)*Math.exp(-x/q)*g*a*Math.min(1,x*1800))}t+=.3+rnd()*.2+(k===1&&n>3?.22:0)}return fin(o.slice(0,Math.ceil((t+.35)*sr)),.9)};
+  sp.pour=()=>{const L=2.3,o=buf(L+.2),a=bp(2500,.5),b=bp(6000,.6),c=lp(480),e=lp(14);add(o,.02,L,x=>{const n=nz(),f=.75+e(nz())*9;return(a(n)*.8+b(n)*.6+c(n)*.7)*f*Math.min(1,x*9)*Math.min(1,(L-x)*2.2)});for(let i=0;i<46;i++){const f=420+rnd()*900,d=.012+rnd()*.03;add(o,.1+rnd()*(L-.3),d*5,x=>Math.sin(6.2832*(f*x+f*5*x*x))*Math.exp(-x/d)*(.1+rnd()*.002)*Math.min(1,x*500))}return fin(o,.8)};
+  sp.tap=()=>{const o=buf(.9);let t=.02;for(let k=0;k<2+Math.floor(rnd()*2);k++){ring(o,t,[1900+rnd()*300,3300+rnd()*400,5200],.02,.5);add(o,t,.02,x=>nz()*Math.exp(-x/.002)*.2);t+=.13+rnd()*.16}return fin(o,.7)};
+  sp.kan=()=>{const o=buf(1.3),b=.96+rnd()*.08;[.03,.21,.4].slice(0,2+Math.floor(rnd()*2)).forEach((t,k)=>{const a=k?.8:1;add(o,t,.02,x=>nz()*Math.exp(-x/.0015)*.35*a);for(const[f,q,g]of[[870,.03,.35],[2050,.08,.5],[3560,.11,.9],[5150,.09,.75],[6900,.05,.38]])add(o,t,q*5,x=>Math.sin(6.2832*f*b*x)*Math.exp(-x/q)*g*a*Math.min(1,x*3000))});return fin(o,.8)};
+  sp.yukiri=()=>{const n=3+Math.floor(rnd()*2),o=buf(.36*n+.5);for(let k=0;k<n;k++){const t=.05+k*.34+rnd()*.02,a=k===n-1?1.15:.85,b1=bp(3300,1.1),b2=bp(1500,.9),b3=bp(5600,1.4),w=bp(500,.8);
+    add(o,t-.05<0?0:t-.05,.12,x=>w(nz())*Math.sin(Math.PI*x/.12)*.5*a);add(o,t,.26,x=>{const e=nz();return((b1(e)*1.5+b3(e)*.8)*Math.exp(-x/.028)+b2(e)*1.1*Math.exp(-x/.07)*(rnd()>.45?1:.25))*a*Math.min(1,x*900)});ring(o,t,[2180,3410,4730],.03,.05*a)}return fin(o)};
+  sp.board=()=>{const n=7+Math.floor(rnd()*7),st=.13+rnd()*.05,o=buf(n*st+.4);for(let k=0;k<n;k++){const t=.02+k*st+rnd()*.012,a=.7+rnd()*.3,b=bp(2600,1);add(o,t,.18,x=>(Math.sin(6.2832*(190*x+3*Math.exp(-x*60)*.1))*Math.exp(-x/.028)+Math.sin(6.2832*610*x)*Math.exp(-x/.012)*.5+b(nz())*Math.exp(-x/.006)*1.4)*a*Math.min(1,x*3000))}return fin(o)};
+  sp.slurp=(hd=0,oil=0)=>{const jl=lp(520),n=1+Math.floor(rnd()*3),o=buf(n*.95+.3);let t=.02;for(let k=0;k<n;k++){const d=.45+rnd()*.4,f0=(700+rnd()*300)*(1+.16*hd),f1=(2100+rnd()*900)*(1+.2*hd),r=(38+rnd()*22)*(1+.3*hd),b=bp(f0,2.2),c=bp(f0*2,3);let ph=0,g=1;add(o,t,d,x=>{const u=x/d,f=f0+(f1-f0)*u*u;b.set(f,2.2);c.set(f*1.9,3);ph+=r*(1+u*.6)*(1+nz()*.2)/sr;if(ph>1){ph-=1;g=.45+rnd()*.55}const e=nz();return(b(e)+c(e)*.6+jl(e)*oil*2.2*(.5+.5*Math.sin(x*70)))*g*(1-(.55+.2*hd)*ph)*Math.min(1,x*18)*Math.min(1,(d-x)*30)});t+=d+.08+rnd()*.14}return fin(o)};
+  sp.glass=()=>{const o=buf(1.3);for(let i=0;i<3+rnd()*3;i++)ring(o,.03+rnd()*.35,[2350+rnd()*500,3900+rnd()*700,6100+rnd()*800],.05,.35);const l=lp(500);add(o,.62,.14,x=>(Math.sin(6.2832*240*x)*.9+l(nz()))*Math.exp(-x/.025));ring(o,.62,[1850,3300],.05,.3);return fin(o,.8)};
+  sp.door=()=>{const o=buf(3.6),a=bp(320,2.5),b=bp(1150,2),c=bp(2600,1.5);let ph=0;add(o,.05,1.15,x=>{const v=20+16*Math.sin(Math.PI*Math.min(1,x/1.15));ph+=v/sr;let im=0;if(ph>1){ph-=1;im=9+rnd()*6}const e=im+nz()*.35,m=Math.min(1,x*10)*Math.min(1,(1.15-x)*14);return(a(e)*1.3+b(e)*.8+c(e)*.35)*m});add(o,1.2,.25,x=>(Math.sin(6.2832*110*x)*1.2+Math.sin(6.2832*260*x)*.5)*Math.exp(-x/.04)*.8);for(const t of [.35,.55,.82,1.22,1.4])ring(o,t,[1980,3120,4470,5900],.32,.16);return fin(o)};
+  sp.vend=()=>{const o=buf(2.4);for(const t of [.02,.24,.42])ring(o,t+rnd()*.03,[3300+rnd()*400,5200+rnd()*500,7300],.07,.3);add(o,.95,.13,x=>Math.tanh(3*Math.sin(6.2832*1240*x))*.28*Math.min(1,x*300)*Math.min(1,(.13-x)*300));const b=bp(1700,1.5);add(o,1.3,.6,x=>b(nz())*.5*(Math.sin(6.2832*46*x)>0?1:.35)*Math.min(1,x*30)*Math.min(1,(.6-x)*30));add(o,1.95,.12,x=>nz()*Math.exp(-x/.01)*.4);return fin(o,.8)};
+  sp.bowl=()=>{const o=buf(.9),l=lp(900);add(o,.02,.3,x=>(Math.sin(6.2832*150*x)*1.1+l(nz())*.9)*Math.exp(-x/.035));ring(o,.022,[820,1530,2360,3480],.06,.45);ring(o,.09,[1240,2720],.04,.15);return fin(o)};
+  /* 声: 区間ごとに [長さ, 有声, 息, F1, F2, F3, 高さ] */
+  const V={n:[260,1350,2400],m:[250,1000,2200],i:[290,2350,3050],a:[780,1250,2650],u:[340,1250,2400],e:[500,1950,2600],o:[480,850,2500]};
+  const say=(seg,p0)=>{const T=seg.reduce((s,x)=>s+x[0],0),o=buf(T+.1),f1=bp(500,7),f2=bp(1500,11),f3=bp(2600,13),sh=bp(4200,1.3),br=bp(2400,.8);let ph=0,i=0,t0=0,c=[...V.a],vo=0,no=0,pi=p0;add(o,0,T,x=>{while(i<seg.length-1&&x>t0+seg[i][0]){t0+=seg[i][0];i++}const s=seg[i],tg=V[s[3]]||c,k=1-Math.exp(-1/(sr*.028)),k2=1-Math.exp(-1/(sr*.012));for(let j=0;j<3;j++)c[j]+=(tg[j]-c[j])*k;vo+=(s[1]-vo)*k2;no+=(s[2]-no)*k2;pi+=(p0*s[4]*(1+.012*Math.sin(x*34))-pi)*k*.6;f1.set(c[0],6);f2.set(c[1],9);f3.set(c[2],11);ph+=pi*(1+nz()*.01)/sr;if(ph>1)ph-=1;const g=(ph<.55?Math.sin(Math.PI*ph/.55)**2:0)-.27-(ph>.5&&ph<.58?.6:0),e=g*vo+nz()*.05*vo;return f1(e)*1.5+f2(e)*1.15+f3(e)*.75+sh(nz())*no*.26+br(nz())*no*.1});return fin(o)};
+  const p=(d,v,n,q,h)=>[d,v,n,q,h];
+  sp.irasshai=()=>say([p(.13,1,0,'i',1),p(.03,.35,0,'a',1.05),p(.15,1,0,'a',1.12),p(.07,0,0,'a',1.15),p(.13,0,1,'i',1.2),p(.2,1,0,'a',1.28),p(.16,1,0,'i',1.22),p(.05,.4,0,'a',1.15),p(.12,1,0,'a',1.15),p(.11,0,.9,'e',1.1),p(.5,1,0,'e',1.04),p(.08,.2,0,'e',.95)],142+rnd()*10);
+  sp.omachi=()=>say([p(.05,0,.5,'e',1),p(.17,1,.1,'e',1.05),p(.2,1,0,'i',1.12),p(.08,0,0,'o',1),p(.16,1,0,'o',1.1),p(.06,.4,0,'a',1.15),p(.17,1,0,'a',1.22),p(.05,0,0,'i',1.2),p(.07,0,1,'i',1.2),p(.32,1,0,'i',1.08),p(.06,.2,0,'i',.95)],138);
+  sp.arigato=()=>say([p(.14,1,0,'a',1),p(.03,.4,0,'i',1),p(.12,1,0,'i',1.05),p(.04,.3,0,'a',1.1),p(.14,1,0,'a',1.15),p(.05,0,.2,'o',1.15),p(.26,1,0,'o',1.2),p(.05,.4,0,'a',1.1),p(.11,1,0,'a',1.1),p(.09,0,.9,'i',1.08),p(.06,0,.4,'a',1.05),p(.42,1,0,'a',1),p(.07,.2,0,'a',.9)],145);
+  /* かな読み: "ko1.1" = 子音+母音+高さ、"-" = のばす、"_" = 間 */
+  const CON={k:q=>[p(.045,0,0,q,1),p(.024,0,.7,q,1)],t:q=>[p(.05,0,0,q,1),p(.015,0,.8,q,1)],ts:q=>[p(.035,0,0,q,1),p(.075,0,.9,q,1)],s:q=>[p(.1,0,.9,q,1)],j:q=>[p(.03,.3,0,'i',1),p(.045,.5,.5,'i',1)],n:()=>[p(.06,.5,0,'n',1)],m:()=>[p(.065,.5,0,'m',1)],b:()=>[p(.05,.25,0,'m',1)],h:q=>[p(.06,0,.55,q,1)],r:q=>[p(.028,.3,0,q,1)],w:()=>[p(.05,.9,0,'u',1)],y:()=>[p(.05,.9,0,'i',1)],'':()=>[]};
+  const kana=t=>{const o=[];let q='a';for(const k of t.split(' ')){if(k==='_'){o.push(p(.15,0,0,q,1));continue}const m=k.match(/^(ts|[a-z]?)([aiueoN-])([\d.]*)$/),f=+m[3]||1.05;if(m[2]==='N'){o.push(p(.12,.55,0,'n',f));continue}if(m[2]!=='-')q=m[2];for(const c of (CON[m[1]]||CON[''])(q))o.push([c[0],c[1],c[2],c[3],f]);o.push(p(m[2]==='-'?.13:.115,1,0,q,f))}o.push(p(.07,.2,0,q,.95));return o};
+  sp.ask=()=>say(kana('o1 ko1.08 no1.1 mi1.1 wa1.15 -1.38'),140);
+  const NM=['me1.15 N1.12 _','a1.15 ji1.02 _','a1.1 bu1.15 ra1.1 _'],HU='hu1.05 tsu1.15 -1',OP=[['ya1.05 wa1.18 me1.02 -.96',HU,'ka1.05 ta1.2 me1.05 -.96'],['u1.05 su1.18 me1.02 -.96',HU,'ko1.1 i1.22 me1.05 -.96'],['su1 ku1.1 na1.18 me1.02 -.96',HU,'o1.05 -1.18 me1.04 -.96']];
+  sp.repeat=o=>say(kana(o.map((v,i)=>NM[i]+' '+OP[i][v]).join(' _ ')+' _ _ a1.25 i1.28 yo1.15 -1'),146);
+  sp.tare=n=>{const o=buf(n*.75+.3),l=bp(700,.8);for(let k=0;k<n;k++){const t=.03+k*.75;ring(o,t,[1650,2900,4150],.05,.22);for(let i=0;i<11;i++){const f=330+rnd()*480,d=.018+rnd()*.03;add(o,t+.12+rnd()*.34,d*5,x=>Math.sin(6.2832*(f*x+f*5*x*x))*Math.exp(-x/d)*.42*Math.min(1,x*400))}add(o,t+.12,.36,x=>l(nz())*.28*Math.sin(Math.PI*x/.36))}return fin(o,.8)};
+  sp.chacha=n=>{const o=buf(n*.25+.4);for(let k=0;k<n;k++)for(const [dt,a] of [[0,1],[.11,.7]]){const b=bp(4300,1.2),c=bp(7200,1.4);add(o,.03+k*.25+dt+rnd()*.01,.12,x=>{const e=nz();return(b(e)*1.4+c(e))*Math.exp(-x/.02)*a*Math.min(1,x*1200)});ring(o,.03+k*.25+dt,[2600,3950],.018,.07*a)}return fin(o,.85)};
+  sp.gulp=()=>{const o=buf(2);for(let k=0;k<3;k++){const t=.05+k*.6+rnd()*.05,l=lp(900);let ph=0;add(o,t,.16,x=>{ph+=(170+190*Math.exp(-x*22))/sr;return(Math.sin(6.2832*ph)*.9+l(nz())*.5)*Math.sin(Math.PI*Math.min(1,x/.16))**1.5})}return fin(o,.7)};
+  /* ラジオ: その場で作る歌謡曲風の旋律 */
+  sp.radio=()=>{const o=buf(25.1),sc=[220,246.94,261.63,329.63,349.23,440,493.88,523.25,659.26],bt=.5;let i=4;for(let b=0;b<48;b++){const t=b*bt;if(b%8!==7){i=Math.max(0,Math.min(8,i+Math.floor(rnd()*5)-2));if(b%16===14)i=5;const f=sc[i],L=rnd()<.3&&b%8<6?bt*1.9:bt*.95;let ph=0;add(o,t,L,x=>{ph+=f*(1+.012*Math.sin(x*36)*Math.min(1,x*4))/sr;const q=ph%1;return(4*Math.abs(q-.5)-1)*.34*Math.min(1,x*40)*Math.min(1,(L-x)*20)});if(L>bt)b++}}
+    for(let b=0;b<48;b++){const r=[110,110,146.83,164.81,110,87.31,164.81,110][Math.floor(b/6)%8];add(o,b*bt,.4,x=>Math.sin(6.2832*(b%2?r*1.5:r)*x)*Math.exp(-x/.2)*.5);if(b%2)for(const m of[2,2.4,3])add(o,b*bt,.25,x=>Math.sin(6.2832*r*m*x)*Math.exp(-x/.08)*.13);const h=bp(6000,1);add(o,b*bt+(b%2?.25:0),.08,x=>h(nz())*Math.exp(-x/.02)*.25)}
+    const out=fin(o);return out};
+  sp.room=()=>{const mk=()=>{const o=buf(.5),l=lp(5200);add(o,.004,.49,x=>l(nz())*Math.exp(-x/.085));for(let i=0;i<9;i++)o[Math.floor((.004+rnd()*.03)*sr)]+=(rnd()>.5?1:-1)*(.5+rnd()*.6);let e=0;for(const v of o)e+=v*v;const g=1/Math.sqrt(e);for(let i=0;i<o.length;i++)o[i]*=g;return o};return[mk(),mk()]};
+  return sp}
+</script>
+<script>
+/* ExoSpace ROOM の計算 (dsp_core.js の exospace_room 部分をそのまま使用)
+   (c) 麺屋おあしす (Menya Oasis). All rights reserved. 再利用不可 */
+const ExoRoom=(()=>{'use strict';
+const HEAD_RADIUS_M=0.0875;
+function headRadiusOf(cfg){const v=Number(cfg&&cfg.head_a);return cfg&&cfg.head_a!=null&&v>=0.06&&v<=0.13?v:HEAD_RADIUS_M}
+  const RM_C = 343.0, RM_EAR_AZ = 100.0, RM_KN = 1024, RM_KLEAD = 160;
+  const RM_OCT = [63.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0];
+  const RM_MATERIALS = {
+    standard: [[0.15, 0.15, 0.10], 0.15, 0.20, 0.15],
+    concrete_plywood: [[0.013, 0.013, 0.02], 0.08, 0.12, 0.25],
+    perforated_board: [[0.09, 0.15, 0.25], 0.65, 0.40, 0.50],
+    grass_field: [[0.065, 0.10, 0.15], 0.70, 0.95, 0.85],
+    open_air: [[1.0, 1.0, 1.0], 1.0, 1.0, 0.0],
+    off: [[0.0, 0.0, 0.0], 0.0, 0.0, 0.0],
+    listening_room: [[0.20, 0.25, 0.30], 0.35, 0.35, 0.30],
+  };
+  const RM_FACES = ['left', 'right', 'back', 'front', 'floor', 'ceiling'];
+  const RM_DI_HZ = [63.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0], RM_DI_DB = [0.2, 1.0, 2.5, 4.0, 5.5, 7.0, 9.0, 11.0];
+  const ROOM_DEFAULTS = {
+    room_version: 4, room_width: null, room_front: null, room_back: null, room_height: null, room_offset_m: 0.30, room_listener_z: 1.2,
+    room_spk_dist: 1.2, room_spk_az: 30.0, room_spk_z: null, room_toe_in: 1.0, room_dir: 1.0, room_spk_lf_hz: 35.0, room_mix_db: 0.0,
+    room_order: 3, room_scatter: null, room_material: 'standard', room_notch_hz: 0.0, room_pinna: 0.6, air_temp: 20.0, air_humidity: 50.0,
+    room_len_s: 0.0, room_ceiling_scatter: null, room_ceiling_abs: 0.0, room_len_max_s: 8.0, room_seed: 1,
+    room_bass_trap: null, room_eq_bass: null, room_eq_tone: null, room_auto_place: null,
+    room_notch_l_hz: 0.0, room_notch_r_hz: 0.0, room_notch2_l_hz: 0.0, room_notch2_r_hz: 0.0,   // per ear N1 / N2 (0 = room_notch_hz, 1.35 x N1)
+    room_mid_abs: null, room_center: null, room_layout: null, room_rear_share: null, room_torso: null,
+  };
+  const ROOM_VERSION_DEFAULTS = {          // PC exospace_room.py VERSION_DEFAULTS (Ver 3: even 250 Hz + torso + centre; Ver 4: + layouts)
+    1: { room_spk_z: 1.2, room_ceiling_scatter: null, room_bass_trap: 0.0, room_eq_bass: 0.0, room_eq_tone: 0.0, room_auto_place: 0.0,
+      room_mid_abs: 0.0, room_torso: 0.0, room_center: 0.0, room_layout: '2ch', room_rear_share: 0.0 },
+    2: { room_spk_z: 1.0, room_ceiling_scatter: 0.9, room_bass_trap: 0.25, room_eq_bass: 1.0, room_eq_tone: 0.5, room_auto_place: 0.0,
+      room_mid_abs: 0.0, room_torso: 0.0, room_center: 0.0, room_layout: '2ch', room_rear_share: 0.0 },
+    3: { room_spk_z: 1.0, room_ceiling_scatter: 0.9, room_bass_trap: 0.25, room_eq_bass: 1.0, room_eq_tone: 0.5, room_auto_place: 0.0,
+      room_mid_abs: 0.15, room_torso: 0.5, room_center: 1.0, room_layout: '3ch', room_rear_share: 0.0 },
+    4: { room_spk_z: 1.0, room_ceiling_scatter: 0.9, room_bass_trap: 0.25, room_eq_bass: 1.0, room_eq_tone: 0.5, room_auto_place: 0.0,
+      room_mid_abs: 0.15, room_torso: 0.5, room_center: 1.0, room_layout: '3-2', room_rear_share: 0.5 },
+  };
+  const ROOM_ENGINE_DEFAULTS = { room_auto: 0.0, room_auto_amount: 1.0, song_attack_db: null, song_gap_decay_s: null, room_norm: 1.0,
+    room_norm_db: 0.0, room_trim: 1.0, room_track: 0.0 };
+  const P22_DEFAULTS = { p22_level_db: -21.0, p22_late_db: 1.0, p22_cross: 0.0, p22_ext: 0.0 };
+  const RM_P21 = { room_width: ['p21_room_width', 5.0], room_front: ['p21_room_front', 3.5], room_back: ['p21_room_back', 4.0], room_height: ['p21_room_height', 2.6] };
+  const RM_ABS_HZ = [63.0, 125.0, 250.0, 1000.0, 5000.0, 10000.0];
+
+  function rmNum(c, k, d) { const v = c ? c[k] : undefined; const x = (v === null || v === undefined || v === '' || typeof v === 'boolean' && false) ? NaN : Number(v); return isFinite(x) ? x : Number(d); }
+  function rmDefaultsFor(ver) { return Object.assign({}, ROOM_DEFAULTS, ROOM_VERSION_DEFAULTS[ver] || ROOM_VERSION_DEFAULTS[4]); }
+  function rmParams(cfg) {
+    cfg = cfg || {};
+    let ver = rmPyRound(Number(cfg.room_version !== null && cfg.room_version !== undefined ? cfg.room_version : ROOM_DEFAULTS.room_version)); if (!isFinite(ver)) ver = ROOM_DEFAULTS.room_version;
+    ver = Math.max(1, Math.min(4, ver));
+    const p = rmDefaultsFor(ver); p.room_version = ver;
+    for (const k of Object.keys(ROOM_DEFAULTS)) if (cfg[k] !== null && cfg[k] !== undefined) p[k] = cfg[k];
+    if (p.room_ceiling_scatter !== null && p.room_ceiling_scatter !== undefined) p.room_ceiling_scatter = Math.min(Math.max(rmNum(p, 'room_ceiling_scatter', 0.0), 0.0), 0.95);
+    for (const k of Object.keys(RM_P21)) { if (p[k] === null || p[k] === undefined) p[k] = rmNum(cfg, RM_P21[k][0], RM_P21[k][1]); p[k] = Number(p[k]); }
+    const dv = rmDefaultsFor(ver);
+    for (const k of ['room_offset_m', 'room_listener_z', 'room_spk_dist', 'room_spk_az', 'room_spk_z', 'room_toe_in', 'room_dir', 'room_spk_lf_hz', 'room_mix_db',
+      'room_notch_hz', 'room_notch_l_hz', 'room_notch_r_hz', 'room_notch2_l_hz', 'room_notch2_r_hz', 'room_pinna', 'air_temp', 'air_humidity',
+      'room_len_s', 'room_len_max_s', 'room_ceiling_abs', 'room_bass_trap', 'room_eq_bass', 'room_eq_tone', 'room_auto_place', 'room_mid_abs', 'room_torso']) p[k] = rmNum(p, k, dv[k]);
+    p.room_order = Math.trunc(Math.max(0, Math.min(6, rmPyRound(rmNum(p, 'room_order', 3)))));
+    p.room_seed = Math.trunc(rmNum(p, 'room_seed', 1));
+    p.wall_faces_6d = cfg.wall_faces_6d; p.audience_absorb_low = cfg.audience_absorb_low !== undefined ? cfg.audience_absorb_low : 0.0;
+    return p;
+  }
+  function rmPyRound(x) { const r = Math.round(x); return (Math.abs(x % 1) === 0.5 && r % 2 !== 0) ? r - 1 : r; }   // round half to even
+  function rmFaceMaterial(p, face) {
+    let name = RM_MATERIALS[p.room_material] ? p.room_material : 'standard';
+    let [bass, mid, high, sc] = RM_MATERIALS[name];
+    const faces = p.wall_faces_6d;
+    if (faces && typeof faces === 'object' && faces[face] && typeof faces[face] === 'object') {
+      const ent = faces[face], m = ent.material;
+      if (RM_MATERIALS[m]) [bass, mid, high, sc] = RM_MATERIALS[m];
+      const ab = ent.absorb;
+      if (Array.isArray(ab) && ab.length >= 3) {
+        const low = Number(ab[0]), base = (RM_MATERIALS[m] || RM_MATERIALS.standard)[0];
+        const shape = base.map((b) => b / Math.max(base[2], 1e-6));
+        bass = shape.map((s) => Math.min(1.0, low * s)); mid = Number(ab[1]); high = Number(ab[2]);
+      }
+      if (ent.scattering !== null && ent.scattering !== undefined) sc = Number(ent.scattering);
+    }
+    if (p.room_scatter !== null && p.room_scatter !== undefined) sc = Number(p.room_scatter);
+    if (face === 'ceiling' && p.room_ceiling_scatter !== null && p.room_ceiling_scatter !== undefined) sc = Number(p.room_ceiling_scatter);
+    let a = [bass[0], bass[1], bass[2], mid, high, high];
+    if (face === 'floor') { let aud = Number(p.audience_absorb_low || 0.0); if (!isFinite(aud)) aud = 0.0; aud = Math.min(Math.max(aud, 0.0), 1.0); a = a.map((v) => 1.0 - (1.0 - v) * (1.0 - aud)); }
+    const trap = Math.min(Math.max(Number(p.room_bass_trap || 0.0), 0.0), 1.0);
+    if (trap > 0.0) { a[0] = 1.0 - (1.0 - a[0]) * (1.0 - trap * 1.0); a[1] = 1.0 - (1.0 - a[1]) * (1.0 - trap * 0.6); }
+    const midAbs = Math.min(Math.max(Number(p.room_mid_abs || 0.0), 0.0), 0.9);
+    if (midAbs > 0.0) a[2] = Math.max(a[2], midAbs);     // Ver 3: the 250 Hz node no lower than this (500 Hz follows)
+    if (face === 'ceiling' && Number(p.room_ceiling_abs || 0.0) > 0.0) { const ca = Math.min(Number(p.room_ceiling_abs), 0.95); a = a.map((v) => 1.0 - (1.0 - v) * (1.0 - ca)); }
+    const extra = Number(p._a_extra || 0.0);
+    if (extra > 0.0) a = a.map((v) => 1.0 - (1.0 - v) * (1.0 - extra));
+    return [a.map((v) => Math.min(Math.max(v, 0.0), 0.999)), Math.min(Math.max(sc, 0.0), 1.0)];
+  }
+  /** numpy.interp (clamped at the ends) on increasing xp */
+  function rmInterp(x, xp, fp) {
+    const n = xp.length;
+    if (x <= xp[0]) return fp[0]; if (x >= xp[n - 1]) return fp[n - 1];
+    let lo = 0, hi = n - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (xp[m] <= x) lo = m; else hi = m; }
+    const t = (x - xp[lo]) / (xp[hi] - xp[lo]); return fp[lo] + t * (fp[hi] - fp[lo]);
+  }
+  const RM_LABS = RM_ABS_HZ.map(Math.log);
+  function rmAlphaAt(a, f) { return rmInterp(Math.log(Math.max(f, 1.0)), RM_LABS, a); }
+  function rmScatterAt(s, f) { const lf = Math.log2(Math.max(f, 1.0) / 1000.0); return Math.min(Math.max(s * Math.min(Math.max(1.0 + 0.25 * lf, 0.25), 1.5), 0.0), 0.95); }
+  function rmIso9613(f, tC, rh, pres) {
+    pres = pres === undefined ? 101325.0 : pres;
+    const T = tC + 273.15, T0 = 293.15, T01 = 273.16, pa = pres / 101325.0;
+    const psat = Math.pow(10.0, -6.8346 * Math.pow(T01 / T, 1.261) + 4.6151), h = rh * psat / pa;
+    const frO = pa * (24.0 + 4.04e4 * h * (0.02 + h) / (0.391 + h));
+    const frN = pa * Math.pow(T / T0, -0.5) * (9.0 + 280.0 * h * Math.exp(-4.170 * (Math.pow(T / T0, -1.0 / 3.0) - 1.0)));
+    const f2 = f * f;
+    return 8.686 * f2 * (1.84e-11 / pa * Math.pow(T / T0, 0.5) + Math.pow(T / T0, -2.5) * (0.01275 * Math.exp(-2239.1 / T) / (frO + f2 / frO) + 0.1068 * Math.exp(-3352.0 / T) / (frN + f2 / frN)));
+  }
+  function rmAir(f, p) { return rmIso9613(Math.max(f, 1.0), p.air_temp, p.air_humidity); }
+
+  // ---- FFT (radix 2, cached tables) and numpy-style rfft / irfft --------------------------------------------------------
+  const RM_FFT = {};
+  function rmPlan(n) {
+    let pl = RM_FFT[n]; if (pl) return pl;
+    const rev = new Uint32Array(n), bits = Math.round(Math.log2(n));
+    for (let i = 0; i < n; i++) { let r = 0, x = i; for (let b = 0; b < bits; b++) { r = (r << 1) | (x & 1); x >>= 1; } rev[i] = r >>> 0; }
+    const cs = new Float64Array(n / 2), sn = new Float64Array(n / 2);
+    for (let k = 0; k < n / 2; k++) { const a = -2 * Math.PI * k / n; cs[k] = Math.cos(a); sn[k] = Math.sin(a); }
+    pl = { n, rev, cs, sn }; RM_FFT[n] = pl; return pl;
+  }
+  /** in-place complex FFT (sign -1 forward); inverse = true: sign +1, NOT scaled */
+  function rmFft(re, im, inverse) {
+    const n = re.length; if (n <= 1) return; const pl = rmPlan(n), rev = pl.rev, cs = pl.cs, sn = pl.sn;
+    for (let i = 0; i < n; i++) { const j = rev[i]; if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+    for (let i = 0; i < n; i += 2) { const ar = re[i], ai = im[i], br = re[i + 1], bi = im[i + 1]; re[i] = ar + br; im[i] = ai + bi; re[i + 1] = ar - br; im[i + 1] = ai - bi; }
+    const sg = inverse ? -1 : 1;
+    for (let len = 4; len <= n; len <<= 1) {               // twiddle outside, butterflies inside (same sums as before, fewer loads)
+      const half = len >> 1, step = n / len;
+      for (let k = 0; k < half; k++) {
+        const wr = cs[k * step], wi = sg * sn[k * step];
+        for (let a = k; a < n; a += len) {
+          const b = a + half, tr = re[b] * wr - im[b] * wi, ti = re[b] * wi + im[b] * wr;
+          re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+        }
+      }
+    }
+  }
+  /** rfft of x zero-padded / cut to n (n power of 2) -> {re, im} length n/2+1 (one complex FFT of n/2) */
+  function rmRfft(x, n, off) {
+    off = off || 0; const h = n >> 1, zr = new Float64Array(h), zi = new Float64Array(h), m = Math.min(x.length - off, n);
+    for (let i = 0; i < h; i++) { const a = 2 * i, b = 2 * i + 1; zr[i] = a < m ? x[off + a] : 0.0; zi[i] = b < m ? x[off + b] : 0.0; }
+    rmFft(zr, zi, false);
+    const re = new Float64Array(h + 1), im = new Float64Array(h + 1), pl = rmPlan(n);
+    for (let k = 0; k <= h; k++) {
+      const k1 = k % h, k2 = (h - k) % h;
+      const er = 0.5 * (zr[k1] + zr[k2]), ei = 0.5 * (zi[k1] - zi[k2]), orr = 0.5 * (zi[k1] + zi[k2]), oi = -0.5 * (zr[k1] - zr[k2]);
+      const wr = k < h ? pl.cs[k] : -1.0, wi = k < h ? pl.sn[k] : 0.0;
+      re[k] = er + (orr * wr - oi * wi); im[k] = ei + (orr * wi + oi * wr);
+    }
+    im[0] = 0.0; im[h] = 0.0; return { re, im };
+  }
+  /** numpy irfft of a half spectrum to n real samples (scaled by 1/n) */
+  function rmIrfft(re, im, n) {
+    const h = n >> 1, zr = new Float64Array(h), zi = new Float64Array(h), pl = rmPlan(n);
+    for (let k = 0; k < h; k++) {
+      const ar = re[k], ai = k === 0 ? 0.0 : im[k], br = re[h - k], bi = -(h - k === h ? 0.0 : im[h - k]);   // X[k], conj(X[h-k])
+      const er = 0.5 * (ar + br), ei = 0.5 * (ai + bi), dr = 0.5 * (ar - br), di = 0.5 * (ai - bi);
+      const wr = pl.cs[k], wi = -pl.sn[k];                                // exp(+j 2 pi k / n)
+      const orr = dr * wr - di * wi, oi = dr * wi + di * wr;
+      zr[k] = er - oi; zi[k] = ei + orr;
+    }
+    rmFft(zr, zi, true);
+    const out = new Float64Array(n), s = 1.0 / h;
+    for (let i = 0; i < h; i++) { out[2 * i] = zr[i] * s; out[2 * i + 1] = zi[i] * s; }
+    return out;
+  }
+  function rmRfftFreq(n, fs) { const val = 1.0 / (n * (1.0 / fs)), f = new Float64Array(n / 2 + 1); for (let k = 0; k <= n / 2; k++) f[k] = k * val; return f; }
+
+  // ---- head: rigid sphere (exact series) + generic pinna cues -----------------------------------------------------------
+  /** spherical Bessel j_n(x), y_n(x) for n = 0..M and their derivatives (x > 0) */
+  function sphBessel(M, x) {
+    const jn = new Float64Array(M + 2), yn = new Float64Array(M + 2);
+    const N0 = Math.max(M + 2, Math.ceil(x)) + 40;
+    let jp1 = 0.0, jc = 1e-280, store = new Float64Array(N0 + 2); store[N0 + 1] = 0.0; store[N0] = jc;
+    for (let n = N0; n >= 1; n--) {
+      const jm1 = (2 * n + 1) / x * jc - jp1; jp1 = jc; jc = jm1; store[n - 1] = jc;
+      if (Math.abs(jc) > 1e250) { for (let k = n - 1; k <= N0 + 1; k++) store[k] *= 1e-250; jp1 *= 1e-250; jc *= 1e-250; }
+    }
+    const j0 = Math.sin(x) / x, j1 = Math.sin(x) / (x * x) - Math.cos(x) / x;
+    const sc = Math.abs(j0) >= Math.abs(j1) ? j0 / store[0] : j1 / store[1];   // normalise with the larger of j0 / j1 (one may be near a zero)
+    for (let n = 0; n <= M + 1; n++) jn[n] = store[n] * sc;
+    yn[0] = -Math.cos(x) / x; if (M + 1 >= 1) yn[1] = -Math.cos(x) / (x * x) - Math.sin(x) / x;
+    for (let n = 1; n <= M; n++) yn[n + 1] = (2 * n + 1) / x * yn[n] - yn[n - 1];
+    const djn = new Float64Array(M + 1), dyn = new Float64Array(M + 1);
+    djn[0] = -jn[1]; dyn[0] = -yn[1];
+    for (let n = 1; n <= M; n++) { djn[n] = jn[n - 1] - (n + 1) / x * jn[n]; dyn[n] = yn[n - 1] - (n + 1) / x * yn[n]; }
+    return { djn, dyn };
+  }
+  function rmLegendreAll(nmax, ct) {                // P[m][j] for m < nmax
+    const P = []; const n = ct.length;
+    let p0 = new Float64Array(n).fill(1.0), p1 = Float64Array.from(ct); P.push(p0); if (nmax > 1) P.push(p1);
+    for (let m = 1; m + 1 < nmax; m++) { const p2 = new Float64Array(n); for (let j = 0; j < n; j++) p2[j] = ((2 * m + 1) * ct[j] * P[m][j] - m * P[m - 1][j]) / (m + 1); P.push(p2); }
+    return P;
+  }
+  let RM_HEAD_A = 0.0875;   // the sphere head of the build in progress (buildBrir sets it from cfg.head_a; 8.75 cm = the PC)
+  const RM_SPH = {};
+  function sphereTable(fs) {
+    const key = fs + ':' + RM_KN + ':' + RM_HEAD_A; if (RM_SPH[key]) return RM_SPH[key];
+    const f = rmRfftFreq(RM_KN, fs), nb = f.length, nth = 181, th = new Float64Array(nth), ct = new Float64Array(nth);
+    for (let i = 0; i < nth; i++) { th[i] = i * Math.PI / 180.0; ct[i] = Math.cos(th[i]); }
+    const nmax = Math.trunc(2 * Math.PI * f[nb - 1] * RM_HEAD_A / RM_C) + 32, P = rmLegendreAll(nmax, ct);
+    const tr = new Float64Array(nth * nb), ti = new Float64Array(nth * nb);
+    for (let j = 0; j < nth; j++) tr[j * nb] = 1.0;
+    for (let i = 1; i < nb; i++) {
+      const x = 2.0 * Math.PI * f[i] * RM_HEAD_A / RM_C, M = Math.trunc(x) + 30, b = sphBessel(M, x);
+      const cr = new Float64Array(M), ci = new Float64Array(M);
+      for (let m = 0; m < M; m++) {
+        const hr = b.djn[m], hi = b.dyn[m], den = hr * hr + hi * hi;             // 1 / hp = conj(hp) / |hp|^2
+        const ir = hr / den, ii = -hi / den, ph = (((m - 1) % 4) + 4) % 4;       // (-j)^(m-1)
+        const pr = ph === 0 ? 1 : ph === 2 ? -1 : 0, pi = ph === 1 ? -1 : ph === 3 ? 1 : 0;
+        const s = (2 * m + 1) / (x * x);
+        cr[m] = s * (pr * ir - pi * ii); ci[m] = s * (pr * ii + pi * ir);
+      }
+      for (let j = 0; j < nth; j++) {
+        let sr = 0.0, si = 0.0; for (let m = 0; m < M; m++) { const pv = P[m][j]; sr += cr[m] * pv; si += ci[m] * pv; }
+        tr[j * nb + i] = sr; ti[j * nb + i] = -si;                               // conj
+      }
+    }
+    return (RM_SPH[key] = { th, f, nb, tr, ti });
+  }
+  function sphereDiffusePower(fs) {
+    const T = sphereTable(fs), nb = T.nb, out = new Float64Array(nb); let ws = 0.0;
+    for (let j = 0; j < 181; j++) { const w = Math.sin(T.th[j]); ws += w; for (let i = 0; i < nb; i++) { const a = T.tr[j * nb + i], b = T.ti[j * nb + i]; out[i] += (a * a + b * b) * w; } }
+    for (let i = 0; i < nb; i++) out[i] /= ws;
+    return { f: T.f, p: out };
+  }
+  function rmGeomspace(a, b, n) { const la = Math.log10(a), lb = Math.log10(b), o = new Float64Array(n); for (let i = 0; i < n; i++) o[i] = Math.pow(10, la + (lb - la) * i / (n - 1)); o[0] = a; o[n - 1] = b; return o; }
+  const RM_COH = {};
+  function sphereCoherenceGrid() {
+    if (RM_COH[RM_HEAD_A]) return RM_COH[RM_HEAD_A];
+    const sep = 360.0 - 2.0 * RM_EAR_AZ, cth = Math.cos(sep * Math.PI / 180.0), grid = rmGeomspace(20.0, 24000.0, 220), g = new Float64Array(220);
+    for (let i = 0; i < 220; i++) {
+      const x = 2.0 * Math.PI * grid[i] * RM_HEAD_A / RM_C, M = Math.trunc(x) + 25, b = sphBessel(M, x), P = rmLegendreAll(M, [cth]);
+      let s = 0.0, w = 0.0;
+      for (let m = 0; m < M; m++) { const ar = x * x * b.djn[m], ai = x * x * b.dyn[m], wm = (2 * m + 1) / (ar * ar + ai * ai); s += wm * P[m][0]; w += wm; }
+      g[i] = s / w;
+    }
+    return (RM_COH[RM_HEAD_A] = { lg: Array.from(grid, Math.log), g: Array.from(g) });
+  }
+  function rmPeq(fs, f0, gain, q) {
+    if (Math.abs(gain) < 1e-3 || f0 >= 0.45 * fs || f0 < 20.0) return [1, 0, 0, 1, 0, 0];
+    const A = Math.pow(10.0, gain / 40.0), w0 = 2.0 * Math.PI * f0 / fs, al = Math.sin(w0) / (2.0 * q), c = Math.cos(w0), a0 = 1.0 + al / A;
+    return [(1.0 + al * A) / a0, -2.0 * c / a0, (1.0 - al * A) / a0, 1.0, -2.0 * c / a0, (1.0 - al / A) / a0];
+  }
+  function rmPinnaSos(fs, az, el, ear, pinna, notch0, hrtfMode, f2Ratio) {
+    if (f2Ratio === undefined) f2Ratio = 1.35;
+    const D = Math.PI / 180, n2 = 0.7, p1 = 0.5, eqDb = 2.0;
+    const lat = Math.asin(Math.max(-1, Math.min(1, Math.sin(az * D) * Math.cos(el * D)))) / D;
+    const near = lat >= 0.0 ? 'R' : 'L', isNear = ear === near, c = Math.cos(az * D), rw = Math.max(0.0, -c), fw = Math.max(0.0, c);
+    const sec = [rmPeq(fs, 1200.0, eqDb * rw, 1.0), rmPeq(fs, 4000.0, -eqDb * rw + 0.5 * eqDb * fw, 1.0), rmPeq(fs, 11000.0, eqDb * rw, 1.0), rmPeq(fs, 420.0, 0.5 * eqDb * fw, 1.0)];
+    const wear = isNear ? 1.0 : 1.0 - 0.5 * Math.min(1.0, Math.abs(lat) / 30.0);
+    const sc = hrtfMode ? Math.min(1.0, Math.max(0.0, Math.abs(el) / 30.0 + rw)) : 1.0;
+    const f1 = Math.min(Math.max(notch0 + (el >= 0.0 ? 44.0 : 38.0) * el, 3500.0), Math.min(13000.0, 0.42 * fs));
+    const f2 = Math.min(f2Ratio * f1, f2Ratio !== 1.35 ? 16000.0 : 14500.0, 0.45 * fs), d = 8.0 * pinna * wear * sc;
+    sec.push(rmPeq(fs, f1, -d, 3.5), rmPeq(fs, f2, -d * n2, 3.5), rmPeq(fs, 4000.0, 3.0 * p1 * pinna * wear * fw * sc, 2.0));
+    return sec;
+  }
+  function rmSosResp(sos, z1r, z1i, z2r, z2i, outR, outI) {
+    const n = z1r.length; outR.fill(1.0); outI.fill(0.0);
+    for (const [b0, b1, b2, a0, a1, a2] of sos) {
+      if (b1 === a1 && b2 === a2 && b0 === a0) continue;
+      for (let k = 0; k < n; k++) {
+        const nr = b0 + b1 * z1r[k] + b2 * z2r[k], ni = b1 * z1i[k] + b2 * z2i[k], dr = a0 + a1 * z1r[k] + a2 * z2r[k], di = a1 * z1i[k] + a2 * z2i[k];
+        const dd = dr * dr + di * di, qr = (nr * dr + ni * di) / dd, qi = (ni * dr - nr * di) / dd;
+        const hr = outR[k] * qr - outI[k] * qi; outI[k] = outR[k] * qi + outI[k] * qr; outR[k] = hr;
+      }
+    }
+  }
+
+  // ---- geometry, image sources, directivity, reverberation time ----------------------------------------------------------
+  function rmGeometry(p) {
+    const W = p.room_width, H = p.room_height, D = p.room_front + p.room_back;
+    const lx = Math.min(Math.max(W / 2.0 + p.room_offset_m, 0.3), W - 0.3), ly = Math.min(Math.max(p.room_back, 0.3), D - 0.3), lz = Math.min(Math.max(p.room_listener_z, 0.3), H - 0.2);
+    const L = [lx, ly, lz], spk = [];
+    for (const sgn of [-1.0, 1.0]) {
+      const az = sgn * Math.abs(p.room_spk_az) * Math.PI / 180;
+      const pos = [lx + p.room_spk_dist * Math.sin(az), ly + p.room_spk_dist * Math.cos(az), Math.min(Math.max(p.room_spk_z, 0.2), H - 0.2)];
+      pos[0] = Math.min(Math.max(pos[0], 0.15), W - 0.15); pos[1] = Math.min(Math.max(pos[1], 0.15), D - 0.15);
+      const d = [L[0] - pos[0], L[1] - pos[1], L[2] - pos[2]], nd = Math.hypot(d[0], d[1], d[2]), toL = d.map((v) => v / nd);
+      const t = Math.min(Math.max(p.room_toe_in, 0.0), 1.0), ax = [(1 - t) * 0 + t * toL[0], (1 - t) * -1.0 + t * toL[1], (1 - t) * 0 + t * toL[2]], na = Math.hypot(ax[0], ax[1], ax[2]);
+      spk.push([pos, ax.map((v) => v / na)]);
+    }
+    return { dims: [W, D, H], L, spk };
+  }
+  function rmImages(src, dims, order) {
+    const out = [];
+    for (let nx = -order; nx <= order; nx++) for (const px of [0, 1]) {
+      const ox = Math.abs(nx - px) + Math.abs(nx); if (ox > order) continue;
+      for (let ny = -order; ny <= order; ny++) for (const py of [0, 1]) {
+        const oy = Math.abs(ny - py) + Math.abs(ny); if (ox + oy > order) continue;
+        for (let nz = -order; nz <= order; nz++) for (const pz of [0, 1]) {
+          const oz = Math.abs(nz - pz) + Math.abs(nz); if (ox + oy + oz > order) continue;
+          out.push([[(1 - 2 * px) * src[0] + 2 * nx * dims[0], (1 - 2 * py) * src[1] + 2 * ny * dims[1], (1 - 2 * pz) * src[2] + 2 * nz * dims[2]],
+            [Math.abs(nx - px), Math.abs(nx), Math.abs(ny - py), Math.abs(ny), Math.abs(nz - pz), Math.abs(nz)], [px, py, pz]]);
+        }
+      }
+    }
+    return out;
+  }
+  const RM_TH = Float64Array.from({ length: 361 }, (_, i) => (i * 180.0 / 360.0) * Math.PI / 180.0);
+  const RM_RATIO = Float64Array.from(RM_TH, (t) => Math.min(Math.pow((t * 180.0 / Math.PI) / 90.0, 2), 2.25));
+  function rmMeanPower(d90) { let s = 0.0, w = 0.0; for (let i = 0; i < 361; i++) { const sw = Math.sin(RM_TH[i]); s += Math.pow(10.0, -d90 * RM_RATIO[i] / 10.0) * sw; w += sw; } return s / w; }
+  function rmSolveD90(di) { let lo = 0.0, hi = 60.0; for (let i = 0; i < 60; i++) { const mid = 0.5 * (lo + hi); if (-10.0 * Math.log10(rmMeanPower(mid)) < di) lo = mid; else hi = mid; } return 0.5 * (lo + hi); }
+  const RM_D90 = RM_DI_DB.map(rmSolveD90), RM_LDI = RM_DI_HZ.map(Math.log);
+  function rmD90(f) { return rmInterp(Math.log(Math.max(f, 1.0)), RM_LDI, RM_D90); }
+  function rmDirDb(f, cosDep, strength) { const th = Math.acos(Math.max(-1, Math.min(1, cosDep))) * 180.0 / Math.PI; return -rmD90(f) * Math.min(Math.pow(th / 90.0, 2), 2.25) * strength; }
+  function rmFaceAreas(d) { const [W, D, H] = d; return { left: D * H, right: D * H, back: W * H, front: W * H, floor: W * D, ceiling: W * D }; }
+  function rmEyring(p, dims, fl) {
+    const V = dims[0] * dims[1] * dims[2], ar = rmFaceAreas(dims), S = Object.values(ar).reduce((a, b) => a + b, 0), sa = new Float64Array(fl.length);
+    for (const face of Object.keys(ar)) { const a = rmFaceMaterial(p, face)[0]; for (let i = 0; i < fl.length; i++) sa[i] += ar[face] * rmAlphaAt(a, fl[i]); }
+    return fl.map((f, i) => { const am = Math.min(Math.max(sa[i] / S, 1e-4), 0.99), m = rmAir(f, p) / (10.0 * Math.log10(Math.E)); return 0.161 * V / (-S * Math.log(1.0 - am) + 4.0 * m * V); });
+  }
+
+  // ---- room modes (exospace_roommodes.modal_response) ----------------------------------------------------------------------
+  const RMM_FACE_AXIS = { left: 0, right: 0, front: 1, back: 1, floor: 2, ceiling: 2 };
+  function rmModalResponse(fl, dims, src, rcv, fmax, alphaFn) {
+    const [W, D, H] = dims, nxM = Math.trunc(2 * fmax * W / RM_C), nyM = Math.trunc(2 * fmax * D / RM_C), nzM = Math.trunc(2 * fmax * H / RM_C);
+    const modes = [];
+    for (let nx = 0; nx <= nxM; nx++) for (let ny = 0; ny <= nyM; ny++) for (let nz = 0; nz <= nzM; nz++) {
+      const fn = 0.5 * RM_C * Math.sqrt((nx / W) ** 2 + (ny / D) ** 2 + (nz / H) ** 2); if (fn <= fmax) modes.push([nx, ny, nz, fn]);
+    }
+    const nm = modes.length, V = W * D * H, areas = { left: D * H, right: D * H, front: W * H, back: W * H, floor: W * D, ceiling: W * D };
+    const S = Object.values(areas).reduce((a, b) => a + b, 0), tot = new Float64Array(nm), mean = new Float64Array(nm), fnA = Float64Array.from(modes, (m) => m[3]);
+    for (const face of Object.keys(areas)) {
+      const al = alphaFn(face, fnA), ax = RMM_FACE_AXIS[face], A = areas[face];
+      for (let i = 0; i < nm; i++) { const a = Math.min(Math.max(al[i], 0.0), 0.999), e = modes[i][ax] > 0 ? 2.0 : 1.0; tot[i] += a * A * e; mean[i] += a * A; }
+    }
+    const amp = new Float64Array(nm), wn2 = new Float64Array(nm), del = new Float64Array(nm);
+    for (let i = 0; i < nm; i++) {
+      const [nx, ny, nz, fn] = modes[i], m = Math.min(Math.max(mean[i] / S, 1e-6), 0.95), kap = -Math.log(1.0 - m) / m;
+      del[i] = kap * RM_C / (16.0 * V) * tot[i];
+      const eps = (nx > 0 ? 2.0 : 1.0) * (ny > 0 ? 2.0 : 1.0) * (nz > 0 ? 2.0 : 1.0);
+      const ps = Math.cos(Math.PI * nx * src[0] / W) * Math.cos(Math.PI * ny * src[1] / D) * Math.cos(Math.PI * nz * src[2] / H);
+      const pr = Math.cos(Math.PI * nx * rcv[0] / W) * Math.cos(Math.PI * ny * rcv[1] / D) * Math.cos(Math.PI * nz * rcv[2] / H);
+      amp[i] = eps * ps * pr; wn2[i] = (2 * Math.PI * fn) ** 2;
+    }
+    const outR = new Float64Array(fl.length), outI = new Float64Array(fl.length);
+    for (let k = 0; k < fl.length; k++) {
+      const w = 2 * Math.PI * fl[k], w2 = w * w; let sr = 0.0, si = 0.0;
+      for (let i = 0; i < nm; i++) { const dr = wn2[i] - w2, di = -2.0 * del[i] * w, dd = dr * dr + di * di; sr += amp[i] * dr / dd; si -= amp[i] * di / dd; }
+      outR[k] = sr; outI[k] = si;
+    }
+    return { re: outR, im: outI };
+  }
+
+  // ---- Butterworth responses on the bilinear grid (scipy butter + sosfreqz) ---------------------------------------------------
+  function rmButterResp(order, fc, fs, type, w) {           // w: digital angular frequencies (rad / sample) -> {re, im}
+    const Wa = 2.0 * fs * Math.tan(Math.PI * fc / fs), n = w.length, re = new Float64Array(n), im = new Float64Array(n);
+    const poles = []; for (let k = 0; k < order; k++) { const th = Math.PI * (2 * k + order + 1) / (2 * order); poles.push([Math.cos(th), Math.sin(th)]); }
+    for (let i = 0; i < n; i++) {
+      const sI = 2.0 * fs * Math.tan(w[i] / 2.0);          // s = j sI on the bilinear axis
+      let hr = 1.0, hi = 0.0;
+      if (type === 'high' && sI === 0) { re[i] = 0.0; im[i] = 0.0; continue; }
+      for (const [pr, pi] of poles) {
+        let xr, xi;                                         // x = s / Wa (low) or Wa / s (high)
+        if (type === 'low') { xr = 0.0; xi = sI / Wa; } else { xr = 0.0; xi = -Wa / sI; }
+        const dr = xr - pr, di = xi - pi, dd = dr * dr + di * di, qr = dr / dd, qi = -di / dd;   // 1 / (x - p)
+        const t = hr * qr - hi * qi; hi = hr * qi + hi * qr; hr = t;
+      }
+      re[i] = hr; im[i] = hi;
+    }
+    return { re, im };
+  }
+
+  // ---- smoothing / minimum phase / correction filter -------------------------------------------------------------------------
+  function rmSearchsorted(a, v, right) { let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; if (right ? a[m] <= v : a[m] < v) lo = m + 1; else hi = m; } return lo; }
+  function rmSmoothOct(f, P, frac) {
+    const n = f.length, lf = new Float64Array(n), c = new Float64Array(n + 1), out = new Float64Array(n);
+    for (let i = 0; i < n; i++) { lf[i] = Math.log2(Math.max(f[i], 1e-3)); c[i + 1] = c[i] + P[i]; }
+    for (let i = 0; i < n; i++) {
+      const half = 0.5 / (typeof frac === 'number' ? frac : frac[i]), lo = rmSearchsorted(lf, lf[i] - half, false), hi = Math.max(rmSearchsorted(lf, lf[i] + half, true), lo + 1);
+      out[i] = (c[hi] - c[lo]) / (hi - lo);
+    }
+    return out;
+  }
+  function rmMinPhase(mag) {                                 // rfft-grid magnitude -> {re, im}
+    const nb = mag.length, n = 2 * (nb - 1), lr = new Float64Array(nb);
+    for (let k = 0; k < nb; k++) lr[k] = Math.log(Math.max(mag[k], 1e-8));
+    const c = rmIrfft(lr, new Float64Array(nb), n);
+    c[n / 2] *= 1.0; for (let i = 1; i < n / 2; i++) c[i] *= 2.0; for (let i = n / 2 + 1; i < n; i++) c[i] = 0.0;
+    const X = rmRfft(c, n), re = new Float64Array(nb), im = new Float64Array(nb);
+    for (let k = 0; k < nb; k++) { const e = Math.exp(X.re[k]); re[k] = e * Math.cos(X.im[k]); im[k] = e * Math.sin(X.im[k]); }
+    return { re, im };
+  }
+
+  // ---- the build --------------------------------------------------------------------------------------------------------------
+  /** Gaussian noise; numpy's generator is not reproduced (tests pass numpy's noise in as opts.noise) */
+  function rmNoise(seed) {
+    let s0 = (seed * 2654435761) >>> 0 || 1, s1 = 0x9e3779b9 ^ seed, s2 = 0x243f6a88, s3 = 0xb7e15162, spare = null;
+    const u32 = () => { const t = s1 << 9; let r = s0 * 5; r = ((r << 7) | (r >>> 25)) * 9; s2 ^= s0; s3 ^= s1; s1 ^= s2; s0 ^= s3; s2 ^= t; s3 = (s3 << 11) | (s3 >>> 21); return (r >>> 0) / 4294967296; };
+    for (let i = 0; i < 20; i++) u32();
+    return () => { if (spare !== null) { const v = spare; spare = null; return v; } let u, v, s; do { u = 2 * u32() - 1; v = 2 * u32() - 1; s = u * u + v * v; } while (s >= 1 || s === 0); const m = Math.sqrt(-2 * Math.log(s) / s); spare = v * m; return u * m; };
+  }
+
+  // ---- torso / shoulder reflection (Brown & Duda 1998 structural model; PC torso_reflection) -------------------------------
+  const RM_TORSO_LP = 3000.0, RM_TORSO_HP = 400.0;
+  function rmTorsoReflection(uh, ear, amount) {
+    const lat = Math.asin(Math.max(-1.0, Math.min(1.0, uh[0]))) * 180.0 / Math.PI, theta = ear === 1 ? lat : -lat;
+    let phi = Math.atan2(uh[2], uh[1]) * 180.0 / Math.PI; if (phi < -90.0) phi += 360.0;
+    const br = 1.0 - 0.00004 * ((phi - 80.0) * 180.0 / (180.0 + theta)) ** 2;
+    if (br <= 0.0) return [0.0, 0.0];
+    const t = 1.2e-3 * (180.0 - theta) / 180.0 * br;
+    const w = phi <= 90.0 ? Math.min(Math.max((phi + 50.0) / 30.0, 0.0), 1.0) : Math.min(Math.max((230.0 - phi) / 30.0, 0.0), 1.0);
+    return [0.5 * amount * w, Math.max(t, 0.0)];
+  }
+  /** direct sound + image sources of the speakers `spk` ([[pos, axis], ...]) at the two ears (PC _image_part, yaw 0) */
+  function rmImagePart(p, fs, N, dims, L, spk) {
+    const T = sphereTable(fs), fk = T.f, nk = T.nb, step = Math.PI / 180.0;
+    const ev = [[-Math.sin(RM_EAR_AZ * Math.PI / 180), Math.cos(RM_EAR_AZ * Math.PI / 180), 0.0], [Math.sin(RM_EAR_AZ * Math.PI / 180), Math.cos(RM_EAR_AZ * Math.PI / 180), 0.0]];
+    const notch = p.room_notch_hz > 0 ? p.room_notch_hz : 7500.0, hrtfMode = p.room_notch_hz > 0 || p.room_notch_l_hz > 0 || p.room_notch_r_hz > 0;
+    const earN = [['l', 0], ['r', 1]].map(([lr]) => { const n1 = Number(p['room_notch_' + lr + '_hz'] || 0.0) || notch, n2 = Number(p['room_notch2_' + lr + '_hz'] || 0.0); return [n1, n2 > n1 * 1.05 ? n2 / n1 : 1.35]; });
+    const torso = Math.min(Math.max(Number(p.room_torso || 0.0), 0.0), 2.0);
+    const torsoLp = Float64Array.from(fk, (f) => 1.0 / Math.sqrt(1.0 + (f / RM_TORSO_LP) ** 4) / Math.sqrt(1.0 + (RM_TORSO_HP / Math.max(f, 1.0)) ** 4));
+    const wk = Float64Array.from(fk, (f) => 2.0 * Math.PI * f / fs), z1r = wk.map((w) => Math.cos(w)), z1i = wk.map((w) => -Math.sin(w));
+    const z2r = z1r.map((r, i) => r * r - z1i[i] * z1i[i]), z2i = z1r.map((r, i) => 2 * r * z1i[i]);
+    const faceAb = RM_FACES.map((fc) => rmFaceMaterial(p, fc));
+    const reflK = faceAb.map(([a, s]) => Float64Array.from(fk, (f) => Math.sqrt(1.0 - rmAlphaAt(a, f)) * Math.sqrt(1.0 - rmScatterAt(s, f))));
+    const airK = Float64Array.from(fk, (f) => rmAir(f, p));
+    const nyq = Float64Array.from(fk, (f) => { const xn = Math.min(Math.max((f / (0.5 * fs) - 0.83) / 0.17, 0.0), 1.0); return Math.cos(0.5 * Math.PI * xn) ** 2; });
+    const fade = new Float64Array(RM_KN).fill(1.0), q4 = RM_KN / 4; for (let k = 1; k <= q4; k++) fade[RM_KN - q4 + k - 1] = 0.5 * (1.0 + Math.cos(Math.PI * k / q4));
+    const histDt = 0.001, nHist = Math.trunc(N / fs / histDt) + 1, hist = [0, 1].map(() => RM_OCT.map(() => new Float64Array(nHist)));
+    const reflO = faceAb.map(([a, s]) => RM_OCT.map((f) => Math.sqrt(1.0 - rmAlphaAt(a, f)) * Math.sqrt(1.0 - rmScatterAt(s, f)))), airO = RM_OCT.map((f) => rmAir(f, p));
+    const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    const rDir = dist(spk[0][0], L), tFirst = []; let nImg = 0;
+    const h = spk.map(() => [new Float64Array(N + RM_KN), new Float64Array(N + RM_KN)]);
+    const hDir = spk.map(() => [new Float64Array(N + RM_KN), new Float64Array(N + RM_KN)]);
+    const hSd = p.x_side_diff && p.x_side_gain > 1 ? spk.map(() => [0, 1].map(() => [new Float64Array(N + RM_KN), new Float64Array(N + RM_KN)])) : null;   // [s][wall][ear]: the side walls' first reflections alone (HI-END 横の反射を散らす)
+    const pinCache = {}, sr = new Float64Array(nk), si = new Float64Array(nk);
+    for (let s = 0; s < spk.length; s++) {
+      const [pos, axis] = spk[s], rS = dist(pos, L);
+      for (const [img, hits, par] of rmImages(pos, dims, p.room_order)) {
+        const v = [img[0] - L[0], img[1] - L[1], img[2] - L[2]], path = Math.hypot(v[0], v[1], v[2]), t = path / RM_C;
+        const u = v.map((x) => x / path), dep = [0, 1, 2].map((i) => (L[i] - img[i]) / path * (par[i] === 1 ? -1.0 : 1.0));
+        const cosDep = dep[0] * axis[0] + dep[1] * axis[1] + dep[2] * axis[2], order = hits.reduce((a, b) => a + b, 0);
+        const gk = new Float64Array(nk);
+        for (let k = 0; k < nk; k++) gk[k] = (rDir / path) * Math.pow(10.0, -airK[k] * path / 20.0) * Math.pow(10.0, rmDirDb(fk[k], cosDep, p.room_dir) / 20.0);
+        const go = RM_OCT.map((f, b) => (rDir / path) * Math.pow(10.0, -airO[b] * path / 20.0) * Math.pow(10.0, rmDirDb(f, cosDep, p.room_dir) / 20.0));
+        for (let fi = 0; fi < 6; fi++) if (hits[fi]) { for (let k = 0; k < nk; k++) gk[k] *= Math.pow(reflK[fi][k], hits[fi]); for (let b = 0; b < 9; b++) go[b] *= Math.pow(reflO[fi][b], hits[fi]); }
+        if (order === 1) tFirst.push(t - rS / RM_C);
+        const xg = order === 1 && (hits[0] || hits[1]) && p.x_side_gain > 0 ? p.x_side_gain : 1;   // (HI-END 横の反射: the first reflection from a side wall, made stronger ON TOP — the history below keeps its real energy, so the diffuse fill is not cut back for it)
+        const kt = Math.trunc((t - rS / RM_C) / histDt);
+        if (order > 0 && kt < nHist && s < 2) for (let b = 0; b < 9; b++) hist[s][b][kt] += go[b] * go[b];
+        const az = Math.atan2(u[0], u[1]) * 180.0 / Math.PI, el = Math.asin(Math.max(-1.0, Math.min(1.0, u[2]))) * 180.0 / Math.PI;
+        const d = t * fs, di = Math.floor(d), frac = d - di;
+        for (let e = 0; e < 2; e++) {
+          const ce = u[0] * ev[e][0] + u[1] * ev[e][1] + u[2] * ev[e][2], th = Math.acos(Math.max(-1.0, Math.min(1.0, ce)));
+          const i0 = Math.min(Math.trunc(th / step), 179), fr = th / step - i0;
+          const key = az.toFixed(1) + ',' + el.toFixed(1) + ',' + e;
+          let pz = pinCache[key];
+          if (!pz) { const pr = new Float64Array(nk), pi = new Float64Array(nk); rmSosResp(rmPinnaSos(fs, az, el, e === 0 ? 'L' : 'R', p.room_pinna, earN[e][0], hrtfMode, earN[e][1]), z1r, z1i, z2r, z2i, pr, pi); pz = pinCache[key] = [pr, pi]; }
+          let tg = 0.0, tt = 0.0; if (torso > 0.0) [tg, tt] = rmTorsoReflection(u, e, torso);
+          for (let k = 0; k < nk; k++) {
+            let hr = (1.0 - fr) * T.tr[i0 * nk + k] + fr * T.tr[(i0 + 1) * nk + k], hi = (1.0 - fr) * T.ti[i0 * nk + k] + fr * T.ti[(i0 + 1) * nk + k];
+            if (tg > 0.0) { const a = tg * torsoLp[k], w = -2.0 * Math.PI * fk[k] * tt, mr = 1.0 + a * Math.cos(w), mi = a * Math.sin(w), r0 = hr; hr = r0 * mr - hi * mi; hi = r0 * mi + hi * mr; }
+            const ph = -wk[k] * (frac + RM_KLEAD), er = Math.cos(ph), ei = Math.sin(ph);
+            const a1 = hr * pz[0][k] - hi * pz[1][k], b1 = hr * pz[1][k] + hi * pz[0][k], mg = gk[k] * nyq[k] * (hSd ? 1 : xg);
+            sr[k] = mg * (a1 * er - b1 * ei); si[k] = mg * (a1 * ei + b1 * er);
+          }
+          const ker = rmIrfft(sr, si, RM_KN);
+          let iS = di - RM_KLEAD, k0 = 0; if (iS < 0) { k0 = -iS; iS = 0; }
+          const iE = Math.min(iS + RM_KN - k0, N + RM_KN), dst = h[s][e], dd = hDir[s][e];
+          for (let i = iS, k = k0; i < iE; i++, k++) { const vk = ker[k] * fade[k]; dst[i] += vk; if (order === 0) dd[i] += vk; }
+          if (hSd && xg > 1) { const hx = hSd[s][hits[1] ? 1 : 0][e]; for (let i = iS, k = k0; i < iE; i++, k++) hx[i] += ker[k] * fade[k]; }
+        }
+        nImg++;
+      }
+    }
+    if (hSd) rmDiffuseSide(p, fs, N, h, hDir, hSd);
+    return { h, hDir, hist, tFirst, nImg, nHist, histDt };
+  }
+  /** 横の反射を散らす (hiend_sidediff, 初期は切): 横の壁からの最初の反射を強める分 (hiend_side) を、鋭い 1 発ではなく、約 12 ms に
+   *  散らばって減っていく細かい反射 (時定数 3 ms) にする。足すエネルギーは同じ。約 300 Hz より下は足さない (低音の凸凹を増やさないため)。
+   *  散らばり方 32 通りを試し、左・右・中央の音色が平らで、中央の音の左右の似かた (IACC) が低い (広い) ものを選ぶ (種は固定なので、同じ設定なら毎回同じ) */
+  function rmDiffuseSide(p, fs, N, h, hDir, hSd) {
+    const TAU = 0.003, len = Math.trunc(4 * TAU * fs), st = fs / 2000, a = 1 - Math.exp(-2 * Math.PI * 300 / fs), eAdd = p.x_side_gain ** 2 - 1, mix = p.x_side_mix || 0.22;
+    for (const w of hSd) for (const r of w) for (const x of r) { let l1 = 0, l2 = 0; for (let i = 0; i < x.length; i++) { l1 += a * (x[i] - l1); const h1 = x[i] - l1; l2 += a * (h1 - l2); x[i] = h1 - l2; } }
+    const span = hSd.map((w) => w.map((r) => { let i0 = Infinity, i1 = 0; for (const x of r) for (let i = 0; i < x.length; i++) if (Math.abs(x[i]) > 1e-7) { i0 = Math.min(i0, i); i1 = Math.max(i1, i); } return [i0, i1]; }));
+    let nf = 1; while (nf < N) nf <<= 1; const bands = []; for (let f = 250; f < 9000; f *= Math.pow(2, 1 / 3)) bands.push([Math.floor(f * Math.pow(2, -1 / 6) * nf / fs), Math.ceil(f * Math.pow(2, 1 / 6) * nf / fs)]);
+    const lev = (xs) => { const X = xs.map((x) => rmRfft(x, nf)); return bands.map(([b0, b1]) => { let t = 0; for (const q of X) for (let k = b0; k <= b1; k++) t += (q.re[k] ** 2 + q.im[k] ** 2) / k; return 10 * Math.log10(t + 1e-30); }); };
+    const add2 = (u, v) => { const o = new Float64Array(N); for (let i = 0; i < N; i++) o[i] = u[i] + v[i]; return o; };
+    const cases = (y) => [[y[0][0], y[0][1]], [y[1][0], y[1][1]], [add2(y[0][0], y[1][0]), add2(y[0][1], y[1][1])]];
+    const ref = cases(hDir).map(lev); let best = null;
+    for (let seed = 1; seed <= 32; seed++) {
+      let q = seed * 7919; const rnd = () => { q = q + 0x6D2B79F5 | 0; let t = Math.imul(q ^ q >>> 15, 1 | q); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+      const add = [0, 1].map(() => [new Float64Array(N + RM_KN), new Float64Array(N + RM_KN)]);
+      for (let s = 0; s < 2; s++) for (let w = 0; w < 2; w++) {
+        const T = []; let e = 0;
+        for (let j = 0; j * st < len; j++) { const d = Math.trunc((j + (j ? rnd() : 0)) * st), g = (j && rnd() < 0.5 ? -1 : 1) * Math.exp(-d / (TAU * fs)); T.push([d, g]); e += g * g; }
+        const g0 = Math.sqrt(eAdd / e), [i0, i1] = span[s][w];
+        for (let c = 0; c < 2; c++) { const x = hSd[s][w][c], y = add[s][c]; for (const [d, g] of T) for (let i = i0; i <= i1 && i + d < y.length; i++) y[i + d] += g0 * g * x[i]; }
+      }
+      const y = h.map((r, s) => r.map((x, c) => { const o = new Float64Array(N); for (let i = 0; i < N; i++) o[i] = hDir[s][c][i] + mix * (x[i] - hDir[s][c][i] + add[s][c][i]); return o; }));
+      let cost = 0; cases(y).forEach((c, k) => { const d = lev(c).map((v, i) => v - ref[k][i]), m = d.reduce((u, v) => u + v, 0) / d.length; cost += Math.sqrt(d.reduce((u, v) => u + (v - m) ** 2, 0) / d.length); });
+      const cl = rmRfft(add2(y[0][0], y[1][0]), nf), cr = rmRfft(add2(y[0][1], y[1][1]), nf), lag = Math.round(0.001 * fs);
+      for (const f0 of [500, 1000, 2000]) {
+        const xr = new Float64Array(cl.re.length), xi = new Float64Array(cl.re.length); let el = 0, er = 0;
+        for (let k = Math.floor(f0 / Math.SQRT2 * nf / fs); k <= f0 * Math.SQRT2 * nf / fs; k++) { xr[k] = cl.re[k] * cr.re[k] + cl.im[k] * cr.im[k]; xi[k] = cl.im[k] * cr.re[k] - cl.re[k] * cr.im[k]; el += cl.re[k] ** 2 + cl.im[k] ** 2; er += cr.re[k] ** 2 + cr.im[k] ** 2; }
+        const z = rmIrfft(xr, xi, nf); let mx = 0; for (let i = -lag; i <= lag; i++) mx = Math.max(mx, Math.abs(z[(i + nf) % nf])); cost += 1.5 * mx * nf / 2 / Math.sqrt(el * er);
+      }
+      if (!best || cost < best.cost) best = { cost, add };
+    }
+    for (let s = 0; s < 2; s++) for (let c = 0; c < 2; c++) { const x = h[s][c], y = best.add[s][c]; for (let i = 0; i < x.length; i++) x[i] += y[i]; }
+  }
+  /** build_brir(cfg, fs): returns {parts, info} (parts: spectra the response is assembled from) */
+  function buildBrir(cfg, fs, opts) {
+    RM_HEAD_A = headRadiusOf(cfg);
+    opts = opts || {}; const t0 = Date.now(), p = rmParams(cfg);
+    // (room_auto_place is not ported: it needs the full bass search; the GUI default is off)
+    const g = rmGeometry(p), dims = g.dims, L = g.L, spk = g.spk, [W, D, H] = dims, V = W * D * H;
+    const S = Object.values(rmFaceAreas(dims)).reduce((a, b) => a + b, 0);
+    let tOct = rmEyring(p, dims, RM_OCT);
+    const tCap = Math.max(1.0, p.room_len_max_s) / 2.7; p._a_extra = 0.0;
+    const tMax4k = () => Math.max(...tOct.filter((_, i) => RM_OCT[i] <= 4000.0));
+    if (p.room_len_s <= 0) { let extra = 0.0; while (tMax4k() > tCap && extra < 0.5) { extra = extra === 0.0 ? 0.004 : extra * 1.25; p._a_extra = extra; tOct = rmEyring(p, dims, RM_OCT); } }
+    const tMax = tMax4k(), tMix = 20.0 * V / S * 1e-3 + 0.012, lengthAuto = Math.max(0.6, 2.7 * tMax);
+    const length = p.room_len_s > 0 ? p.room_len_s : Math.min(lengthAuto, Math.max(1.0, p.room_len_max_s)), truncated = p.room_len_s <= 0 && lengthAuto > length;
+    const N = 1 << Math.ceil(Math.log2(length * fs)), nb = N / 2 + 1;
+    // ---- direct sound + image sources
+    const { h, hDir, hist, tFirst, nImg, nHist, histDt } = rmImagePart(p, fs, N, dims, L, spk);
+    const faceAb = RM_FACES.map((fc) => rmFaceMaterial(p, fc)), rDir = Math.hypot(spk[0][0][0] - L[0], spk[0][0][1] - L[1], spk[0][0][2] - L[2]);
+    const hh = h.map((r) => r.map((x) => x.subarray(0, N))), hd = hDir.map((r) => r.map((x) => x.subarray(0, N)));
+    // ---- diffuse fill
+    const tAx = Float64Array.from({ length: nHist }, (_, k) => k * histDt);
+    const qDiff = RM_OCT.map((f) => rmMeanPower(rmD90(f) * p.room_dir));
+    const ff = rmRfftFreq(N, fs), lfv = Float64Array.from(ff, (f) => Math.log2(Math.max(f, 1.0))), lc = RM_OCT.map(Math.log2);
+    const wb = RM_OCT.map(() => new Float64Array(nb));
+    for (let b = 0; b < 9; b++) {
+      if (b === 0) { for (let k = 0; k < nb; k++) wb[0][k] = lfv[k] <= lc[0] ? 1.0 : 0.0; }
+      else for (let k = 0; k < nb; k++) if (lfv[k] > lc[b - 1] && lfv[k] <= lc[b]) { const x = Math.min(Math.max((lfv[k] - lc[b - 1]) / (lc[b] - lc[b - 1]), 0), 1); wb[b - 1][k] += Math.cos(0.5 * Math.PI * x) ** 2; wb[b][k] += Math.sin(0.5 * Math.PI * x) ** 2; }
+      if (b === 8) for (let k = 0; k < nb; k++) if (lfv[k] > lc[8]) wb[8][k] += 1.0;
+    }
+    for (const w of wb) for (let k = 0; k < nb; k++) w[k] = Math.sqrt(w[k]);
+    const sMid = faceAb.reduce((a, x) => a + x[1], 0) / 6;
+    const dfp = sphereDiffusePower(fs), dfFull = Float64Array.from(ff, (f) => Math.sqrt(rmInterp(f, dfp.f, dfp.p)));
+    const coh = sphereCoherenceGrid(), gam = Float64Array.from(ff, (f) => Math.min(Math.max(rmInterp(Math.log(Math.max(f, 1.0)), coh.lg, coh.g), -0.995), 0.995));
+    const tDir = rDir / RM_C, t1 = tFirst.length ? Math.min(...tFirst) : 0.003, sh = rmPyRound(tDir * fs);
+    const rng = opts.noise ? null : rmNoise(p.room_seed); let noiseIdx = 0;
+    const fillInfo = [];
+    for (let s = 0; s < 2; s++) {
+      const envSig = [];
+      for (let ns = 0; ns < 2; ns++) {
+        let noise; if (opts.noise) noise = opts.noise[noiseIdx++]; else { noise = new Float64Array(N); for (let i = 0; i < N; i++) noise[i] = rng(); }
+        const X = rmRfft(noise, N), out = new Float64Array(N);
+        for (let b = 0; b < 9; b++) {
+          const eImg = hist[s][b], c = new Float64Array(nHist + 1); for (let k = 0; k < nHist; k++) c[k + 1] = c[k] + eImg[k] / histDt;
+          const sc = rmScatterAt(sMid, RM_OCT[b]), fill = new Float64Array(nHist);
+          for (let k = 0; k < nHist; k++) {
+            const pexp = 4.0 * Math.PI * RM_C / V * rDir * rDir * qDiff[b] * Math.exp(-13.8 * (tAx[k] + tDir) / tOct[b]);
+            const hw = Math.max(1, Math.trunc(Math.max(0.003, 0.2 * tAx[k]) / histDt / 2)), a0 = Math.max(0, k - hw), a1 = Math.min(nHist, k + hw + 1);
+            const sm = (c[a1] - c[a0]) / (a1 - a0);
+            let share = Math.min(Math.max(sc + (1.0 - sc) * (tAx[k] - t1) / Math.max(tMix - t1, 1e-3), 0.0), 1.0); if (tAx[k] < t1) share = 0.0;
+            fill[k] = tAx[k] < t1 ? 0.0 : Math.max(pexp - sm, 0.0) * share;
+          }
+          if (ns === 0) { let sm = 0; for (const v of fill) sm += v; fillInfo.push(sm * histDt); }
+          const br = new Float64Array(nb), bi = new Float64Array(nb); for (let k = 0; k < nb; k++) { br[k] = X.re[k] * wb[b][k]; bi[k] = X.im[k] * wb[b][k]; }
+          const tb = rmIrfft(br, bi, N);
+          for (let i = sh; i < N; i++) { const tt = (i - sh) / fs, env = Math.sqrt(rmInterp(tt, tAx, fill) / fs); out[i] += tb[i] * env; }
+        }
+        envSig.push(out);
+      }
+      const M = rmRfft(envSig[0], N), Sd = rmRfft(envSig[1], N);
+      for (let e = 0; e < 2; e++) {
+        const sg = e === 0 ? 1.0 : -1.0, yr = new Float64Array(nb), yi = new Float64Array(nb);
+        for (let k = 0; k < nb; k++) { const a = Math.sqrt(1.0 + gam[k]), b = sg * Math.sqrt(1.0 - gam[k]), m = dfFull[k] / Math.SQRT2; yr[k] = (a * M.re[k] + b * Sd.re[k]) * m; yi[k] = (a * M.im[k] + b * Sd.im[k]) * m; }
+        const tl = rmIrfft(yr, yi, N), dst = hh[s][e]; for (let i = 0; i < N; i++) dst[i] += tl[i];
+      }
+    }
+    // ---- low frequencies: modal sum at the two ears
+    const tLow = rmInterp(Math.log(125.0), RM_OCT.map(Math.log), tOct), fSch = Math.min(250.0, 2000.0 * Math.sqrt(tLow / V));
+    const wz = Float64Array.from(ff, (f) => 2.0 * Math.PI * f / fs);
+    let fX = null, lo = null, lpc = null, hpc = null;
+    if (fSch >= 40.0) {
+      fX = fSch >= 100.0 ? Math.max(100.0, fSch) : fSch;
+      const fTop = fX * 3.0, lp = rmButterResp(2, fX, fs, 'low', wz), hp = rmButterResp(2, fX, fs, 'high', wz);
+      lpc = { re: new Float64Array(nb), im: new Float64Array(nb) }; hpc = { re: new Float64Array(nb), im: new Float64Array(nb) };
+      for (let k = 0; k < nb; k++) {
+        const taper = Math.min(Math.max((fTop - ff[k]) / (0.2 * fTop), 0.0), 1.0);
+        lpc.re[k] = (lp.re[k] * lp.re[k] - lp.im[k] * lp.im[k]) * taper; lpc.im[k] = 2 * lp.re[k] * lp.im[k] * taper;
+        hpc.re[k] = hp.re[k] * hp.re[k] - hp.im[k] * hp.im[k]; hpc.im[k] = 2 * hp.re[k] * hp.im[k];
+      }
+      const sel = []; for (let k = 0; k < nb; k++) if (ff[k] > 0 && ff[k] <= fTop) sel.push(k);
+      const fsel = Float64Array.from(sel, (k) => ff[k]);
+      const alphaFn = (face, fa) => { const a = rmFaceMaterial(p, face)[0]; return Float64Array.from(fa, (f) => rmAlphaAt(a, f)); };
+      lo = [0, 1].map(() => [0, 1].map(() => ({ re: new Float64Array(nb), im: new Float64Array(nb) })));
+      for (let s = 0; s < 2; s++) for (let e = 0; e < 2; e++) {
+        const sg = e === 0 ? -1.0 : 1.0, ear = [L[0] + sg * RM_HEAD_A, L[1], L[2]];
+        const gr = rmModalResponse(fsel, dims, spk[s][0], ear, fTop * 1.5, alphaFn), sc = RM_C * RM_C / V * 4.0 * Math.PI * rDir;
+        for (let j = 0; j < sel.length; j++) {
+          const k = sel[j], ar = gr.re[j] * sc, ai = -gr.im[j] * sc;           // conj
+          lo[s][e].re[k] = ar * lpc.re[k] - ai * lpc.im[k]; lo[s][e].im[k] = ar * lpc.im[k] + ai * lpc.re[k];
+        }
+      }
+    } else { hpc = { re: new Float64Array(nb).fill(1.0), im: new Float64Array(nb) }; }
+    const Hhi = hh.map((r) => r.map((x) => rmRfft(x, N))), Hd = hd.map((r) => r.map((x) => rmRfft(x, N)));
+    const hhp = rmButterResp(4, Math.max(10.0, p.room_spk_lf_hz), fs, 'high', wz);
+    const v2 = p.room_version >= 2;
+    const parts = { fs, N, f: ff, lo, hi: Hhi, dir: Hd, hpc, lpc, hh: hhp, mixLo: v2, eq: v2 ? [p.room_eq_bass, p.room_eq_tone] : null,
+      base: { p, dims, L, spk, rDir } };
+    const info = { dims, listener: L, speakers: spk.map((x) => x[0]), t_oct: tOct, t_mix_ms: 1000 * tMix, f_x: fX, first_refl_ms: 1000 * t1, n_images: nImg,
+      direct_ms: 1000 * tDir, N, fill_energy: fillInfo, truncated, length_s: length, absorb_extra: p._a_extra, version: p.room_version, build_ms: Date.now() - t0 };
+    return { parts, info };
+  }
+  /** assemble(parts, mix_db): BRIR [s][e] Float64Array(N) */
+  function rmAssemble(parts, mixDb, Ggiven) {
+    const gm = Math.pow(10.0, mixDb / 20.0), N = parts.N, nb = N / 2 + 1, out = [[null, null], [null, null]], specs = [[null, null], [null, null]];
+    for (let s = 0; s < 2; s++) for (let e = 0; e < 2; e++) {
+      const hi = parts.hi[s][e], dr = parts.dir[s][e], re = new Float64Array(nb), im = new Float64Array(nb);
+      for (let k = 0; k < nb; k++) {
+        let Hr = hi.re[k], Hi = hi.im[k];
+        if (Math.abs(gm - 1.0) > 1e-9) { Hr = dr.re[k] + gm * (Hr - dr.re[k]); Hi = dr.im[k] + gm * (Hi - dr.im[k]); }
+        let Lr = 0.0, Li = 0.0;
+        if (parts.lo) {
+          Lr = parts.lo[s][e].re[k]; Li = parts.lo[s][e].im[k];
+          if (Math.abs(gm - 1.0) > 1e-9 && parts.mixLo && parts.lpc) {
+            const ldr = dr.re[k] * parts.lpc.re[k] - dr.im[k] * parts.lpc.im[k], ldi = dr.re[k] * parts.lpc.im[k] + dr.im[k] * parts.lpc.re[k];
+            Lr = ldr + gm * (Lr - ldr); Li = ldi + gm * (Li - ldi);
+          }
+        }
+        const xr = Lr + (parts.hpc.re[k] * Hr - parts.hpc.im[k] * Hi), xi = Li + (parts.hpc.re[k] * Hi + parts.hpc.im[k] * Hr);
+        re[k] = xr * parts.hh.re[k] - xi * parts.hh.im[k]; im[k] = xr * parts.hh.im[k] + xi * parts.hh.re[k];
+      }
+      out[s][e] = rmIrfft(re, im, N);
+    }
+    const eq = parts.eq;
+    if (eq && (eq[0] > 0.0 || eq[1] > 0.0)) {
+      const N2 = 2 * N, nb2 = N + 1, H2 = out.map((r) => r.map((x) => rmRfft(x, N2))), f2 = rmRfftFreq(N2, parts.fs);
+      const Pc = new Float64Array(nb2), Pd = new Float64Array(nb2);
+      for (let k = 0; k < nb2; k++) {
+        let pc = 0.0, pd = 0.0;
+        for (let e = 0; e < 2; e++) { const ar = H2[0][e].re[k] + H2[1][e].re[k], ai = H2[0][e].im[k] + H2[1][e].im[k]; pc += ar * ar + ai * ai; }
+        for (let s = 0; s < 2; s++) for (let e = 0; e < 2; e++) pd += H2[s][e].re[k] ** 2 + H2[s][e].im[k] ** 2;
+        Pc[k] = pc / 2 / 4.0; Pd[k] = pd / 4.0;
+      }
+      const x = new Float64Array(nb2), frac = new Float64Array(nb2);
+      for (let k = 0; k < nb2; k++) { const f = f2[k]; x[k] = Math.min(Math.max(Math.log2(Math.max(f, 1.0) / 200.0), 0.0), 1.0); frac[k] = f < 300.0 ? 6.0 : 1.0 + 5.0 * Math.min(Math.max(1.0 - Math.log2(Math.max(f, 300.0) / 300.0), 0.0), 1.0); }
+      const sc = rmSmoothOct(f2, Pc, frac), sd = rmSmoothOct(f2, Pd, frac), Ps = new Float64Array(nb2);
+      let ref = 0.0, nr = 0; for (let k = 0; k < nb2; k++) { Ps[k] = (1.0 - x[k]) * sc[k] + x[k] * sd[k]; if (f2[k] >= 300.0 && f2[k] <= 4000.0) { ref += Ps[k]; nr++; } }
+      ref /= nr;
+      const mag = new Float64Array(nb2); let gmin = Infinity, gmax = -Infinity;
+      for (let k = 0; k < nb2; k++) {
+        const kk = (1.0 - x[k]) * eq[0] + x[k] * eq[1];
+        let gdb = Math.min(Math.max(-kk * 10.0 * Math.log10(Math.max(Ps[k], 1e-20) / ref), -12.0), 6.0);
+        gdb *= Math.min(Math.max((f2[k] - 30.0) / 15.0, 0.0), 1.0); gmin = Math.min(gmin, gdb); gmax = Math.max(gmax, gdb);
+        mag[k] = Math.pow(10.0, gdb / 20.0);
+      }
+      if (!Ggiven) parts.eqRange = [gmin, gmax];
+      const G = Ggiven || rmMinPhase(mag), q = Math.max(1, Math.trunc(N / 50));
+      parts.eqG = G;
+      for (let s = 0; s < 2; s++) for (let e = 0; e < 2; e++) {
+        const X = H2[s][e], re = new Float64Array(nb2), im = new Float64Array(nb2);
+        for (let k = 0; k < nb2; k++) { re[k] = X.re[k] * G.re[k] - X.im[k] * G.im[k]; im[k] = X.re[k] * G.im[k] + X.im[k] * G.re[k]; }
+        const y = rmIrfft(re, im, N2).subarray(0, N).slice();
+        for (let k = 1; k <= q; k++) y[N - q + k - 1] *= 0.5 * (1.0 + Math.cos(Math.PI * k / q));
+        out[s][e] = y;
+      }
+    }
+    return out;
+  }
+  function rmTrimLead(h, keep) {
+    let pk = 0.0; const n = h[0][0].length;
+    for (const r of h) for (const x of r) for (let i = 0; i < n; i++) pk = Math.max(pk, Math.abs(x[i]));
+    if (pk <= 0.0) return { h, lead: 0 };
+    let idx = -1; for (let i = 0; i < n && idx < 0; i++) for (const r of h) for (const x of r) if (Math.abs(x[i]) > 1e-3 * pk) { idx = i; break; }
+    const lead = idx >= 0 ? Math.max(0, idx - keep) : 0;
+    return { h: h.map((r) => r.map((x) => x.subarray(lead))), lead };
+  }
+  function rmTrimTail(h, fs) {
+    const fr = Math.max(1, Math.trunc(0.01 * fs)), len = h[0][0].length, n = Math.trunc(len / fr), e = new Float64Array(n);
+    for (const r of h) for (const x of r) for (let j = 0; j < n; j++) { let s = 0.0; for (let i = j * fr; i < (j + 1) * fr; i++) s += x[i] * x[i]; e[j] += s; }
+    let mx = 0.0; for (const v of e) mx = Math.max(mx, v);
+    let last = -1; for (let j = 0; j < n; j++) if (e[j] > mx * Math.pow(10.0, -75.0 / 10.0)) last = j;
+    const end = last >= 0 ? Math.min(len, (last + 2) * fr) : len, q = Math.min(end, Math.max(1, Math.trunc(10.0e-3 * fs)));
+    return h.map((r) => r.map((x) => { const y = x.slice(0, end); for (let k = 1; k <= q; k++) y[end - q + k - 1] *= 0.5 * (1.0 + Math.cos(Math.PI * k / q)); return y; }));
+  }
+
+return{rmIrfft,rmParams,rmImagePart,buildBrir,rmAssemble,rmEyring,sphereTable,RM_OCT}})();
+</script>
+<script>
+{
+const $=i=>document.getElementById(i),AC=window.AudioContext||window.webkitAudioContext,ME=[300,418];
+const head=(h,c,x='')=>`<ellipse cx="5" cy="9" rx="50" ry="27" fill="#000" opacity=".25"/><ellipse cy="3" rx="49" ry="25" fill="${c}"/><path d="M-49 3a49 25 0 0 0 98 0a49 18 0 0 1-98 0" fill="#000" opacity=".16"/><circle r="24" fill="${h}"/><path d="M-17-11A21 21 0 0 1 6-20" stroke="#fff" opacity=".28" stroke-width="5" fill="none" stroke-linecap="round"/>${x}`;
+const SRC=[
+ {k:'fan',n:'換気扇',x:64,y:84,loop:1,g:.5,a:'<rect x="-40" y="-34" width="88" height="76" rx="5" fill="#000" opacity=".2"/><rect x="-44" y="-40" width="88" height="76" rx="5" fill="#7f9294"/><rect x="-37" y="-33" width="74" height="62" rx="3" fill="#4d5f61"/><circle cy="-2" r="27" fill="#2c3b3d"/><path d="M0-2C-4-20 14-26 20-16 14-10 6-6 0-2ZM0-2C14-12 26 2 20 12 12 10 4 4 0-2ZM0-2C8 14-6 24-16 18-16 10-6 2 0-2ZM0-2C-16 6-26-8-20-18-12-16-4-8 0-2Z" fill="#a9babb"/><circle cy="-2" r="5" fill="#dfe8e7"/>'},
+ {k:'pot',n:'寸胴',x:188,y:92,loop:1,g:.5,a:'<circle cx="5" cy="8" r="50" fill="#000" opacity=".25"/><rect x="-62" y="-9" width="124" height="18" rx="9" fill="#77898b"/><circle r="50" fill="#aebdbe"/><circle r="43" fill="#6d7f81"/><circle r="40" fill="#d99b45"/><path d="M-28-20A34 34 0 0 1 12-32" stroke="#fff" opacity=".5" stroke-width="5" fill="none" stroke-linecap="round"/><g fill="#f3cf8c"><circle cx="-12" cy="6" r="8"/><circle cx="10" cy="-8" r="6"/><circle cx="16" cy="14" r="9"/><circle cx="-6" cy="-16" r="4"/></g>'},
+ {k:'yukiri',n:'湯切り',x:72,y:196,g:.85,a:'<path d="M12 14L60 50" stroke="#000" opacity=".25" stroke-width="14" stroke-linecap="round" transform="translate(4 6)"/><path d="M12 12L58 46" stroke="#8a4b22" stroke-width="13" stroke-linecap="round"/><circle cx="4" cy="6" r="33" fill="#000" opacity=".25"/><circle r="33" fill="#c7d3d4"/><circle r="27" fill="#7e9193"/><path d="M-24-10Q0 4 24-10M-26 2Q0 16 26 2M-20 14Q0 26 20 14M-10-24Q-2 0-10 24M10-24Q2 0 10 24" stroke="#f6dc8d" stroke-width="5" fill="none"/>'},
+ {k:'master',n:'店主',x:318,y:178,g:.9,a:head('#d9a47c','#fff','<path d="M-24-3Q0-15 24-3L23 7Q0-5-23 7Z" fill="#fff"/><path d="M22-1l15-9M23 2l16 3" stroke="#fff" stroke-width="7" stroke-linecap="round"/><path d="M-5-7l10 1" stroke="#d2342a" stroke-width="7"/>')},
+ {k:'sa',n:'店員',x:404,y:92,g:.9,a:head('#c99069','#fff','<path d="M-24-4Q0-15 24-4L23 5Q0-6-23 5Z" fill="#1c1512"/><path d="M22-2l14-8M22 1l15 3" stroke="#1c1512" stroke-width="6" stroke-linecap="round"/>')},
+ {k:'board',n:'包丁',x:468,y:200,g:.7,a:'<rect x="-56" y="-26" width="118" height="68" rx="6" fill="#000" opacity=".25"/><rect x="-60" y="-34" width="118" height="68" rx="6" fill="#d9a866"/><path d="M-54-20H50M-54-4H50M-54 14H50" stroke="#b98444" stroke-width="2"/><path d="M-46 4H8" stroke="#6fb052" stroke-width="13" stroke-linecap="round"/><path d="M-46 4H-20" stroke="#f0f7dc" stroke-width="13" stroke-linecap="round"/><path d="M12-26H26V22Q14 18 12-26Z" fill="#e8eff0" stroke="#87999b" stroke-width="2"/><rect x="13" y="-52" width="12" height="28" rx="4" fill="#3b2418"/>'},
+ {k:'radio',n:'ラジオ',x:532,y:78,loop:1,g:.85,a:'<rect x="-42" y="-22" width="92" height="56" rx="8" fill="#000" opacity=".25"/><rect x="-46" y="-28" width="92" height="56" rx="8" fill="#b5342a"/><circle cx="-20" r="19" fill="#3a1512"/><circle cx="-20" r="12" fill="#7a2a22"/><rect x="8" y="-17" width="30" height="12" rx="2" fill="#ffe6a6"/><path d="M24-17V-5" stroke="#d2342a" stroke-width="2"/><circle cx="16" cy="11" r="6" fill="#f3e3d5"/><circle cx="33" cy="11" r="6" fill="#f3e3d5"/><path d="M38-28L58-56" stroke="#c7d3d4" stroke-width="4" stroke-linecap="round"/>'},
+ {k:'gl',n:'左の客',x:104,y:418,g:.6,a:head('#2b211d','#3f73b5')},
+ {k:'gr',n:'右の客',x:498,y:418,g:.55,a:head('#5b3a26','#e08b2c','<path d="M-24-4a24 24 0 0 1 48 0l4-14H-28Z" fill="#8a2f66"/>')},
+ {k:'sb',n:'ホール',x:545,y:500,g:.9,a:head('#e0b18c','#fff','<path d="M-24-4Q0-15 24-4L23 5Q0-6-23 5Z" fill="#d2342a"/><path d="M-22-2l-14-8M-22 1l-15 3" stroke="#d2342a" stroke-width="6" stroke-linecap="round"/>')},
+ {k:'vend',n:'券売機',x:72,y:556,g:.5,a:'<rect x="-34" y="-36" width="76" height="84" rx="5" fill="#000" opacity=".25"/><rect x="-38" y="-42" width="76" height="84" rx="5" fill="#eef3f2"/><g fill="#d2342a"><rect x="-30" y="-34" width="17" height="12"/><rect x="-9" y="-34" width="17" height="12"/><rect x="12" y="-34" width="17" height="12"/></g><g fill="#ffc62e"><rect x="-30" y="-18" width="17" height="12"/><rect x="-9" y="-18" width="17" height="12"/><rect x="12" y="-18" width="17" height="12"/></g><rect x="-30" y="2" width="38" height="9" fill="#10211f"/><rect x="-30" y="20" width="60" height="13" rx="2" fill="#8b9c9a"/>'},
+ {k:'rain',n:'外の雨',x:246,y:606,loop:1,g:.4,a:'<rect x="-72" y="-15" width="144" height="36" fill="#0b2b2a"/><rect x="-66" y="-9" width="62" height="24" fill="#6f9fc4"/><rect x="4" y="-9" width="62" height="24" fill="#6f9fc4"/><path d="M-56-6l-5 16M-42-7l-5 18M-26-6l-5 16M-12-6l-5 16M18-6l-5 16M33-7l-5 18M48-6l-5 16M61-6l-5 16" stroke="#dcecf8" stroke-width="2.5" stroke-linecap="round"/>'},
+ {k:'door',n:'扉',x:458,y:596,g:.75,a:'<rect x="-78" y="-8" width="156" height="34" fill="#4c2c18"/><rect x="-72" y="-3" width="74" height="11" fill="#c98f55"/><rect x="-6" y="10" width="78" height="11" fill="#e0ab70"/><path d="M-66-8V-40H-26V-8ZM-22-8V-40H18V-8ZM22-8V-40H62V-8Z" fill="#d2342a"/><path d="M-66-40H62" stroke="#4c2c18" stroke-width="6" stroke-linecap="round"/>'}];
+const HOME=SRC.map(s=>[s.x,s.y]),by=k=>SRC.find(s=>s.k===k);
+let tiles='';for(let y=0;y<4;y++)for(let x=0;x<8;x++)if((x+y)%2)tiles+=`<rect x="${x*75}" y="${340+y*75}" width="75" height="75" fill="#c1623f"/>`;
+$('map').innerHTML=`<rect width="600" height="660" fill="#c9d5d4"/><path d="M0 0H600V30H0Z" fill="#93a5a4"/><rect x="26" y="26" width="312" height="130" rx="6" fill="#dfe8e7"/><rect x="0" y="146" width="140" height="112" fill="#b4c3c2"/><rect x="388" y="146" width="212" height="112" fill="#dfe8e7"/><rect x="450" y="34" width="150" height="86" fill="#a9763f"/><rect y="340" width="600" height="320" fill="#b0532f"/>${tiles}<rect y="620" width="600" height="40" fill="#5d3820"/><rect y="262" width="600" height="86" fill="#000" opacity=".22"/><rect y="254" width="600" height="82" fill="#d2342a"/><rect y="254" width="600" height="13" fill="#ec6052"/><rect y="324" width="600" height="12" fill="#8f1a12"/>
+<g fill="#f6efe6"><rect x="196" y="278" width="15" height="30" rx="4"/><rect x="388" y="278" width="15" height="30" rx="4"/></g><g fill="#8f1a12"><rect x="196" y="278" width="15" height="9" rx="3"/></g><rect x="388" y="278" width="15" height="9" rx="3" fill="#2b211d"/>
+${[104,300,498].map(x=>`<circle cx="${x+4}" cy="430" r="36" fill="#000" opacity=".22"/><circle cx="${x}" cy="424" r="36" fill="#7a2a22"/>`).join('')}${[104,498].map(x=>`<circle cx="${x+4}" cy="306" r="31" fill="#000" opacity=".25"/><circle cx="${x}" cy="301" r="31" fill="#1c1512"/><circle cx="${x}" cy="301" r="28.5" fill="none" stroke="#d9a941" stroke-width="1.8"/><circle cx="${x}" cy="301" r="24" fill="#c4803f"/><path d="M${x-16} 298q8-8 16 0t16 0M${x-14} 308q7-7 14 0t14 0" stroke="#f7d983" stroke-width="4" fill="none"/>`).join('')}
+${[104,300,498].map((x,i)=>`<circle cx="${x+48}" cy="313" r="9.5" fill="#f3dfbd"/><text x="${x+48}" y="318" style="font:900 14px sans-serif;text-anchor:middle;fill:#5d1a14">${i+1}</text>`).join('')}<g id="myrice" transform="translate(239 312)" hidden></g><g id="mybowl" transform="translate(300 302)" hidden></g>
+<g transform="translate(${ME})">${head('#1f1a18','#ffc62e','<path d="M-25 0A25 25 0 0 1 25 0" fill="none" stroke="#10211f" stroke-width="8"/><rect x="-34" y="-11" width="13" height="24" rx="6" fill="#10211f"/><rect x="21" y="-11" width="13" height="24" rx="6" fill="#10211f"/>')}<text y="58" style="font:900 21px 'Zen Kaku Gothic New','Noto Sans CJK JP',sans-serif;text-anchor:middle;fill:#fff;stroke:#0b2b2a;stroke-width:5;paint-order:stroke">あなた</text></g>`+
+SRC.map(s=>`<g class="s" id="s-${s.k}" tabindex="0" role="button" aria-label="${s.n}。Enterで鳴らす、矢印キーで動かす"><circle class="rp" r="20"/><circle class="hit" r="54" fill="transparent"/>${s.a}<text y="${s.k==='rain'||s.k==='door'?-46:s.k==='pot'?72:s.k==='vend'?66:58}">${s.n}</text></g>`).join('')+'<g id="bubs" pointer-events="none" aria-hidden="true"></g>';
+let ctx=null,master,room,on=false,B={},timers=[],mode='家系の活気',endAt=0,seq=[],synth=null;
+const MODES={'家系の活気':{call:[1,3.4],stir:[5,11],fan:.6,pot:.5,yukiri:[10,18],master:0,board:[15,28],radio:.45,gl:[5,11],gr:[6,13],vend:0,door:0,rain:0,t:'満席の家系です。店主と店員の掛け声が、前からも後ろからも飛び交います。'},
+ '昼の行列':{call:[14,28],stir:[11,22],fan:.4,pot:.7,yukiri:[7,13],master:[14,26],board:[9,18],radio:.6,gl:[4,9],gr:[5,11],vend:[24,45],door:[22,40],rain:0,t:'満席です。左右でお客さんが麺をすすり、店主は手を止めません。'},
+ '深夜の一杯':{stir:[35,70],fan:.2,pot:.5,yukiri:[24,45],master:[60,110],board:[30,60],radio:1,gl:0,gr:[14,30],vend:0,door:[70,140],rain:.18,t:'外は雨です。右のお客さんと、ラジオだけの静かな店内です。'},
+ '仕込み中':{stir:[5,12],fan:.4,pot:.9,yukiri:0,master:0,board:[5,11],radio:0,gl:0,gr:0,vend:0,door:0,rain:0,t:'開店前です。寸胴をまぜる音と、包丁の音だけが続きます。'}};
+const vols=Object.fromEntries(SRC.map(s=>[s.k,100])),custom={};
+/* 店の寸法: 絵の100 = 1m。幅6m 奥行6.6m 高さ2.5m */
+const DIM=[6,6.6,2.5],LIS=[3,2.42,1.2],HT={fan:2.1,sa:1.6,sb:1.6,pot:.95,yukiri:1.05,master:1.6,board:.95,radio:1.9,gl:1.1,gr:1.1,vend:1.1,rain:1.3,door:1.2},EXG=.82,MIX=Math.pow(10,-3/20);
+let engine='exo',exoOn=false,busX,busB,tailIn;
+const exoP=o=>ExoRoom.rmParams({room_width:DIM[0],room_front:DIM[1]-LIS[1],room_back:LIS[1],room_height:DIM[2],room_offset_m:0,room_listener_z:LIS[2],room_order:o,room_dir:.6,room_material:'standard',room_ceiling_abs:.45,room_mid_abs:.2});
+function exoIR(pos,o){const fs=ctx.sampleRate,N=o?4096:2048,v=LIS.map((q,i)=>q-pos[i]),d=Math.hypot(...v),h=ExoRoom.rmImagePart(exoP(o),fs,N,DIM,LIS,[[pos,v.map(q=>q/d)]]),hd=h.hDir[0],hh=h.h[0],g=EXG/Math.max(d,.5),n=hh[0].length,b=ctx.createBuffer(2,n,fs);for(let e=0;e<2;e++){const c=b.getChannelData(e);for(let i=0;i<n;i++)c[i]=(hd[e][i]+MIX*(hh[e][i]-hd[e][i]))*g}return b}
+function exoSet(t,ir){const c=ctx.createConvolver(),g=ctx.createGain(),now=ctx.currentTime,old=t.xc;c.normalize=false;c.buffer=ir;g.gain.setValueAtTime(old?0:1,now);t.xin.connect(c).connect(g).connect(busX);if(old){g.gain.linearRampToValueAtTime(1,now+.04);old.g.gain.cancelScheduledValues(now);old.g.gain.setValueAtTime(old.g.gain.value,now);old.g.gain.linearRampToValueAtTime(0,now+.04);setTimeout(()=>{t.xin.disconnect(old.c);old.g.disconnect()},180)}t.xc={c,g}}
+const exoPos=s=>[s.x/100,(660-s.y)/100,HT[s.k]];
+function exoMove(s,live){if(!exoOn)return;clearTimeout(s.ft);if(live){const n=performance.now();if(n-(s.qt||0)>70){s.qt=n;exoSet(s,exoIR(exoPos(s),0))}}s.ft=setTimeout(()=>exoSet(s,exoIR(exoPos(s),2)),live?170:0)}
+function exoTail(){const fs=ctx.sampleRate,rd=1.2,c={...exoP(2),room_len_s:.6,room_spk_dist:rd,room_spk_z:LIS[2]},B=ExoRoom.buildBrir(c,fs).parts,N=B.N,b=ctx.createBuffer(2,N,fs),im=ExoRoom.rmImagePart(B.base.p,fs,N,B.base.dims,B.base.L,B.base.spk).h[0];for(let e=0;e<2;e++){const x=ExoRoom.rmIrfft(B.hi[0][e].re,B.hi[0][e].im,N),o=b.getChannelData(e);for(let i=0;i<N;i++)o[i]=(x[i]-im[e][i])*MIX*EXG/rd*(i>N*.9?(N-i)/(N*.1):1)}const t=ctx.createConvolver();t.normalize=false;t.buffer=b;tailIn=ctx.createGain();tailIn.connect(t).connect(busX)}
+function route(t){const x=engine==='exo';if(t.rt===engine)return;const was=t.rt;t.rt=engine;if(x)t.src0.connect(t.xin);else t.src0.connect(t.bin);if(was)setTimeout(()=>{if(t.rt===engine&&was!==engine)t.src0.disconnect(was==='exo'?t.xin:t.bin)},400)}
+function setEngine(){if(!exoOn)return;for(const t of SRC)route(t);const n=ctx.currentTime;busX.gain.setTargetAtTime(engine==='exo'?.85:0,n,.05);busB.gain.setTargetAtTime(engine==='exo'?0:1,n,.05)}
+const place=(s,live)=>{$('s-'+s.k).setAttribute('transform',`translate(${s.x} ${s.y})`);exoMove(s,live);if(s.pan){const x=(s.x-ME[0])/100,z=(s.y-ME[1])/100,t=ctx.currentTime;if(s.pan.positionX){s.pan.positionX.setTargetAtTime(x,t,.03);s.pan.positionZ.setTargetAtTime(z,t,.03);s.pan.positionY.setTargetAtTime(s.k==='radio'?.5:0,t,.03)}else s.pan.setPosition(x,0,z);s.lp.frequency.setTargetAtTime(z>.4?6500:19000,t,.05)}};
+const where=s=>{const a=Math.atan2(s.x-ME[0],ME[1]-s.y)*180/Math.PI,b=Math.abs(a);return b<20?'正面':b>160?'まうしろ':(a<0?'左':'右')+(b<65?'前':b>115?'うしろ':'')};
+const ping=s=>{const r=$('s-'+s.k).querySelector('.rp');r.classList.remove('on');r.getBoundingClientRect();r.classList.add('on')};
+const lev=s=>s.g*vols[s.k]/100;
+const toBuf=a=>{const b=ctx.createBuffer(1,a.length,ctx.sampleRate);b.copyToChannel(a,0);return b};
+/* すする音: 実録音 (menya-voice/e, CC0) を組み合わせる。[音, 速さ, 大きさ, 始まり] の並び */
+let Z=null;async function eatLoad(){try{Z=Object.fromEntries(await Promise.all(['z1','z2','z3','z4','z5','sip'].map(async n=>{const q=await fetch('menya-voice/e/'+n+'.mp3');if(!q.ok)throw 0;return[n,await ctx.decodeAudioData(await q.arrayBuffer())]})))}catch{Z=null}}
+function eat(l){const sr=ctx.sampleRate,o=new Float32Array(Math.ceil((Math.max(...l.map(([n,r,,t])=>t+Z[n].duration/r))+.02)*sr));for(const[n,r,g,t]of l){const d=Z[n].getChannelData(0),s=Math.floor(t*sr),m=Math.min(Math.floor(d.length/r)-1,o.length-s);for(let i=0;i<m;i++){const x=i*r,k=x|0;o[s+i]+=(d[k]+((d[k+1]||0)-d[k])*(x-k))*g}}return toBuf(o)}
+async function build(tell){const nap=()=>new Promise(r=>setTimeout(r));await new Promise(r=>setTimeout(r,60));synth=makeSynth(ctx.sampleRate);master=ctx.createGain();master.gain.value=0;const lim=ctx.createDynamicsCompressor();lim.threshold.value=-6;lim.ratio.value=12;lim.attack.value=.002;lim.release.value=.15;master.connect(lim).connect(ctx.destination);
+  room=ctx.createConvolver();room.normalize=false;const [l,r]=synth.room(),ir=ctx.createBuffer(2,l.length,ctx.sampleRate);ir.copyToChannel(l,0);ir.copyToChannel(r,1);room.buffer=ir;const rg=ctx.createGain();rg.gain.value=.3;busX=ctx.createGain();busB=ctx.createGain();busX.gain.value=engine==='exo'?.85:0;busB.gain.value=engine==='exo'?0:1;busX.connect(master);busB.connect(master);room.connect(rg).connect(busB);
+  for(const s of SRC){s.bus=ctx.createGain();s.bus.gain.value=lev(s);s.lp=ctx.createBiquadFilter();s.lp.type='lowpass';s.lp.frequency.value=19000;s.pan=ctx.createPanner();s.pan.panningModel='HRTF';s.pan.distanceModel='inverse';s.pan.refDistance=1.2;s.pan.rolloffFactor=.9;s.src0=s.bus;s.xin=ctx.createGain();s.bin=ctx.createGain();s.bin.connect(s.lp).connect(s.pan).connect(busB);const sd=ctx.createGain();sd.gain.value=.45;s.lp.connect(sd).connect(room);place(s)}
+  ExoRoom.sphereTable(ctx.sampleRate);tell(1);await new Promise(r=>setTimeout(r));exoTail();tell(4);await new Promise(r=>setTimeout(r));const TR={fan:.8,sa:1.1,sb:.95,board:1.8,rain:.55,vend:.75,radio:1.45,master:1.35,yukiri:.9,gl:.85,gr:.85};for(const s of SRC){s.xin.gain.value=TR[s.k]||1;s.xin.connect(tailIn);exoSet(s,exoIR(exoPos(s),2));await new Promise(r=>setTimeout(r))}exoOn=true;setEngine();radioWire();tell(8);
+
+  let done=0;const mk=async(k,n,f)=>{B[k]=[];for(let i=0;i<n;i++){B[k].push(toBuf(f()));tell(Math.min(99,8+Math.round(++done/43*80)));await nap()}};await mk('pot',1,synth.pot);await mk('rain',1,synth.rain);await mk('fan',1,synth.fan);await mk('dish',3,synth.dish);await mk('kon',5,synth.kon);await mk('kan',2,synth.kan);await mk('pour',1,synth.pour);await mk('tap',2,synth.tap);await mk('yukiri',4,synth.yukiri);await mk('board',4,synth.board);await eatLoad();if(Z){B.gl=[[['z1',.94,1,0]],[['z4',.95,.8,0],['z1',1.02,1,.4]],[['z2',.92,1,0]],[['z3',.95,1,0],['z4',.9,.7,.95]],[['z5',.92,1,0]],[['z3',.9,.9,0],['z1',.98,1,.95]]].map(eat);B.gr=[[['z1',1.1,1,0]],[['z2',1.08,1,0]],[['z4',1.1,.8,0],['z3',1.12,1,.36]],[['z5',1.12,1,0],['z4',1.15,.7,.75]],[['z4',1.05,.7,0],['z2',1.12,1,.38]]].map(eat);done+=11}else{await mk('gl',6,synth.slurp);await mk('gr',5,synth.slurp)}B.gr.push(toBuf(synth.glass()),toBuf(synth.glass()));await mk('door',2,synth.door);await mk('vend',2,synth.vend);await mk('bowl',1,synth.bowl);await voices();tell(88);await nap();if(Z)B.gulp=[Z.sip];else await mk('gulp',1,synth.gulp);await mk('radio',1,synth.radio);
+  for(const k in custom)if(custom[k].raw)decode(k)}
+function fire(s,buf,g=1,raw){if(!ctx)return;const b=(raw?0:custom[s.k]?.buf)||buf||B[s.k]?.[Math.floor(Math.random()*B[s.k].length)],n=ctx.createBufferSource(),v=ctx.createGain();if(!b)return;n.buffer=b;v.gain.value=g;n.playbackRate.value=custom[s.k]?.buf||raw||s.k==='master'?1:.95+Math.random()*.1;n.connect(v).connect(s.bus);n.start();ping(s);return n}
+/* ラジオ: 入れた曲、または店の曲を順番に流す */
+const SHOP=[['t1','10℃'],['t2','2:23 AM'],['t4','INFP'],['t5','Morning']].map(([id,name])=>({id,name,by:'しゃろう',shop:true}));
+const LINEUP={'家系の活気':[3,0,2],'昼の行列':[0,3,2],'深夜の一杯':[1,2],'仕込み中':[2,0]};
+const mixOf=()=>LINEUP[mode].map(i=>SHOP[i]),curList=()=>R.me&&R.l.length?R.l:mixOf(),curTr=()=>R.me&&R.l.length?R.l[R.i]:SHOP.find(t=>t.id===R.sid)||mixOf()[0];
+async function trackData(t){if(!t.shop)return t.file.arrayBuffer();const q=await fetch('menya-radio/'+t.id+'.json');if(!q.ok)throw 0;const s=atob((await q.json()).d),u=new Uint8Array(s.length);for(let i=0;i<u.length;i++)u[i]=s.charCodeAt(i)^((i*31+77)&255);return u.buffer}
+const R={l:[],i:0,sid:null,me:true,off:0,t0:0,node:null,user:null,clean:false,bi:-1};try{R.clean=localStorage.getItem('menya-tone')==='1';R.i=+localStorage.getItem('menya-ti')||0}catch{}
+const rdb=(m,f)=>new Promise((ok,ng)=>{const q=indexedDB.open('menya-radio',1);q.onupgradeneeded=()=>q.result.createObjectStore('t',{keyPath:'id',autoIncrement:true});q.onerror=()=>ng(q.error);q.onsuccess=()=>{const x=q.result.transaction('t',m),z=f(x.objectStore('t'));x.oncomplete=()=>{q.result.close();ok(z.result)};x.onerror=x.onabort=()=>{q.result.close();ng(x.error)}}});
+function radioWire(){const s=by('radio'),h=ctx.createBiquadFilter(),l=ctx.createBiquadFilter();R.in=ctx.createGain();R.in.channelCount=1;R.in.channelCountMode='explicit';R.w=ctx.createGain();R.c=ctx.createGain();R.lg=ctx.createGain();R.lg.gain.value=0;h.type='highpass';h.frequency.value=280;l.type='lowpass';l.frequency.value=4200;R.in.connect(h).connect(l).connect(R.w).connect(R.lg);R.in.connect(R.c).connect(R.lg);R.lg.connect(s.bus);tone()}
+function tone(){$('rtone').textContent=R.clean?'音：高音質':'音：ラジオ風';if(!R.w)return;const t=ctx.currentTime;R.w.gain.setTargetAtTime(R.clean?0:R.k||1,t,.05);R.c.gain.setTargetAtTime(R.clean?.8:0,t,.05)}
+/* ラジオ風で低音と高音を削った分を、曲ごとに音量で戻す倍率 */
+async function radioBand(a){const sr=a.sampleRate,N=Math.min(a.length,sr*40),st=Math.max(0,(a.length-N)/2/sr),o=new OfflineAudioContext(2,N,sr),n=o.createBufferSource(),m=o.createGain(),h=o.createBiquadFilter(),l=o.createBiquadFilter(),g=o.createChannelMerger(2);m.channelCount=1;m.channelCountMode='explicit';h.type='highpass';h.frequency.value=280;l.type='lowpass';l.frequency.value=4200;n.buffer=a;n.connect(m);m.connect(g,0,0);m.connect(h).connect(l).connect(g,0,1);g.connect(o.destination);n.start(0,st);const q=await o.startRendering(),E=c=>{let e=1e-9;const d=q.getChannelData(c);for(let i=0;i<d.length;i+=3)e+=d[i]*d[i];return e};return Math.min(6,Math.max(1,Math.sqrt(E(0)/E(1))))}
+function radioStop(){if(!R.node)return;R.off=(R.off+ctx.currentTime-R.t0)%(R.node.buffer.duration||1);R.node.onended=null;R.node.stop(ctx.currentTime+.5);R.node=null}
+let rtok=0;async function radioPlay(){const k=++rtok;if(R.node){R.node.onended=null;R.node.stop();R.node=null}const tr=curTr();if(tr.shop)R.sid=tr.id;let b=B.radio[0],g=1;
+  if(tr){if(R.bi!==tr.id){R.buf=null;R.bi=-1;$('rnow').textContent='読み込み中…：'+tr.name;try{const a=await ctx.decodeAudioData(await trackData(tr));if(k!==rtok)return;const d=a.getChannelData(0);let e=0,n=0;for(let i=0;i<d.length;i+=7){e+=d[i]*d[i];n++}R.g=Math.min(4,.17/Math.sqrt(e/n+1e-9));const k0=await radioBand(a).catch(()=>1);if(k!==rtok)return;R.k=k0;R.buf=a;R.bi=tr.id}catch{if(k!==rtok)return;tr.bad=true;R.off=0;if(curList().some(x=>!x.bad)){step(1);return radioPlay()}drawRadio()}}if(R.buf){b=R.buf;g=R.g}}if(b===B.radio[0])R.k=1;tone();
+  if(k!==rtok||!on)return;const n=ctx.createBufferSource(),v=ctx.createGain();v.gain.value=g;n.buffer=b;n.connect(v).connect(R.in);const mine=b!==B.radio[0];n.loop=!mine;n.start(0,R.off%b.duration);R.t0=ctx.currentTime;R.node=n;if(mine)n.onended=()=>{if(R.node===n){R.node=null;radioGo(1)}};drawRadio()}
+function step(d){const L=curList(),i=L.indexOf(curTr()),n=i<0?0:(i+d+L.length)%L.length;if(R.me&&R.l.length){R.i=n;try{localStorage.setItem('menya-ti',n)}catch{}}else R.sid=L[n].id}
+function radioGo(d){if(d)step(d);R.off=0;drawRadio();if(on&&by('radio').lv>0)radioPlay()}
+const radioLv=()=>{let m=MODES[mode].radio;if(m)m=Math.max(m,.6);return!on?0:R.user===false?0:R.user?m||.8:m};
+function radioSet(){const s=by('radio'),v=radioLv();s.lv=v;if(R.lg)R.lg.gain.setTargetAtTime(v,ctx.currentTime,.3);if(v>0){if(!R.node)radioPlay()}else radioStop();drawRadio()}
+function drawRadio(){const p=R.user!==false&&(R.user||MODES[mode].radio>0),t=curTr();$('rnow').textContent=(p?(on?'♪ ':'店に入ると流れます：'):'止めています：')+(t.shop&&t.bad?'店の曲':t.name+(t.by?`（${t.by}）`:''));$('rplay').textContent=p?'止める':'鳴らす';const A=[...R.l,...SHOP];$('rlist').innerHTML=A.map((x,i)=>`<li><button class="t" data-i="${i}" aria-current="${x===t}"></button>${x.shop?'<span>店の曲</span>':`<button class="x" data-i="${i}">外す</button>`}</li>`).join('');A.forEach((x,i)=>{const e=$('rlist').children[i];e.firstChild.textContent=x.name+(x.by?`（${x.by}）`:'')+(x.bad?'：読み込めません':'');if(!x.shop)e.lastChild.setAttribute('aria-label',x.name+'を外す')})}
+$('rf').onchange=async e=>{const f=[...e.target.files];e.target.value='';if(!f.length)return;const at=R.l.length;let kept=true;for(const x of f){const t={name:x.name.replace(/\.[^.]+$/,''),file:x};try{t.id=await rdb('readwrite',s=>s.add({name:t.name,file:x}))}catch{t.id='m'+Math.random();kept=false}R.l.push(t)}R.user=true;R.me=true;R.i=at;R.off=0;if(on){if(R.node){R.node.onended=null;R.node.stop();R.node=null}radioSet()}else drawRadio();cap(kept?`ラジオに${f.length}曲入れました。次に開いたときも残ります。`:`ラジオに${f.length}曲入れました。この端末では保存できないため、閉じると消えます。`)};
+$('rlist').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i;if(b.className==='t'){R.user=true;if(i<R.l.length){R.me=true;R.i=i}else{R.me=false;R.sid=SHOP[i-R.l.length].id}R.off=0;if(R.node){R.node.onended=null;R.node.stop();R.node=null}if(on)radioSet();else drawRadio();return}
+  const was=curTr(),t=R.l.splice(i,1)[0];try{if(typeof t.id==='number')await rdb('readwrite',s=>s.delete(t.id))}catch{}if(t===was){if(R.i>=R.l.length)R.i=0;radioGo(0)}else{if(i<R.i)R.i--;drawRadio()}};
+$('rplay').onclick=()=>{const p=R.user!==false&&(R.user||MODES[mode].radio>0);R.user=!p;if(master)radioSet();else drawRadio()};$('rnext').onclick=()=>radioGo(1);$('rtone').onclick=()=>{R.clean=!R.clean;try{localStorage.setItem('menya-tone',R.clean?'1':'0')}catch{}tone()};
+function setLoop(s,v){if(s.k==='radio')return;if(s.src&&(s.srcBuf!==(custom[s.k]?.buf||B[s.k][0]))){s.src.stop();s.src=null}
+  if(v>0&&!s.src){const b=custom[s.k]?.buf||B[s.k][0];s.src=ctx.createBufferSource();s.srcBuf=b;s.src.buffer=b;s.src.loop=true;s.lg=ctx.createGain();s.lg.gain.value=0;
+    s.src.connect(s.lg);s.lg.connect(s.bus);s.src.start()}
+  if(s.src)s.lg.gain.setTargetAtTime(v,ctx.currentTime,.4)}
+/* 掛け声: 店員は、選ばなかった方の店主の声と白上虎太郎 */
+const CT={s_ask:'お好み、ありますか？',s_tic:'食券、いただきます！',r_ask:'白飯か、まぶし、どっちですか？',r_w1:'白飯、一丁！',r_m1:'まぶし、一丁！',r_w:'はい、白飯です！お先にどうぞ！',r_m:'はい、まぶしです！お先にどうぞ！',s_ari1:'ありがとうございます！',s_ari2:'ありがとうございます！',s_ira:'いらっしゃいませ！',s_yo:'はいよー！',s_sage:'前、下げます！',s_n1:'1番さん、行きます！',s_n2:'2番さん、行きます！',s_n3:'3番さん、行きます！',s_mat:'少々お待ちください！',s_men:'麺、上がります！',mata:'ありがとうございます！またお願いします！',aji:'味濃い薄いあったら、言ってください！',omc:'はい、お待たせしました！',koku:'はいよ、タレ足しますね！',usu:'はいよ、スープで割りますね！',ira1:'いらっしゃいませ！'};
+const vdir=w=>w==='sb'?'c':w==='sa'?(voice==='a'?'b':'a'):voice,line=(w,n)=>VO[vdir(w)+'/'+n];
+const loadCalls=()=>Promise.all(['master','sa','sb'].flatMap(w=>Object.keys(CT).filter(n=>w==='master'?!/^s_(n|m|s|i|a|t)/.test(n):/^[sr]_/.test(n)).map(n=>vo(n,null,vdir(w)))));
+function bubble(s,t){const g=document.createElementNS('http://www.w3.org/2000/svg','g'),w=t.length*18+22,x=Math.max(5,Math.min(595-w,s.x-w/2)),y=Math.max(5,s.y-82);g.innerHTML=`<path d="M${s.x-9} ${y+30}h18l-9 14Z" fill="#fff"/><rect x="${x}" y="${y}" width="${w}" height="34" rx="9" fill="#fff"/><text x="${x+w/2}" y="${y+23}" style="font:900 18px 'Zen Kaku Gothic New','Noto Sans CJK JP',sans-serif;text-anchor:middle;fill:#b81f15">${t}</text>`;$('bubs').append(g);setTimeout(()=>g.remove(),1400+t.length*45)}
+function shout(w,n,g=1){const b=line(w,n);if(!b||!on)return 0;fire(by(w),b,g,true);bubble(by(w),CT[n]);return b.duration}
+const at=(t,f)=>{if(timers.length>800)timers.splice(0,400);timers.push(setTimeout(()=>on&&f(),t*1000))},crew=()=>!!MODES[mode].call;
+const echo=(t,n='s_ari')=>{at(t,()=>shout('sa',n==='s_ari'?'s_ari1':n,.95));at(t+.38,()=>shout('sb',n==='s_ari'?'s_ari2':n,.9))};
+const SC={
+ mata(){fire(by('door'));at(.25,()=>shout('master','mata',1.1));echo(1.15);return 3.6},
+ ira(){lastSc='enter';at(.8,()=>shout('sb','s_ira'));at(1.15,()=>shout('sa','s_ira',.95));if(!seq.length)at(1.5,()=>shout('master','ira1',1.1));return 2.8},
+ serve(){const l=Math.random()<.5;shout('sa',l?'s_n1':'s_n3');at(1.7,()=>{shout('master','omc',1.1);fire(by(l?'gl':'gr'),B.bowl[0],1.2,true)});at(3.3,()=>shout('master','aji',1.1));return 6.4},
+ sage(){shout('sb','s_sage');at(1.3,()=>fire(by('sa'),B.dish[Math.floor(Math.random()*3)],.7,true));at(1.5,()=>shout('sa','s_ari2',.9));return 3.2},
+ matte(){shout('sb','s_mat');return 1.8},
+ ticket(){fire(by('vend'));at(2.1,()=>shout('sb','s_ari1'));return 3.2},
+ men(){shout('sa','s_men');at(1.05,()=>shout('master','s_yo',1.1));at(1.7,()=>fire(by('yukiri')));return 3.6}};
+let lastSc='';function calls(){const m=MODES[mode];if(!m.call)return;let l=(seq.length?['sage','matte','ticket']:['mata','mata','serve','serve','enter','sage','matte','ticket','men']).filter(x=>x!==lastSc),k=l[Math.floor(Math.random()*l.length)];lastSc=k;let d;if(k==='enter'){fire(by('door'));d=SC.ira()}else d=SC[k]();at(d+m.call[0]*.5+Math.random()*(m.call[1]-m.call[0]),calls)}
+/* 寸胴: ガラをまぜる棒が内側に当たる音 */
+const kon=(g=2.5)=>fire(by('pot'),B.kon[Math.floor(Math.random()*B.kon.length)],g*(.85+Math.random()*.25),true);
+function stir(){const m=MODES[mode].stir;if(!m)return;if(by('pot').lv>0)kon();at(m[0]+Math.random()*(m[1]-m[0]),stir)}
+function sched(){timers.forEach(clearTimeout);timers=[];const m=MODES[mode];for(const s of SRC){if(s.k==='radio'){if(B.radio)radioSet();continue}if(s.loop){s.lv=on?m[s.k]:0;setLoop(s,s.lv);continue}const r=m[s.k];if(!r||!on)continue;const next=f=>timers.push(setTimeout(()=>{if(!on)return;if(!seq.length||s.k!=='master')fire(s);next()},(r[0]+Math.random()*(r[1]-r[0]))*(f?.35:1)*1000));next(true)}
+  const c=!!m.call;for(const[k,v]of[['sa',c],['sb',c],['gl',m.gl],['gr',m.gr]])$('s-'+k).style.opacity=v?1:.3;$('bubs').innerHTML='';if(on&&m.stir)at(Math.min(4,m.stir[0]*.5),stir);if(on&&c){loadCalls();at(m.call[0]+3,calls)}}
+const cap=t=>$('cap').textContent=t;
+const setVol=(t=.3)=>master&&master.gain.setTargetAtTime(on?Math.pow($('vol').value/100,1.6)*1.6:0,ctx.currentTime,t);
+/* 店主のセリフ: menya-voice/a (玄野武宏)、menya-voice/b (青山龍星)、menya-voice/c (白上虎太郎)。読めないときは合成音 */
+const VO={},VN={a:'元気（玄野武宏）',b:'熱い（青山龍星）'};let voice='a';try{if(localStorage.getItem('menya-voice')==='b')voice='b'}catch{}
+async function vo(n,alt,dir=voice){const k=dir+'/'+n;if(VO[k])return VO[k];try{const q=await fetch('menya-voice/'+k+'.mp3?v=2');if(!q.ok)throw 0;return VO[k]=await ctx.decodeAudioData(await q.arrayBuffer())}catch{return alt?VO['alt/'+n]||(VO['alt/'+n]=toBuf(alt())):null}}
+async function voices(){const[a,b,c,d]=await Promise.all([vo('ira1',synth.irasshai),vo('ira2',synth.irasshai),vo('ask',synth.ask),vo('ari',synth.arigato)]);B.master=[a,b];B.ask=[c];B.arigato=[d]}
+const orderVoice=o=>Promise.all([vo('rep_'+o.join(''),()=>synth.repeat(o)),vo('or_'+o.join('')),vo('it_'+'rc'[menu[0]]+menu[1]),vo('omc',synth.omachi)]);
+$('vsel').innerHTML=Object.entries(VN).map(([k,v])=>`<button data-v="${k}" aria-pressed="${k===voice}">${v}</button>`).join('');
+$('vsel').onclick=async e=>{const b=e.target.closest('button');if(!b)return;voice=b.dataset.v;try{localStorage.setItem('menya-voice',voice)}catch{}for(const c of $('vsel').children)c.setAttribute('aria-pressed',String(c===b));if(master&&B.master){await voices();if(crew())loadCalls();if(on&&!seq.length)fire(by('master'),B.master[0],1,true)}cap(`店主の声：${VN[voice]}`)};
+let ready=null;async function enter(){if(!ready){try{ctx=new AC({sampleRate:48000})}catch{ctx=new AC()}const g=$('go');g.disabled=true;cap('仕込み中です…');ready=build(p=>cap(`仕込み中です… ${p}%`))}const rs=ctx.resume();await ready;try{await rs}catch{}$('go').disabled=false;if(on)return;on=true;$('go').textContent='店を出る';setVol();sched();fire(by('door'));loadCalls().then(()=>on&&crew()&&!wait&&SC.ira());setTimeout(()=>on&&!crew()&&mode!=='仕込み中'&&fire(by('master')),1500);cap(MODES[mode].t);arm()}
+function leave(msg){on=false;stopSeq();clearBowl();sched();setVol(.25);$('go').textContent='のれんをくぐる';cap(msg||'またのお越しを。');endAt=0;for(const b of $('tm').children)b.setAttribute('aria-pressed',String(b.dataset.m==='0'));mins=0}
+$('go').onclick=()=>on?leave():enter();
+const OPT=[['麺',['やわめ','ふつう','固め']],['味',['薄め','ふつう','濃いめ']],['油',['少なめ','ふつう','多め']]];
+let pref=[2,2,2];try{const v=JSON.parse(localStorage.getItem('menya-pref'));if(Array.isArray(v)&&v.length===3&&v.every(x=>x>=0&&x<3))pref=v}catch{}
+function myBowl(o,sh=o[1]+1,m=menu){const soup=['#eac488','#dda45f','#c4803f','#a3602e','#82451f'][sh],am=[8,5,2][o[0]],w=[6.2,5.3,4.5][o[0]],nd=[2,8,20][o[2]];let q=7;const rn=()=>(q=q*16807%2147483647)/2147483647;let s=`<g transform="scale(${[1,1.06,1.12][m[1]]})"><circle cx="4" cy="6" r="38" fill="#000" opacity=".25"/><circle r="38" fill="#1c1512"/><circle r="35" fill="none" stroke="#d9a941" stroke-width="2"/><circle r="30" fill="${soup}"/>`;
+  const nr=5+m[1];for(let i=0;i<nr;i++){const y=-13+i*(31/(nr-1)),x=Math.sqrt(700-y*y)*.86,d=`M${-x} ${y}q${x/4} ${-am} ${x/2} 0t${x/2} 0t${x/2} 0t${x/2} 0`;s+=`<path d="${d}" stroke="#a9691c" stroke-width="${w+1.2}" fill="none" stroke-linecap="round"/><path d="${d}" stroke="#f7d983" stroke-width="${w}" fill="none" stroke-linecap="round"/>`}
+  for(let i=0;i<nd;i++){const a=rn()*6.28,d=Math.sqrt(rn())*28,z=1.3+rn()*2.4;s+=`<circle cx="${(Math.cos(a)*d).toFixed(1)}" cy="${(Math.sin(a)*d).toFixed(1)}" r="${z.toFixed(1)}" fill="#fff0b8" opacity=".85" stroke="#e0a93e" stroke-width=".6"/>`}
+  return s+'<path d="M-2-42L20-36 14-8-6-14Z" fill="#17302a"/><path d="M8-42L30-32 21-6 2-14Z" fill="#1d3b33"/><path d="M18-38L38-24 26 0 10-12Z" fill="#24463d"/><path d="M14-30l12 18M22-30l10 12" stroke="#3a6257" stroke-width="1.2"/>'+(m[0]?[[-14,-19,15],[-23,-5,-25],[-22,10,-55],[-9,21,-80],[8,23,75]]:[[-13,-9,0]]).map(([x,y,t])=>`<g transform="translate(${x} ${y}) rotate(${t})"><ellipse rx="13" ry="10.5" fill="#8a3f22"/><ellipse rx="11" ry="8.6" fill="#d98f70"/><path d="M-7-2q7-5 14 0M-7 4q7 4 13 0" stroke="#fbe0cf" stroke-width="1.8" fill="none" stroke-linecap="round"/></g>`).join('')+`<g transform="translate(${m[0]?'9 -9':'0 0'})">`+'<path d="M-14 14c4-6 10 1 14-4s9 1 11 4-4 9-13 9-14-3-12-9z" fill="#2f6b2b"/><path d="M-9 17c5-4 9 2 16-2M-6 21c4-2 7 0 11-1" stroke="#7fbf5e" stroke-width="2" fill="none" stroke-linecap="round"/></g></g>'}
+/* ご飯: 0 = 白飯, 1 = まぶし (刻みチャーシューとネギ、タレ) */
+function riceBowl(k){let q=11;const rn=()=>(q=q*16807%2147483647)/2147483647;let s='<circle cx="2.5" cy="4" r="20" fill="#000" opacity=".25"/><circle r="20" fill="#fff"/><circle r="17.6" fill="none" stroke="#2d6a9f" stroke-width="1.8"/><circle r="15.5" fill="#fbf8ee"/>';
+  for(let i=0;i<34;i++){const a=rn()*6.28,d=Math.sqrt(rn())*14;s+=`<ellipse cx="${(Math.cos(a)*d).toFixed(1)}" cy="${(Math.sin(a)*d).toFixed(1)}" rx="2" ry="1.1" transform="rotate(${Math.round(rn()*180)} ${(Math.cos(a)*d).toFixed(1)} ${(Math.sin(a)*d).toFixed(1)})" fill="${i%2?'#fff':'#e9e2cf'}"/>`}
+  if(k)for(let i=0;i<30;i++){const a=rn()*6.28,d=Math.sqrt(rn())*11.5,x=Math.cos(a)*d,y=Math.sin(a)*d;s+=i%4===3?`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="1.8" fill="#dff0b8" stroke="#4d9a38" stroke-width="1"/>`:`<rect x="${(x-2.4).toFixed(1)}" y="${(y-2).toFixed(1)}" width="${(4+rn()*1.6).toFixed(1)}" height="3.8" rx="1" transform="rotate(${Math.round(rn()*90)} ${x.toFixed(1)} ${y.toFixed(1)})" fill="${i%2?'#a85c3a':'#c9825e'}" stroke="#6d3118" stroke-width=".6"/>`}
+  return s}
+const TICKET=[['品',['ラーメン','チャーシュー麺']],['量',['並','中盛','大盛']],['飯',['なし','ライス']]];
+let menu=[0,0,1],stage=0;try{const v=JSON.parse(localStorage.getItem('menya-menu'));if(Array.isArray(v)&&v.length===3&&v.every((x,i)=>Number.isInteger(x)&&x>=0&&x<TICKET[i][1].length))menu=v}catch{}
+const clearBowl=()=>{for(const i of['mybowl','myrice'])$(i).setAttribute('hidden','')};
+function drawAsk(){const G=stage===0?TICKET:OPT,v=stage===0?menu:pref;$('askh').textContent=['食券を買う','お好みは？','白飯か、まぶし、どっちですか？'][stage];$('askok').hidden=stage===2;$('askok').textContent=stage?'これでお願いします':'食券を買う';$('pv').style.display=stage===2?'none':'';$('pv').innerHTML=myBowl(pref);
+  $('opts').innerHTML=stage===2?`<div class="rice">${[['白飯','白いご飯'],['まぶし','刻みチャーシューのせ']].map(([t,d],k)=>`<button type="button" data-r="${k}"><svg viewBox="-23 -22 48 48" aria-hidden="true">${riceBowl(k)}</svg>${t}<small>${d}</small></button>`).join('')}</div>`:G.map((g,i)=>`<fieldset${g[1].length===2?' class="two"':''}><legend></legend><b>${g[0]}</b>${g[1].map((t,j)=>`<button type="button" data-i="${i}" data-j="${j}" aria-label="${g[0]} ${t}" aria-pressed="${v[i]===j}">${t}</button>`).join('')}</fieldset>`).join('')}
+$('opts').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.r){cook(+b.dataset.r);return}const i=b.dataset.i,j=b.dataset.j;(stage?pref:menu)[i]=+j;try{localStorage.setItem(stage?'menya-pref':'menya-menu',JSON.stringify(stage?pref:menu))}catch{}drawAsk();if(on)orderVoice(pref);$('opts').querySelector(`[data-i="${i}"][data-j="${j}"]`).focus({preventScroll:true})};drawAsk();
+const stopSeq=()=>{seq.forEach(clearTimeout);seq=[];$('ask').hidden=true;$('fix').hidden=true};let fixDone=null;$('fix').onclick=e=>{const b=e.target.closest('button');if(b&&fixDone)fixDone(+b.dataset.d)};
+/* 注文: 杉田家と同じ順。食券 → お好み → (ライスの食券なら) 白飯かまぶしか → ご飯が先、ラーメンがあと */
+const W=w=>crew()?w:'master',tell2=(w,n,g=1.1)=>shout(W(w),n,g),q=(k,t)=>`${t}（${where(by(k))}）`,later=(t,f)=>seq.push(setTimeout(()=>on&&f(),t*1000));
+function openAsk(k){stage=k;drawAsk();$('ask').hidden=false;$('ask').scrollIntoView({block:'nearest',behavior:'smooth'})}
+let wait=false;$('orderb').onclick=async()=>{if(seq.length||wait)return;if(!on){wait=true;await enter();wait=false;if(!on)return}loadCalls();orderVoice(pref);clearBowl();seq=[0];openAsk(0);cap(q('vend','券売機で食券を選んでください'))};
+$('askno').onclick=()=>{stopSeq();cap('またあとで、たのんでください。')};
+$('askok').onclick=()=>{const k=stage;stopSeq();if(!on)return;seq=[0];orderVoice(pref);
+  if(k===0){fire(by('vend'),0,1.15);cap(q('vend','食券を買いました'));later(2,()=>{if(crew())shout('sb','s_ask',1.1);else{fire(by('master'),B.ask[0],1.15,true);bubble(by('master'),'お好みは？')}cap(crew()?q('sb','「お好み、ありますか？」'):q('master','「お好みは？」'))});later(2.5,()=>openAsk(1));return}
+  if(!menu[2]){cook(null);return}
+  later(.2,()=>{tell2('sa','s_tic');cap(q(W('sa'),'「食券、いただきます！」'))});later(2.2,()=>{tell2('sa','r_ask');cap(q(W('sa'),'「白飯か、まぶし、どっちですか？」'))});later(2.9,()=>openAsk(2))};
+async function cook(rc){stopSeq();if(!on)return;const o=[...pref],[n,a,y]=o,[it,sz]=menu,S=(k,b,g,raw)=>()=>fire(by(k),b,g,raw),V=synth;seq=[0];cap('…');const[rep,orb,itb,omc]=await orderVoice(o);seq=[];if(!on)return;
+  const tare=toBuf(V.tare(a+1)),cha=toBuf(V.chacha([2,4,8][y])),rt=[.9,1,1.1][n],bite=Z?[eat([['z4',rt,.8,0],['z1',rt,1,.38/rt]]),eat([['z2',rt,1,0],['z3',rt*1.04,.9,1.15/rt]])]:[0,1].map(()=>toBuf(V.slurp(n-1,y/2)));
+  const od=n===1&&a===1&&y===1?'全部ふつう':`麺${OPT[0][1][n]}、味${OPT[1][1][a]}、油${OPT[2][1][y]}`,full=`${TICKET[0][1][it]}${TICKET[1][1][sz]}、${od}`,rn=rc?'まぶし':'白飯',st=[],add=(t,f,c)=>st.push([t,f,c||'']),len=b=>b?b.duration+.04:0;$('mybowl').innerHTML=myBowl(o);
+  add(.1,()=>itb&&fire(by('master'),itb,1.15,true),q('master',`「${full}。あいよ！」`));add(.1+len(itb),S('master',rep,1.15,true));
+  const D=.1+len(itb)+rep.duration;let K=D+1.6;
+  if(rc!==null){add(D+.1,()=>tell2('sa',rc?'r_m1':'r_w1'),q(W('sa'),`「${rn}、一丁！」`));add(D+1.4,()=>{if(crew())echo(0,'s_yo')});K=D+2.6;
+    if(rc){add(K,S('board'),q('board','チャーシューを細かく刻んでいます'));add(K+2.4,S('board',toBuf(V.tare(1)),.9,true),q('board','ネギとタレをからめて、ご飯にのせます'))}else add(K,()=>mine('bowl',B.tap[0],.3),'ご飯をよそっています');
+    const R=K+(rc?4.3:1.8);add(R,()=>tell2('sa',rc?'r_m':'r_w',1.15),q(W('sa'),`「はい、${rn}です！お先にどうぞ！」`));add(R+1,()=>{mine('bowl',null,.5);$('myrice').innerHTML=riceBowl(rc);$('myrice').removeAttribute('hidden')});add(R+3.3,()=>mine('bowl',B.tap[0],.5),rc?'ラーメンの前に、まぶしをひと口':'ラーメンより先に、白飯が来ました');K=R+4.2}
+  else add(D+.15,()=>{if(crew())echo(0,'s_yo')});
+  const T=K+[18.5,14,10.6][n],Y=T+4.6,E=Y+[2.2,2.8,3.6][y],aj=line('master','aji'),AJ=aj?aj.duration+.3:0,E2=E+len(omc),E3=E2+len(itb),F=Math.max(E+2.6,E3+len(orb)+.3)+AJ;
+  add(K,S('board'),q('board','ネギを刻んでいます'));add(K+2.7,S('pot',tare,1.5,true),q('pot',['タレは控えめに、ひとすくい','タレを、ふたすくい','タレを、三すくい。濃いめです'][a]));
+  add(K+5.5,()=>kon(2.8),q('pot','寸胴をコンコンとまぜて、スープをすくいます'));add(K+7.1,()=>fire(by('pot'),B.kan[Math.floor(Math.random()*2)],1.5,true));add(K+7.8,S('pot',B.pour[0],1.2,true),q('pot','熱いスープを、丼に注いでいます'));
+  add(T-1.4,()=>{if(crew())shout('sa','s_men')});add(T,S('yukiri'),q('yukiri',['じっくりゆでて、湯切りです','麺が上がりました。湯切りです','早めに上げて、湯切りです'][n]));add(T+2.3,S('yukiri'),q('yukiri','もう一度、しっかり湯切り'));add(Y,S('yukiri',cha,.9,true),q('yukiri',['油は少しだけ','油をチャッチャッと振っています','油をチャッチャッチャッと、たっぷり'][y]));
+  add(E-1.75,()=>{if(crew())shout('sa','s_n2')});add(E,()=>{fire(by('master'),omc,1.2,true);bubble(by('master'),CT.omc)},q('master',`「はい、お待たせしました！ ${full}です！」`));add(E2,()=>itb&&fire(by('master'),itb,1.2,true));add(E3,()=>orb&&fire(by('master'),orb,1.2,true));
+  add(E+.85,()=>{mine('bowl');$('mybowl').removeAttribute('hidden')});add(F-AJ,()=>{if(aj)shout('master','aji',1.2)},aj?q('master','「味濃い薄いあったら、言ってください！」'):'');add(F,()=>{},'目の前に丼が置かれました。いただきます');
+  add(F+2,()=>mine('slurp',bite[0]),['やわらかい麺を、ずずっ','ひと口目。ずずっ','固めの麺を、ずずっ。歯ごたえがあります'][n]);add(F+5,()=>{$('fix').hidden=false},'味はどうですか？ 店主に言えば、直してくれます');
+  const run=(st,end,fin)=>{seq=st.map(([t,f,c])=>setTimeout(()=>{if(!on)return;f();if(c)cap(c)},t*1000));seq.push(setTimeout(fin,end*1000))};
+  const rest=d=>{fixDone=null;stopSeq();if(!on)return;const sh=a+1+(d||0),v=d>0?'koku':d<0?'usu':d===0?'s_yo':'',st=[],add=(t,f,c)=>st.push([t,f,c||'']);let t=.3;
+    if(v)add(.1,()=>{if(d===0)fire(by('master'),line('master',v),1.1,true);else shout('master',v,1.2)},q('master',`「${d>0?CT.koku:d<0?CT.usu:'はいよー！'}」`));
+    if(d){add(2,S('pot',d>0?toBuf(V.tare(1)):B.pour[0],d>0?1.4:.7,true),q('pot',d>0?'タレをひとすくい、足しています':'スープをひとすくい、足しています'));add(2.9,()=>{$('mybowl').innerHTML=myBowl(o,sh)});t=4.8}else if(d===0)t=1.8;
+    add(t,()=>mine('slurp',bite[1]),d>0?'濃くなりました。もうひと口':d<0?'まろやかになりました。もうひと口':['あっさりした油です','ふた口目','油のコクが来ました'][y]);t+=4;
+    if(rc!==null){add(t,()=>mine('bowl',B.tap[1],.5),`スープをひたした海苔で、${rn}を巻いてひと口`);t+=3.4}
+    for(let i=0;i<sz;i++){add(t,()=>mine('slurp',bite[i]),i?'大盛、ラストスパートです':sz===1?'中盛なので、もうひと口分あります':'大盛なので、まだまだ麺があります');t+=3.8}
+    if(sh>=3){add(t,()=>mine('slurp',B.gr[5],.5),'味が濃いので、お冷やをひと口');t+=3.4}
+    add(t,()=>mine('slurp',B.gulp[0],.5),'スープを飲んでいます');add(t+4.5,()=>{const m=line('master','mata');if(m)shout('master','mata',1.15);else fire(by('master'),B.arigato[0],1.15,true);if(crew())echo(1.1)},q('master','「ありがとうございます！またお願いします！」'));
+    run(st,t+9.5,()=>{seq=[];clearBowl();if(on)cap(MODES[mode].t)})};
+  run(st,F+16,()=>rest(null));fixDone=rest}
+let me0=null;function mine0(){if(me0)return me0;const m=(pos,z,y,ref)=>{const t={src0:ctx.createGain(),xin:ctx.createGain(),bin:ctx.createGain()},p=ctx.createPanner(),sd=ctx.createGain();p.panningModel='HRTF';p.refDistance=ref;if(p.positionX){p.positionX.value=0;p.positionY.value=y;p.positionZ.value=z}else p.setPosition(0,y,z);sd.gain.value=.12;t.bin.connect(p).connect(busB);t.bin.connect(sd).connect(room);t.xin.connect(tailIn);exoSet(t,exoIR(pos,2));return t};
+  const bowl=m([LIS[0],LIS[1]+.9,.82],-.9,-.4,.5),mouth=m([LIS[0],LIS[1]+.2,1.08],-.35,-.2,.5);return me0={bowl,mouth}}
+function mine(b,buf,vol){const t=mine0()[b==='bowl'?'bowl':'mouth'];route(t);const n=ctx.createBufferSource(),g=ctx.createGain();g.gain.value=vol||(b==='bowl'?.8:.4);n.buffer=buf||(b==='bowl'?B.bowl[0]:B.gl[0]);n.connect(g).connect(t.src0);n.start()}
+const EN={exo:['ExoSpace ROOM','ExoSpaceのROOMで計算した音です。'],std:['ブラウザ標準','ブラウザに元からある立体音響です。違いを聴き比べてください。']};
+$('eng').innerHTML=Object.entries(EN).map(([k,v])=>`<button data-e="${k}" aria-pressed="${k===engine}">${v[0]}</button>`).join('');
+$('eng').onclick=e=>{const b=e.target.closest('button');if(!b)return;engine=b.dataset.e;for(const c of $('eng').children)c.setAttribute('aria-pressed',String(c===b));setEngine();cap(EN[engine][1])};
+$('mode').innerHTML=Object.keys(MODES).map(k=>`<button aria-pressed="${k===mode}">${k}</button>`).join('');
+$('mode').onclick=e=>{const b=e.target.closest('button');if(!b)return;mode=b.textContent;if(!(R.me&&R.l.length)&&!mixOf().includes(curTr())){R.sid=mixOf()[0].id;R.off=0;if(R.node){R.node.onended=null;R.node.stop();R.node=null}}else if(!R.sid)R.sid=curTr().id;for(const c of $('mode').children)c.setAttribute('aria-pressed',String(c===b));if(ctx&&on)sched();cap(MODES[mode].t)};
+let mins=0,tick=0;const arm=()=>endAt=mins?Date.now()+mins*6e4:0;
+$('tm').innerHTML=[0,15,30,60,90].map(m=>`<button data-m="${m}" aria-pressed="${m===0}">${m?m+'分':'なし'}</button>`).join('');
+$('tm').onclick=e=>{const b=e.target.closest('button');if(!b)return;mins=+b.dataset.m;for(const c of $('tm').children)c.setAttribute('aria-pressed',String(c===b));arm();if(on)setVol();cap(mins?`${mins}分後に閉店します。最後の1分で音が小さくなります。`:'タイマーを切りました。')};
+setInterval(()=>{if(!on||!endAt)return;const l=endAt-Date.now();if(l<=0)leave('閉店しました。おやすみなさい。');else if(l<6e4)master.gain.setTargetAtTime(Math.pow($('vol').value/100,1.6)*1.6*(l/6e4),ctx.currentTime,.5)},1000);
+$('vol').oninput=()=>setVol(.05);
+let wl=null;$('blk').onclick=async()=>{$('dark').hidden=false;$('dark').focus();try{wl=await navigator.wakeLock.request('screen')}catch{}};$('dark').onclick=()=>{$('dark').hidden=true;try{wl?.release()}catch{}wl=null};
+$('rst').onclick=()=>SRC.forEach((s,i)=>{[s.x,s.y]=HOME[i];place(s)});
+const move=(s,x,y)=>{s.x=Math.max(30,Math.min(570,x));s.y=Math.max(40,Math.min(615,y));place(s,true)};
+for(const s of SRC){const g=$('s-'+s.k);let d=null;place(s);
+  const pt=e=>{const r=$('map').getBoundingClientRect();return[(e.clientX-r.left)*600/r.width,(e.clientY-r.top)*660/r.height]};
+  g.onpointerdown=e=>{const[x,y]=pt(e);d={x:x-s.x,y:y-s.y,m:0,sx:x,sy:y};g.setPointerCapture(e.pointerId);e.preventDefault();g.focus({preventScroll:true})};
+  g.onpointermove=e=>{if(!d)return;const[x,y]=pt(e);if(Math.hypot(x-d.sx,y-d.sy)>6)d.m=1;if(d.m){move(s,x-d.x,y-d.y);cap(`${s.n}：${where(s)}`)}};
+  g.onpointerup=g.onpointercancel=()=>{if(d){if(d.m&&s.loop)cap(`${s.n}：${where(s)}`);else hit(s);d=null}};
+  g.onkeydown=e=>{const m={ArrowLeft:[-20,0],ArrowRight:[20,0],ArrowUp:[0,-20],ArrowDown:[0,20]}[e.key];if(m){e.preventDefault();move(s,s.x+m[0],s.y+m[1]);cap(`${s.n}：${where(s)}`)}else if(e.key==='Enter'||e.key===' '){e.preventDefault();hit(s)}}}
+function hit(s){if(!on){cap('「のれんをくぐる」を押すと音が鳴ります。');return}if(s.k==='sa'||s.k==='sb'){const l=['s_ira','s_ari2','s_yo',s.k==='sa'?'s_men':'s_sage'];if(!line(s.k,l[0]))loadCalls();shout(s.k,l[Math.floor(Math.random()*4)]);cap(`${s.n}：${where(s)}`);return}if(s.k==='radio'){R.user=!(s.lv>0);radioSet();if(s.lv)ping(s);cap(s.lv?`${s.n}：${where(s)}`:'ラジオを止めました。');return}if(s.loop){s.lv=s.lv?0:MODES[mode][s.k]||{pot:.6,rain:.18,fan:.5}[s.k];setLoop(s,s.lv);if(s.lv){ping(s);if(s.k==='pot')kon()}cap(s.lv?`${s.n}：${where(s)}`:`${s.n}を止めました。もう一度タップすると鳴ります。`);return}fire(s);cap(`${s.n}：${where(s)}`)}
+$('mix').innerHTML=SRC.map(s=>`<div class="ch"><b>${s.n}</b><input type="range" min="0" max="200" value="100" id="v-${s.k}" aria-label="${s.n}の音量"><span>${s.k==='radio'?'<label class="btn" for="rf">曲を入れる</label>':s.k==='sa'||s.k==='sb'?'':`<input type="file" accept="audio/*,.wav,.mp3,.m4a,.flac,.ogg" id="f-${s.k}"><label class="btn" for="f-${s.k}">差し替え</label>`}</span><p class="fn" id="n-${s.k}"></p></div>`).join('');
+async function decode(k){const c=custom[k];try{const b=await ctx.decodeAudioData(c.raw.slice(0)),m=ctx.createBuffer(1,b.length,b.sampleRate),o=m.getChannelData(0);for(let i=0;i<b.numberOfChannels;i++){const d=b.getChannelData(i);for(let j=0;j<d.length;j++)o[j]+=d[j]/b.numberOfChannels}let p=0;for(const v of o)p=Math.max(p,Math.abs(v));if(p)for(let j=0;j<o.length;j++)o[j]*=.9/p;c.buf=m;c.raw=null;if(by(k).loop){by(k).lv=on?(MODES[mode][k]||.7):0;setLoop(by(k),by(k).lv)};$('n-'+k).textContent='差し替え中：'+c.name}catch{delete custom[k];$('n-'+k).textContent='この音は読み込めませんでした。'}}
+for(const s of SRC){$('v-'+s.k).oninput=e=>{vols[s.k]=+e.target.value;if(s.bus)s.bus.gain.setTargetAtTime(lev(s),ctx.currentTime,.05)};
+  if(s.k==='radio')$('v-radio').addEventListener('input',()=>{$('rvol').value=vols.radio;try{localStorage.setItem('menya-rv',vols.radio)}catch{}});
+  if($('f-'+s.k))$('f-'+s.k).onchange=async e=>{const f=e.target.files[0];if(!f)return;$('n-'+s.k).textContent='読み込み中…';custom[s.k]={name:f.name,raw:await f.arrayBuffer()};if(master&&B.gulp)decode(s.k);else $('n-'+s.k).textContent='店に入ると使われます：'+f.name;e.target.value=''}}
+tone();drawRadio();rdb('readonly',s=>s.getAll()).then(a=>{R.l=[...a.map(x=>({id:x.id,name:x.name,file:x.file})),...R.l];if(R.i>=R.l.length)R.i=0;drawRadio();if(on&&R.l.length&&by('radio').lv>0)radioGo(0)}).catch(()=>{});
+$('rvol').oninput=e=>{const v=$('v-radio');v.value=e.target.value;v.dispatchEvent(new Event('input'))};{let v=null;try{v=localStorage.getItem('menya-rv')}catch{}if(v!==null&&+v>=0&&+v<=200){$('v-radio').value=v;$('v-radio').dispatchEvent(new Event('input'))}}
+}
+</script>
+</body>
+</html>

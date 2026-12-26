@@ -1,0 +1,15 @@
+a・b・c の音声は、VOICEVOX で作った合成音声です。
+
+  a/  VOICEVOX:玄野武宏
+  b/  VOICEVOX:青山龍星
+  c/  VOICEVOX:白上虎太郎
+
+使うときは、上のクレジットの記載と、VOICEVOX および各音声ライブラリの利用規約に従ってください。
+  https://voicevox.hiroshiba.jp/
+  https://www.virvoxproject.com/voicevoxの利用規約
+(青山龍星の音声は、企業が関わる形で使うとき、事前の確認が必要です)
+
+e/ は、食べる音の実録音を切り出して加工したものです (元の録音はすべて CC0、ESC-50 に収録のもの)。
+  z1〜z3  diggy        https://freesound.org/people/diggy/sounds/207836/
+  z4・z5  marcjunker   https://freesound.org/people/marcjunker/sounds/204114/
+  sip     scottc6115   https://freesound.org/people/scottc6115/sounds/204202/
