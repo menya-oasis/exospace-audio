@@ -1,0 +1,9 @@
+このフォルダーの音声は、VOICEVOX で作った合成音声です。
+
+  a/  VOICEVOX:玄野武宏
+  b/  VOICEVOX:青山龍星
+
+使うときは、上のクレジットの記載と、VOICEVOX および各音声ライブラリの利用規約に従ってください。
+  https://voicevox.hiroshiba.jp/
+  https://www.virvoxproject.com/voicevoxの利用規約
+(青山龍星の音声は、企業が関わる形で使うとき、事前の確認が必要です)
