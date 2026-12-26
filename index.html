@@ -10777,7 +10777,50 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       for (let i = 0; i < n; i++) { const m = m0 + (mix - m0) * (i + 1) / n; outL[i] += m * (a[i] - outL[i]); outR[i] += m * (b[i] - outR[i]); }
     }
   }
-  const MODE_CLASSES = { chest: ChestAlt, pointplane: PointAlt, pro23: Pro23Alt, airlite: AirLiteAlt, coupled: AirCoupledAlt, air9: Air9Alt, hiend: HiendAlt, field: FieldAlt, room: RoomAlt, pro22: Pro22Alt, cfonly: CfOnly, pro10v3: Pro10V3, pro12v2: Pro12V2, pro13: Pro13, pro14v2: Pro14V2, pro15: Pro15, pro16: Pro16, pro17: Pro17, air8: Air8, pro21: Pro21, pro20: Pro20 };
+  // 融合の厚み: 直接音の 1.2〜4.6 ms 後だけに、小さな反射を 8 本足す (残響は足さない)。
+  // 時刻と大きさは、真ん中の音が高さによって左右に寄らないように選んだ組 (300 Hz〜5 kHz の左右差 0.7 dB 以下)
+  const FUSION_TAPS = [[2.35, -24, 0.96], [1.23, 28, 0.56], [3.2, -42, 0.81], [1.92, 48, 0.81], [2.96, -62, 0.86], [2.65, 66, 1.04], [4.1, -78, 1.02], [3.48, 82, 1.08]];   // [ms, 角度 (- = 左), 大きさ]
+  function fusionIr(fs, headA, notch) {                    // [入力][耳] の応答。真ん中の音に対する合計 = 0 dB
+    const N = 128 * Math.ceil(0.02 * fs / 128), SH = 0.7, OPP = 0.28, a1 = (d) => 1.05 + 0.95 * Math.cos(Math.min(Math.abs(d), 150) / 150 * PI);
+    const shade = (d) => 1 + (a1(d) - 1) * SH; let sw = 0, sa = 0;
+    for (let i = 0; i <= 360; i++) { const w = Math.sin(i * PI / 360), a = shade(i / 2); sw += w; sa += w * a * a; }
+    const rho = Math.sqrt(sa / sw), beta = 2 * C_SOUND / headA, k = 2 * fs, den = k + beta, h = [0, 1].map(() => [new Float64Array(N), new Float64Array(N)]);
+    const K = Math.tan(PI * 220 / fs), n0 = 1 / (1 + K * Math.SQRT2 + K * K), hp = [n0, -2 * n0, n0, 1, 2 * (K * K - 1) * n0, (1 - K * Math.SQRT2 + K * K) * n0], nf0 = notch > 3000 ? clip(notch, 4000, 12000) : 8000;
+    FUSION_TAPS.forEach(([ms, az, g], j) => {
+      const right = az > 0, deg = Math.abs(az), r = deg * PI / 180, near = ms * 1e-3 * fs, far = near + headA / C_SOUND * (r + Math.sin(r)) * fs;
+      const pk = peaking(clip(nf0 * (0.9 + 0.028 * j), 4200, 12500), -3 * SH, 3.2, fs);
+      for (const [dl, side, amp, ear] of [[near, 90 - deg, g, right ? 1 : 0], [far, 90 + deg, g * Math.pow(10, -2 * Math.sin(r) * SH / 20), right ? 0 : 1]]) {
+        const al = shade(side) / rho, sh = [(al * k + beta) / den, (beta - al * k) / den, 0, 1, (beta - k) / den, 0], f = new Cascade([hp, sh, pk]), i0 = Math.floor(dl), fr = dl - i0;
+        for (let i = 0; i < N; i++) { const y = amp * f.tick(i === i0 ? 1 - fr : i === i0 + 1 ? fr : 0); h[right ? 1 : 0][ear][i] += (1 - OPP) * y; h[right ? 0 : 1][ear][i] += OPP * y; }
+      }
+    });
+    let e = 0; for (const c of [0, 1]) for (let i = 0; i < N; i++) { const v = h[0][c][i] + h[1][c][i]; e += v * v / 2; }
+    const q = 1 / Math.sqrt(e); for (const x of h) for (const y of x) for (let i = 0; i < N; i++) y[i] *= q;
+    return h;
+  }
+  class FusionAlt {
+    constructor(fs) { this.replaces = false; this.nativeDir = true; this.fs = fs; this.sig = ''; this.cv = null; this.old = null; this.w = 1; this.dw = 1 / (0.012 * fs); this.a = 1 - Math.exp(-this.dw); this.g = null; this.t = 0; this.y = [0, 1, 2, 3].map(() => new Float64Array(128)); }
+    set(e) {
+      const lv = Number(e.fus_level); this.t = Math.pow(10, (e.fus_level != null && Number.isFinite(lv) ? clip(lv, -28, -8) : -16) / 20); if (this.g === null) this.g = this.t;
+      const ha = headRadiusOf(e), nh = Number(e.notch_hz) > 3000 ? Math.round(Number(e.notch_hz)) : 0, sig = ha.toFixed(4) + '|' + nh; if (sig === this.sig) return;
+      this.sig = sig; if (this.cv) { this.old = this.cv; this.w = 0; }                  // 頭の大きさ・耳のデータが変わったら、12 ms で入れ替える
+      this.cv = new RoomConv(roomConvPlan(fusionIr(this.fs, ha, nh), 128));
+    }
+    block(inL, inR, outL, outR, n) {
+      const [al, ar, bl, br] = this.y;
+      for (let o = 0; o < n; o += 128) {
+        const m = Math.min(128, n - o), xl = inL.subarray(o, o + m), xr = inR.subarray(o, o + m), old = this.old;
+        this.cv.process(xl, xr, al, ar, m); if (old) old.process(xl, xr, bl, br, m);
+        for (let i = 0; i < m; i++) {
+          this.g += this.a * (this.t - this.g); let l = al[i], r = ar[i];
+          if (old) { const w = this.w = Math.min(1, this.w + this.dw); l = bl[i] + w * (l - bl[i]); r = br[i] + w * (r - br[i]); }
+          outL[o + i] = this.g * l; outR[o + i] = this.g * r;
+        }
+        if (this.w >= 1) this.old = null;
+      }
+    }
+  }
+  const MODE_CLASSES = { fusion: FusionAlt, chest: ChestAlt, pointplane: PointAlt, pro23: Pro23Alt, airlite: AirLiteAlt, coupled: AirCoupledAlt, air9: Air9Alt, hiend: HiendAlt, field: FieldAlt, room: RoomAlt, pro22: Pro22Alt, cfonly: CfOnly, pro10v3: Pro10V3, pro12v2: Pro12V2, pro13: Pro13, pro14v2: Pro14V2, pro15: Pro15, pro16: Pro16, pro17: Pro17, air8: Air8, pro21: Pro21, pro20: Pro20 };
   function stepTo(cur, tgt, step) { return cur < tgt ? Math.min(tgt, cur + step) : Math.max(tgt, cur - step); }
 
   // ---- the current ROOM / Pro22 chain as an impulse response file, for a phone-wide convolver (JamesDSP) --------------
@@ -11111,6 +11154,7 @@ const SPEC = {
   chest_dist: ['声までの距離', -10, -0.5, 0.1, -2.9, '', 1],
   chest_level: ['響きの量', -9, 9, 1, 0, ' dB', 0],
   pp_amount: ['広がりの量', 0, 1, 0.05, 0.7, '', 2],
+  fus_level: ['厚みの量', -28, -8, 1, -16, ' dB', 0],
   field_trans: ['反射の時間の広がり', 0, 1, 0.01, 0.5, '', 2],
   field_vol: ['空間の大きさ', 0, 1, 0.01, 0.5, '', 2],
   adaptive_transient_sensitivity: ['アタックへの反応', 0, 1, 0.01, 0.7, '', 2],
@@ -11352,7 +11396,7 @@ for (const [k, v] of Object.entries(SPEC)) if (!(k in DEFAULTS)) DEFAULTS[k] = v
 // the start room above, 12 x 18 x 5 m). x = times Pro 11 v4 (about 2 % of one 2.3 GHz core). EQ and HRTF come on top in every mode.
 const LOADS = {                                 // [name, x]: 1 = Pro 11 v4 before it was made lighter (rev125), so the numbers stay comparable; measured in rev128 (48 kHz, default settings, without CER)
   cfonly: [0, 0.2], pro11v4: [0, 0.4], pro23: [1, 0.7], coupled: [1, 0.7], pro21: [1, 0.7], pro14v2: [1, 0.7], airlite: [1, 0.7],
-  field: [1, 0.8], pro10v3: [1, 0.8], pro22: [1, 0.8], hiend: [1, 0.9], pointplane: [1, 0.9], chest: [2, 1.2],
+  field: [1, 0.8], pro10v3: [1, 0.8], pro22: [1, 0.8], hiend: [1, 0.9], pointplane: [1, 0.9], chest: [2, 1.2], fusion: [0, 0.3],
   room: [2, 1.1], pro12v2: [2, 1.1], pro13: [2, 1.1], air9: [2, 1.2], air8: [2, 1.3], pro20: [3, 2.6],
 };
 const LOAD_NAMES = ['とても軽い', '軽い', 'ふつう', '重い', 'とても重い'];
@@ -11469,6 +11513,10 @@ const MODES = {
   pro22: { name: 'Pro 22', bauer: true, extra: 'room',
     note: '直接音は入力のまま (クロスフィードは掛けられます) にして、ROOM と同じ部屋の反射と残響だけを足します。PC版の Pro22 と同じ計算です。',
     ctl: ['p22_level_db', 'p22_late_db', 'p21_room_width', 'p21_room_front', 'p21_room_back', 'p21_room_height', 'r_distance', 'room_spk_az', 'room_spk_z', 'room_spk_lf_hz', 'room_offset_m', 'room_ceiling_scatter', 'room_bass_trap', 'room_dir', 'room_pinna', 'room_order', 'air_temp', 'air_humidity'] },
+  fusion: { name: '融合の厚み (試験中)', bauer: true,
+    note: '直接音はそのまま (クロスフィードは掛けられます) にして、すぐあとの 1.2〜5 ms だけに小さな反射を 8 本足す試験中のモードです。残響は足しません。別の音としては聞こえにくい短い時間を使い、声や楽器の厚みを狙います。',
+    easy: [['fus_level', '厚みの量', '足す反射の合計です。−16 dB (初期)。上げるほど厚くなりますが、音色も変わりやすくなります。こもりや金属っぽさを感じたら下げてください。']],
+    main: ['fus_level'], ctl: ['fus_level'] },
   chest: { name: '胸の距離 (試験中)', bauer: true,
     note: '直接音はそのまま (クロスフィードは掛けられます) にして、17 ms までは反射を入れず、20〜50 ms を中心に横と少し下からの細かい反射を足し、そのあと響きが続く試験中のモードです。',
     easy: [['chest_dist', '声までの距離', '響きと初期の反射の割合です。足す音の合計は変わりません。−10 = 近い (おでこ) / −2.9 (初期) = 胸の辺りを狙った値 / −0.5 = 遠い。'],
@@ -14413,7 +14461,7 @@ function syncUi() {
 }
 // modes: the select, the per-mode controls, what is shown for the chosen one
 // the list in two groups (the full-screen player copies the same markup); a mode not named here goes into a last group
-const MODE_GROUPS = [['よく使う', ['pro14v2', 'pro13', 'pro11v4', 'air8', 'room', 'pro20', 'pro22', 'cfonly']], ['試験中', ['chest', 'pointplane', 'pro23', 'air9', 'airlite', 'coupled', 'field', 'hiend']], ['その他', ['pro10v3', 'pro12v2', 'pro21']]];
+const MODE_GROUPS = [['よく使う', ['pro14v2', 'pro13', 'pro11v4', 'air8', 'room', 'pro20', 'pro22', 'cfonly']], ['試験中', ['fusion', 'chest', 'pointplane', 'pro23', 'air9', 'airlite', 'coupled', 'field', 'hiend']], ['その他', ['pro10v3', 'pro12v2', 'pro21']]];
 function fillModes() {
   const m = $('mode'); m.innerHTML = '';
   const seen = new Set(), add = (box, k) => { const v = MODES[k]; if (!v || seen.has(k)) return; seen.add(k);
@@ -14526,7 +14574,7 @@ function renderMode() {
   requestAnimationFrame(() => window.dispatchEvent(new Event('exo-layout')));
   $('spaceSec').hidden = !!M.hideSpace;
   $('dirBox').hidden = !M.dir; $('dirMore').hidden = !M.dir;
-  $('spaceSub').textContent = M.p11 ? '8つの壁反射、床・天井、残響。' : (M.replace ? 'このモードが直接音から作り直します。' : (S.mode === 'pointplane' ? '伸びた音だけを左右に広げます。' : '反射と残響を直接音に足します。'));
+  $('spaceSub').textContent = M.p11 ? '8つの壁反射、床・天井、残響。' : (M.replace ? 'このモードが直接音から作り直します。' : (S.mode === 'fusion' ? '1.2〜5 ms の短い反射だけを足します。残響はありません。' : S.mode === 'pointplane' ? '伸びた音だけを左右に広げます。' : '反射と残響を直接音に足します。'));
   if (builtFor !== S.mode) {
     builtFor = S.mode; box.innerHTML = ''; $('modeMore').innerHTML = ''; $('modeEasy').innerHTML = '';
     let add = (html) => box.insertAdjacentHTML('beforeend', html);
