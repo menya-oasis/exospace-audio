@@ -117,6 +117,8 @@ h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: .02em; }
 .hdr-r { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 .applink { font-size: 12px; color: var(--wall); text-decoration: none; border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; white-space: nowrap; }
 .applink:hover { text-decoration: underline; }
+button.applink { font-family: inherit; line-height: inherit; background: none; cursor: pointer; }
+@media (pointer: coarse) { button.applink { min-height: 36px; padding: 3px 14px; } }
 .status { color: var(--muted); font-size: 12px; }
 h2 { margin: 0 0 10px; font-size: 12px; font-weight: 700; letter-spacing: .12em; color: var(--muted); }
 
@@ -399,12 +401,13 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   <header>
     <h1>ExoSpace Mobile</h1>
     <div class="pmBar" id="pmBar"><div class="pmSeg" id="pmSeg" role="group" aria-label="画面"><button type="button" id="pmPlayer" aria-pressed="false"><span class="ic">♪ </span>プレイヤー</button><button type="button" id="pmSettings" aria-pressed="true"><span class="ic">⚙ </span>音の設定</button><button type="button" id="pmFx" aria-pressed="false"><span class="ic">✨ </span><span id="pmFxT">エフェクト</span></button><button type="button" id="pmPre" aria-pressed="false"><span class="ic">★ </span><span id="pmPreT">プリセット・​背景</span></button></div></div>
-    <div class="hdr-r"><div class="status num" id="status">未起動</div><a class="applink" id="asmrLink" href="./asmr.html">ExoSpace ASMR へ →</a></div>
+    <div class="hdr-r"><div class="status num" id="status">未起動</div><button type="button" class="applink" id="homeAdd" hidden>ホーム画面に追加</button><a class="applink" id="asmrLink" href="./asmr.html">ExoSpace ASMR へ →</a></div>
   </header>
 
   <!-- warnings and the demo button: outside the player card, so they show on every phone tab (the card is hidden there; the bar at the bottom plays) -->
   <div class="alerts" id="appAlerts" hidden>
       <div class="row" id="pmDemoRow" hidden><button class="btn small" id="pmDemo" type="button">♪ デモ音で試す</button><span class="sub" style="align-self:center">曲は「♪ プレイヤー」から入れられます。</span></div>
+      <div class="msg" id="homeHow" role="status" hidden></div>
       <div class="err" id="err" role="status" hidden></div>
       <div class="err" id="speedWarn" role="status" hidden><span id="speedTxt"></span>
         <div class="row"><button class="btn small" id="speedFix" type="button">音声出力を作り直す</button><button class="btn small" id="speedReload" type="button">アプリを開き直す</button></div></div>
@@ -13064,6 +13067,28 @@ const PC_HASH = (() => {   // the launcher's #pc / #dac details, also kept for t
 })(), PC_LAUNCH = CAN_PC && PC_HASH.has('pc'), PC_OUT = PC_HASH.get('out') || '';
 // the DAC's rates as ExoSpacePC found them (what it takes), and its rate now; picking one asks ExoSpacePC to switch it
 const PC_RATES = (PC_HASH.get('rates') || '').split(',').map(Number).filter((r) => r >= 8000), PC_RATE = Number(PC_HASH.get('rate')) || 0;
+// 「ホーム画面に追加」: 普通のブラウザのタブで見ているときだけ出す (ホーム画面のアプリ・ExoSpacePC の窓・ほかのページの中では出さない)
+{
+  const tab = matchMedia('(display-mode: browser)'), ua = navigator.userAgent, btn = $('homeAdd'), how = $('homeHow');
+  const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1), android = /Android/.test(ua), mac = !ios && /Macintosh/.test(ua);
+  const inApp = /\bLine\/|FBAN|FBAV|Instagram|MicroMessenger|; wv\)/.test(ua) || (ios && !/Safari\//.test(ua));     // ほかのアプリの中の画面には、追加の機能がない
+  let ask = null, done = false;
+  const show = () => { btn.hidden = done || !tab.matches || navigator.standalone === true || window.top !== window || !/^https?:$/.test(location.protocol) || PC_HASH.has('pc') || PC_HASH.has('dac'); if (btn.hidden && !done) how.hidden = true; };
+  const text = () => inApp ? 'この画面からは追加できません。' + (ios ? 'Safari' : 'Chrome') + ' でこのページを開き直してから、もう一度押してください。'
+    : ios ? '「共有」(四角から上向きの矢印が出ている印) を押して、「ホーム画面に追加」を選んでください。「共有」が見当たらないときは「…」の中にあります。ブラウザでコピーした曲や設定は、追加したアプリに引き継がれないことがあります。先に追加してから曲を入れるのがおすすめです。'
+    : android ? 'ブラウザのメニュー (「⋮」など) を開いて、「ホーム画面に追加」か「アプリをインストール」を選んでください。もう追加してあるときは、ホーム画面のアイコンから開いてください。'
+    : /Firefox\//.test(ua) ? 'このブラウザでは追加できないことがあります。Chrome か Edge で開いてください。'
+    : mac && !/Chrome\//.test(ua) ? 'メニューバーの「ファイル」から「Dock に追加」を選んでください。'
+    : 'アドレス欄の右側にあるインストールの印を押してください。見当たらないときは、ブラウザのメニューから「アプリをインストール」を選んでください。もう追加してあるときは、そのアイコンから開いてください。';
+  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); ask = e; });
+  addEventListener('appinstalled', () => { done = true; show(); how.textContent = '追加しました。次からはアイコンから開けます。'; how.hidden = false; dl('ホーム画面に追加した'); });
+  btn.onclick = async () => {
+    if (ask) { const a = ask; ask = null; how.hidden = true; try { await a.prompt(); await a.userChoice; return; } catch (e) { /* 下の説明を出す */ } }
+    if (!how.hidden) { how.hidden = true; return; }
+    how.textContent = text(); how.hidden = false;
+  };
+  tab.addEventListener('change', show); show();
+}
 function pcRateUi() {
   if (!PC_LAUNCH || !PC_RATES.length) return;
   const lab = (r) => (r / 1000) + ' kHz' + (r % 48000 === 0 && r > 48000 ? ` (48 kHz × ${r / 48000})` : r % 44100 === 0 && r > 44100 ? ` (44.1 kHz × ${r / 44100})` : '');
