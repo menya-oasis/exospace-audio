@@ -1,8 +1,10 @@
-a・b・c の音声は、VOICEVOX で作った合成音声です。
+a・b・c・d・f の音声は、VOICEVOX で作った合成音声です。
 
   a/  VOICEVOX:玄野武宏
   b/  VOICEVOX:青山龍星
   c/  VOICEVOX:白上虎太郎
+  d/  VOICEVOX:雀松朱司
+  f/  VOICEVOX:麒ヶ島宗麟
 
 使うときは、上のクレジットの記載と、VOICEVOX および各音声ライブラリの利用規約に従ってください。
   https://voicevox.hiroshiba.jp/
