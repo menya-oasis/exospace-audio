@@ -921,7 +921,8 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     <div id="headBox"></div>
   </section>
 
-  <section class="group" aria-label="出力">
+  <section class="group" aria-label="出力" id="outSec">
+    <h2>出力</h2>
     <div class="ctl"><label for="gain_db">出力ゲイン</label><output id="o_gain_db"></output>
       <input type="range" id="gain_db" min="-18" max="6" step="0.5"></div>
     <div class="sw">
@@ -1000,7 +1001,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     </details>
   </section>
 
-  <p class="foot" id="foot">音が途切れるとき: 『出力』の『音の途切れにくさ』を上げるか、軽いモード (Pro 14 v2・AIR Lite) へ。<br>画面を消すと止まるとき: ▶ 再生中画面の『⚙ 再生設定を開く』から『画面を消すと止まる場合はオン』。</p>
+  <p class="foot" id="foot">音が途切れるとき: 『音の設定』の下のほうにある『出力』で『音の途切れにくさ』を上げるか、軽いモード (クロスフィードのみ・Pro 11 v4・Pro 14 v2) へ。 <button type="button" class="applink" id="toOutBuf">『音の途切れにくさ』を開く</button><br>画面を消すと止まるとき: ▶ 再生中画面の『⚙ 再生設定を開く』から『画面を消すと止まる場合はオン』。</p>
   <p class="foot copy" id="copy">© 麺屋おあしす / ExoSpace. All Rights Reserved. 個人での視聴利用に限り無料でお使いいただけます。コード・画面・音響処理の無断複製、改変、再配布、商用利用を禁じます。</p>
 </div>
 
@@ -14343,6 +14344,7 @@ function miniSync() {
   sub.textContent = w ? '⚠ ' + (w.id === 'err' ? w.textContent : w.id === 'overload' ? '処理が重すぎます (画面の上に詳しく出ています)' : '再生速度がずれています (画面の上で直せます)') : $('trackSub').textContent;
 }
 const pmTab = (t) => { S.playerMode = t === 'player'; S.pmFx = t === 'fx'; S.pmPre = t === 'pre'; delete S.pmPlay; save(); pmApply(); window.scrollTo(0, 0); };
+$('toOutBuf').onclick = () => { if (PM_MQ.matches) pmTab('set'); setTimeout(() => { $('outSec').scrollIntoView({ block: 'center' }); $('outBuf').focus({ preventScroll: true }); }, 60); };   // 下の説明から、その設定へ直接
 $('pmPlayer').onclick = () => pmTab('player'); $('pmSettings').onclick = () => pmTab('set');
 $('pmFx').onclick = () => pmTab('fx'); $('pmPre').onclick = () => pmTab('pre');
 $('miniOpen').onclick = npOpen; $('miniPlay').onclick = () => toggle(); $('miniNext').onclick = () => $('next').onclick();
