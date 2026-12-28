@@ -339,6 +339,11 @@ body.pm #libSec.is-empty #libImport { display: flex; margin: 10px 0 4px; }
 .findTop { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 .findQw { position: relative; min-width: 0; } .findTop .findQw input { padding-right: 48px; } #findQ::-webkit-search-cancel-button { display: none; }
 .findClr { position: absolute; right: 1px; top: 1px; bottom: 1px; width: 44px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 18px; cursor: pointer; }
+.findCat { border-bottom: 1px solid var(--line); } .findCat > summary { min-height: 48px; display: flex; align-items: center; font-weight: 700; font-size: 15px; cursor: pointer; }
+.findCat > summary::before, .findQa > summary::before { content: "＋"; flex: none; width: 1.6em; color: var(--muted); font-weight: 400; } .findCat[open] > summary::before, .findQa[open] > summary::before { content: "－"; }
+.findCat summary { list-style: none; } .findCat summary::-webkit-details-marker { display: none; }
+.findQa { border-top: 1px solid var(--line); margin-left: 12px; } .findQa > summary { min-height: 44px; display: flex; align-items: center; padding: 6px 0; font-size: 14px; line-height: 1.4; cursor: pointer; } .findQa[open] > summary { font-weight: 700; }
+.findQa > div { padding: 0 0 14px 1.6em; } .find .an { font-size: 14px; line-height: 1.65; overflow-wrap: anywhere; } .findIt.isQa .an { margin-top: 4px; } .find .an + .row { margin-top: 10px; gap: 8px; align-items: center; } .find .row .btn { min-height: 40px; }
 .findIt .now { font-size: 13px; margin-top: 3px; overflow-wrap: anywhere; }
 .findTop input { width: 100%; min-height: 46px; background: var(--bg); color: inherit; border: 1px solid var(--line); border-radius: 12px; padding: 0 14px; font: inherit; font-size: 16px; }
 .findRes { overflow-y: auto; overscroll-behavior: contain; padding: 10px 0 calc(24px + env(safe-area-inset-bottom, 0px)); }
@@ -14991,24 +14996,18 @@ toTopSync();
 // ---- 設定をさがす -------------------------------------------------------------------------------------------------------------
 // The list is read from the page itself each time the panel opens (names and explanations stay the same as on the screen),
 // plus the modes, the sliders of the modes that are not chosen now, and the words people use for a trouble.
-// [where, words, the answer to a trouble (or nothing: the page's own explanation), its title]
+// [where, words, a better explanation (or nothing: the page's own)]
 const FIND_WORDS = [
   ['#outBuf', '途切れ とぎれ ぶつぶつ ぷつぷつ プチプチ ノイズ 音が飛ぶ 音飛び カクカク バッファ 遅延', '音が途切れるときに、最初に試す設定です。「約 0.2 秒」にすると、いちばん途切れにくくなります。'],
   ['#aheadOn', '途切れ とぎれ ぶつぶつ ぷつぷつ プチプチ ノイズ 音が飛ぶ 音飛び カクカク 古いスマホ 古い機種'],
-  ['#mode', '途切れ とぎれ 重い 軽い 熱い 発熱 電池 バッテリー カクカク 負荷', '音が途切れる・端末が熱くなるときは、軽いモードに変えます。軽い順の目安: クロスフィードのみ → Pro 11 v4 → Pro 14 v2。各モードの重さは、すぐ下の「モードごとの処理の重さ」にあります。', '軽いモードに変える'],
   ['#expSec', '途切れ 保存 曲を保存 曲の保存 書き出し 書出し エクスポート ダウンロード ファイル化 変換 flac aac m4a wav mp3 ほかのプレーヤー 別のプレーヤー 音楽プレーヤー 容量', '書き出した曲は、再生中に空間処理をしないので、古い機種でも途切れにくくなります。'],
   ['#bgOn', '画面を消すと止まる 画面オフ 画面が消える ロック スリープ バックグラウンド 裏 止まる 止まった 停止'],
   ['#dlogMore', '止まる 止まった 停止 ログ 記録 不具合'],
-  ['#mode', '声が遠い ボーカルが遠い 声が埋もれる ボーカルが埋もれる 声を前に ボーカルを前に 声をはっきり 歌', 'Pro 13 は響きの尾が短く、声がはっきりします。再生に余裕のある機種なら Pro 20 (中央の音 0.7〜0.8) も候補です。目安なので、最後は耳で決めてください。', '声を前に・はっきりさせたい'],
-  ['#mode', '声が近い 声が頭の中 頭の中 頭内 おでこ 頭外 頭の外 定位 外に出す 奥行き 遠くしたい', '測定で頭の外に出やすかったのは ROOM、試験中の ROOM 2 です。どちらも、選んだあとに出る「距離」を遠くすると、音が奥へ下がります。目安なので、最後は耳で決めてください。', '声が近い・頭の中で鳴る'],
-  ['#mode', '響きすぎ 響きが多い 響きが強い エコー 風呂 お風呂 残響が多い ぼやける もやもや キレ 乾いた', '響きの短い Pro 13 や、空間を足さない「クロスフィードのみ」に変えます。いまのモードのまま減らすときは、すぐ下の「空間」にある、残響や響きの量のつまみを下げます。', '響きが多すぎる・ぼやける'],
-  ['#mode', '広げたい 広がり 広い 包まれる 空間を感じたい 立体 立体感 臨場感 ライブ', '反射と響きが左右によくばらけるのは AIR 8 です。軽いモードなら Pro 14 v2 が候補です。', '広がり・包まれる感じがほしい'],
   ['#ancOn', 'シャリつく しゃりしゃり 刺さる 高音がきつい 高音 高域 耳が痛い ノイズキャンセル anc イヤホン'],
   ['#postSec', '高音がきつい 刺さる 高音 高域 低音 低域 音質 音色 イコライザー イコライザ equalizer ヘッドホン補正 autoeq apo'],
   ['#loudOn', '低音が足りない 低音が薄い 低音 低域 小さい音 小音量 夜 音量'],
   ['#gain_db', '音が小さい 音が大きい 音量 ボリューム 音割れ 割れる 歪む'],
   ['#eqPre', '音割れ 割れる 歪む 音が小さい'],
-  ['#segDry,#lockFx', '元の音 原音 比べる 比較 聴き比べ 聴き比べる バイパス bypass オフ 切る ab', '「原音」と「ExoSpace」を押すたびに、空間処理のない音とある音を切り替えて比べられます。切り替えられないときは「空間処理を必ず通す」をオフにします。', '元の音と聴き比べる'],
   ['#allOn', 'オフ 切る 全部切る 元の音 一括'],
   ['#modeReset', '初期 初期化 元に戻す 戻したい リセット デフォルト 既定'],
   ['#reset', '初期 初期化 元に戻す リセット デフォルト'],
@@ -15026,7 +15025,38 @@ const FIND_WORDS = [
   ['#diagBtn', '不具合 報告 状態 ログ 診断'],
   ['#tuOn', '真空管 アンプ 暖かい 温かい 歪み'],
 ];
-const FIND_CHIPS = ['音が途切れる', '画面を消すと止まる', '声が近い', '声が埋もれる', '響きが多い', '高音がきつい', '低音が足りない', '元の音と比べる', '曲を保存する', '曲を追加する', '初期設定に戻す', '設定を別の端末へ'];
+// questions and answers: c = its group, q, a (the answer first), w = the words people use, go = [where, the button's text], m = modes to change to.
+// 「@add」 = where songs are added. A place that is not on this device's screen gets no button.
+const FIND_CATS = ['困ったとき', '音の調整・モード選び', '曲の入れ方・保存', 'ほかのアプリ・端末'];
+const FIND_QA = [
+  { c: 0, q: '音がブツブツ途切れる', a: 'まず「出力のゆとり」を「約 0.2 秒」にします。まだ途切れるときは「先に作ってためる再生」をオンにするか、軽いモードに変えてください。', w: '途切れ 途切れる とぎれ ぶつぶつ ぷつぷつ プチプチ ノイズ 音が飛ぶ 音飛び カクカク 重い 負荷 古いスマホ', go: [['#outBuf', '出力のゆとり'], ['#aheadOn', '先に作ってためる再生']], m: ['pro11v4', 'cfonly'] },
+  { c: 0, q: '何をしても途切れる。古い機種で聴きたい', a: '「曲の書き出し」で、空間処理を掛けた曲をファイルに保存して、ふだんの音楽プレーヤーで聴いてください。再生中に空間処理をしないので、処理の重さで途切れることがありません。', w: '途切れ とぎれ 古いスマホ 古い機種 別のプレーヤー', go: [['#expSec', '曲の書き出し']] },
+  { c: 0, q: '画面を消すと音が止まる', a: '「画面を消すと止まる場合はオン」をオンにします。次の曲から効きます。曲の始まりは少し遅れます。それでも止まるときは「音が止まったときの記録」を送ってください。', w: '画面を消すと止まる 画面オフ 画面が消える ロック スリープ バックグラウンド 裏 止まる 止まった 停止', go: [['#bgOn', '画面を消すと止まる場合'], ['#dlogMore', '止まったときの記録']] },
+  { c: 0, q: 'スマホが熱い・電池の減りが早い', a: '軽いモードに変えます。軽い順に「クロスフィードのみ」→ Pro 11 v4 → Pro 14 v2 が目安です (「クロスフィードのみ」は空間を足しません)。', w: '熱い 発熱 電池 バッテリー 重い 軽い 負荷', go: [['#modeLoadAll', 'モードごとの重さ']], m: ['cfonly', 'pro11v4', 'pro14v2'] },
+  { c: 0, q: '「原音」に切り替えられない', a: '「空間処理を必ず通す」がオンだと切り替えられません (初めはオンです)。オフにすると「原音」が押せます。', w: '原音 押せない 切り替わらない', go: [['#lockFx', '空間処理を必ず通す']] },
+  { c: 0, q: '動画と音がずれる', a: 'EQの掛け方が「PC版と同じ (長いFIR)」だと、初期値で約 0.45 秒遅れます。「低遅延」に変えてください。「出力のゆとり」を増やした分と、Pro 20 (約 21 ms) でも遅れます。', w: 'ずれる ズレる 遅れる 遅延 遅い 動画 口の動き youtube', go: [['#eqEngine', 'EQの掛け方'], ['#outBuf', '出力のゆとり']] },
+  { c: 0, q: '曲が速い・遅い、音の高さがおかしい', a: 'イヤホンや DAC をつなぎ替えた直後に起きることがあります。画面に再生速度の注意が出たら「音声出力を作り直す」を押してください。直らないときはアプリを開き直します。', w: '再生速度 速度 速い 遅い ピッチ 音程 高さ 早送り bluetooth' },
+  { c: 0, q: '音が割れる', a: '「出力ゲイン」を下げます。EQ を使っているときは「プリアンプを使う」がオンか確かめてください。', w: '音割れ 割れる 歪む ひずむ ビリビリ', go: [['#gain_db', '出力ゲイン'], ['#eqPre', 'プリアンプを使う']] },
+  { c: 1, q: 'どのモードから試せばいい？', a: 'おすすめは Pro 14 v2 (ふだん用・軽い) と AIR 8 (広がり・包まれる感じ) です。ほかのモードは、「モードのボタン」に書いてある目的から選んでください。', w: 'おすすめ モード どれ 選び方 迷う 初めて 最初', go: [['#modeQuick', 'モードのボタン'], ['#modeGuide', 'モードの選び方']], m: ['pro14v2', 'air8'] },
+  { c: 1, q: '声が近い・頭の中で鳴る', a: '測定で頭の外に出やすかったのは ROOM と、試験中の ROOM 2 です。選んだあとに出る「距離」を遠くすると、音が奥へ下がります。最後は耳で決めてください。', w: '声が近い 声が頭の中 頭の中 頭内 おでこ 頭外 頭の外 定位 外に出す 奥行き 遠くしたい', m: ['room2', 'room'] },
+  { c: 1, q: '声が埋もれる・はっきりさせたい', a: 'Pro 13 は響きの尾が短く、声がはっきりします。再生に余裕のある機種なら Pro 20 (重い) も候補です。最後は耳で決めてください。', w: '声が遠い ボーカルが遠い 声が埋もれる ボーカルが埋もれる 声を前に ボーカルを前に 声をはっきり 歌', m: ['pro13', 'pro20'] },
+  { c: 1, q: '響きが多い・ぼやける', a: '響きの短い Pro 13 か、空間を足さない「クロスフィードのみ」に変えます。いまのモードのまま減らすときは、「空間」にある残響や響きの量を下げます。', w: '響きすぎ 響きが多い 響きが強い エコー 風呂 お風呂 残響が多い ぼやける もやもや キレ 乾いた', go: [['#spaceSec', 'いまのモードの調整']], m: ['pro13', 'cfonly'] },
+  { c: 1, q: 'もっと広がりがほしい', a: '反射と響きが左右によくばらけるのは AIR 8 です。軽いモードなら Pro 14 v2 が候補です。', w: '広げたい 広がり 広い 包まれる 空間を感じたい 立体 立体感 臨場感 ライブ', m: ['air8', 'pro14v2'] },
+  { c: 1, q: '高音がきつい・刺さる', a: 'ノイキャンを入れたイヤホンでシャリつくなら「ノイキャン補正」をオンにします。それ以外は「EQ・HRTF」に、お使いのヘッドホン用の EQ を読み込んで整えます。', w: 'シャリつく しゃりしゃり 刺さる 高音がきつい 高音 高域 耳が痛い ノイズキャンセル', go: [['#ancOn', 'ノイキャン補正'], ['#postSec', 'EQ・HRTF']] },
+  { c: 1, q: '小さい音だと低音が足りない', a: '「小音量の補正」をオンにします。小さい音量で薄く聞こえる低音の分を足します。', w: '低音が足りない 低音が薄い 低音 低域 小さい音 小音量 夜', go: [['#loudOn', '小音量の補正']] },
+  { c: 1, q: '元の音と聴き比べたい', a: '「原音」と「ExoSpace」のボタンで切り替えます。ボタンが出ないときや押せないときは「空間処理を必ず通す」をオフにします。', w: '元の音 原音 比べる 比較 聴き比べ 聴き比べる バイパス bypass 切る ab', go: [['#segDry', '聴き比べ'], ['#lockFx', '空間処理を必ず通す']] },
+  { c: 1, q: '「一括オフ」と「原音」の違いは？', a: '「一括オフ」は空間モードとエフェクトだけを止め、EQ・HRTF・音量は残ります。「原音」は EQ と HRTF も外します。ノイキャン補正と小音量の補正は、どちらでも掛かります。', w: '一括オフ 原音 違い オフ 全部切る', go: [['#allOn', '一括オフ'], ['#segDry', '聴き比べ']] },
+  { c: 1, q: '設定を初めに戻したい', a: '「このモードを初期設定に戻す」を押すと、いま選んでいるモードの値だけが初めに戻ります。', w: '初期 初期化 初期設定 元に戻す 戻したい リセット デフォルト 既定', go: [['#modeReset', 'モードを初期設定に戻す']] },
+  { c: 2, q: '曲の「コピー」と「参照」はどちらがいい？', a: '容量に余裕があれば「コピー」が確実です (端末に保存するので、いつでもすぐ鳴ります)。「参照」は元のファイルを読むので容量をほとんど使いませんが、元のファイルを移動・改名すると鳴らなくなります。', w: '曲を追加する 曲 追加 入れる 取り込む 取り込み インポート 読み込む フォルダー 容量 参照 コピー sd', go: [['@add', '曲を追加する']] },
+  { c: 2, q: '「参照」した曲が鳴らない', a: 'もう一度 ▶ を押して、確認が出たら「許可する」を選んでください。開き直したあとに、許可がもう一度必要になることがあります。元のファイルを移動・改名したときは、フォルダーを参照し直します。', w: '参照 鳴らない 再生できない 許可 アクセス ファイルなし フォルダー', go: [['@add', '曲を追加する']] },
+  { c: 2, q: 'Apple Lossless (ALAC) がすぐ鳴らない', a: '初めに、アプリの中で再生できる形へ変換するので待ち時間があります。可逆の変換なので、音は変わりません。', w: 'alac m4a apple lossless アップル ロスレス 変換中 鳴らない' },
+  { c: 2, q: '空間処理した曲を保存したい', a: '「曲の書き出し」で、いまの設定を掛けた曲を保存できます。迷ったら FLAC、容量を小さくしたいなら AAC (使えない機種もあります) です。30 分を超える曲は書き出せません。', w: '保存 曲を保存 曲の保存 書き出し 書出し エクスポート ダウンロード ファイル化 変換 flac aac wav mp3', go: [['#expSec', '曲の書き出し']] },
+  { c: 2, q: '曲と曲のあいだに無音が入る', a: '「ギャップレス再生」をオンにします。次の曲から効きます。MP3・AAC は、曲の作り方によって短い無音が残ることがあります。', w: '曲間 無音 つなぎ目 ライブ盤 組曲', go: [['#gaplessOn', 'ギャップレス再生']] },
+  { c: 3, q: 'YouTube など、ほかのアプリの音にも掛けられる？', a: 'パソコンの Chrome / Edge なら「タブの音」か「パソコン全体の音」で掛けられます。Android は ROOM / Pro 22 の設定だけ、ファイルに書き出して RootlessJamesDSP で使えます。iPhone・iPad はできません。', w: 'youtube spotify 他のアプリ ほかのアプリ 配信 スマホ全体 システム全体 パソコン全体 jamesdsp iphone android', go: [['#capSec', 'タブの音'], ['#pcSec', 'パソコン全体の音'], ['#irBtn', 'Android 用の書き出し']] },
+  { c: 3, q: '設定を別の端末へ移したい', a: '「設定をファイルに保存」で作ったファイルを、別の端末で「設定ファイルを読み込む」から読みます。曲は入らないので、別の端末で入れ直してください。', w: 'バックアップ 引っ越し 移す 機種変更 別の端末 ほかの端末 共有 同期', go: [['#cfgSave', '設定をファイルに保存']] },
+  { c: 3, q: 'アプリのように開きたい', a: 'ホーム画面に追加すると、アイコンから開けます。ボタンが出ていないときは、ブラウザのメニューの「ホーム画面に追加」から入れます (すでに追加済みなら出ません)。', w: 'ホーム画面 アイコン インストール アプリ化', go: [['#homeAdd', 'ホーム画面に追加']] },
+  { c: 3, q: 'アップサンプリングをオンにしても効かない', a: 'DAC の側も高い周波数にする必要があります。Windows のサウンド設定で、DAC を 176400〜384000 Hz のどれかにしてからページを開き直してください。スマホでは、USB DAC が高い周波数で動いているときだけ効きます。', w: 'アップサンプリング ハイレゾ dac 効かない 使えていません 周波数 サンプリング', go: [['#upOn', 'アップサンプリング']] },
+];
 const findKey = (t) => String(t || '').normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 96)).replace(/[\s・、。,.()「」『』\-–—/:：?？!！]/g, '');
 const findTxt = (e) => (e ? e.textContent.replace(/\s+/g, ' ').trim() : '');
 const FIND_TABS = [['#libSec', 'プレイヤー', 'player'], ['#fxSec', 'エフェクト', 'fx'], ['#presetSec', 'プリセット・背景', 'pre'], ['#colorSec', 'プリセット・背景', 'pre'], ['#playCfgSec', '再生中の画面', 'np'], ['section', '音の設定', 'set']];
@@ -15055,14 +15085,17 @@ function findBuild() {
       else { const t = findTxt(e); if (t.length > 3 && !/^貼り付けた/.test(t)) { const it = add(e, t, near(e.closest('.row') || e)); if (it) it.w = -8; } }
     }
   }
-  { const a = PM_MQ.matches && !$('libSec').classList.contains('is-empty') ? $('pmAdd') : $('addDir') && $('libImport') ? $('libImport') : null;
-    if (a) out.push({ el: a, title: '曲を追加する', desc: '「コピー」は曲を端末に保存します (容量を使う・いつでもすぐ鳴る)。「参照」は元のファイルをそのまま読みます (容量をほとんど使わない・元のファイルを動かすと鳴らない)。', place: PM_MQ.matches ? 'プレイヤー' : 'ライブラリ', words: '曲 追加 入れる 取り込む 取り込み インポート 読み込む フォルダー 容量 参照 コピー sd', w: 5 }); }
+  const addAt = PM_MQ.matches && !$('libSec').classList.contains('is-empty') ? $('pmAdd') : $('addDir') && $('libImport') ? $('libImport') : null;
+  for (const x of FIND_QA) {
+    const go = []; for (const [sel, t] of x.go || []) { const e = sel === '@add' ? addAt : document.querySelector(sel); if (e && (sel === '@add' || !notShown(e))) go.push([e.matches('section, details, .chips') ? e : e.closest('.sw, .ctl, .chk') || e, t]); }
+    const m = (x.m || []).filter((k) => MODES[k]);
+    out.push({ qa: true, c: x.c, title: x.q, desc: x.a, words: x.w, place: '質問 › ' + FIND_CATS[x.c], w: 15, go, qm: m, el: go.length ? go[0][0] : null });
+  }
   // the words for a trouble, on what they belong to
-  for (const [sel, words, ans, title] of FIND_WORDS) {
+  for (const [sel, words, ans] of FIND_WORDS) {
     const e = document.querySelector(sel); if (!e || notShown(e)) continue;
     const row = e.matches('section, details') ? e : e.closest('.sw, .ctl, .chk') || e;
-    if (title) { const tb = findTab(e); out.push({ el: row, title, desc: ans, place: [PM_MQ.matches && tb ? tb[1] : '', findTxt((e.closest('section') || e).querySelector('h2, summary'))].filter(Boolean).join(' › '), words, w: 6 }); continue; }
-    let it = out.find((x) => x.el === row); if (!it) { it = add(row, findTxt(e), ''); if (!it) continue; if (e.id === 'homeAdd') { it.place = '画面のいちばん上'; it.desc = 'ホーム画面のアイコンから、アプリのように開けるようにします。'; } }
+    let it = out.find((x) => x.el === row && !x.qa); if (!it) { it = add(row, findTxt(e), ''); if (!it) continue; if (e.id === 'homeAdd') { it.place = '画面のいちばん上'; it.desc = 'ホーム画面のアイコンから、アプリのように開けるようにします。'; } }
     it.words += ' ' + words; if (e.id === 'outBuf') it.w = 12; if (e.id === 'aheadOn') it.w = 8; if (ans) it.desc = ans + (it.desc ? ' ' + it.desc : '');
   }
   // the modes, and the sliders that only show in a mode not chosen now
@@ -15117,14 +15150,29 @@ function findNow(el) {                            // what the setting is now: on
 function findShow() {
   $('findClr').hidden = !$('findQ').value; const box = $('findRes'), q = $('findQ').value.trim(); box.innerHTML = ''; box.scrollTop = 0;
   const lab = (t) => { const d = document.createElement('div'); d.className = 'lab'; d.textContent = t; box.append(d); };
-  const chips = () => { const c = document.createElement('div'); c.className = 'chips'; for (const t of FIND_CHIPS) { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.onclick = () => { $('findQ').value = t; findShow(); $('findQ').blur(); }; c.append(b); } box.append(c); };
-  if (!q) { lab('よくある困りごと・やりたいこと'); chips(); return; }
+  const qaBody = (it) => {                         // the answer and what to press
+    const d = document.createElement('div'), a = document.createElement('div'); a.className = 'an'; a.textContent = it.desc; d.append(a);
+    const row = document.createElement('div'); row.className = 'row';
+    const btn = (t, f) => { const x = document.createElement('button'); x.type = 'button'; x.className = 'btn small'; x.textContent = t; x.onclick = f; row.append(x); };
+    for (const [e, t] of it.go) { const v = e.matches('.sw, .chk') ? findNow(e) : ''; btn(`「${t}」へ移動${v ? ` (いま: ${v})` : ''}`, () => findGo({ el: e })); }
+    for (const k of it.qm) { const n = MODES[k].name.replace(/\s*\(試験中\)/, ''); if (k === S.mode) { const p = document.createElement('span'); p.className = 'pl'; p.textContent = `いま: ${n}`; row.append(p); } else btn(`${n} に切り替える`, () => findGo({ el: $('mode').closest('.ctl') }, k)); }
+    if (row.childElementCount) d.append(row); return d;
+  };
+  const home = () => {                              // nothing typed: the questions by group
+    FIND_CATS.forEach((c, i) => {
+      const g = document.createElement('details'); g.className = 'findCat'; g.open = i === 0; const h = document.createElement('summary'), qs = findList.filter((x) => x.qa && x.c === i); h.textContent = `${c} (${qs.length})`; g.append(h);
+      for (const it of qs) { const x = document.createElement('details'); x.className = 'findQa'; const m = document.createElement('summary'); m.textContent = it.title; x.append(m, qaBody(it)); g.append(x); }
+      box.append(g);
+    });
+  };
+  if (!q) { lab('よくある質問 (押すと答えが出ます)'); home(); return; }
   const r = findRun(q);
-  if (!r.length) { lab(`「${q}」に合う設定は見つかりませんでした。短い言葉にするか、下から選んでください。`); chips(); return; }
+  if (!r.length) { lab(`「${q}」に合う設定は見つかりませんでした。短い言葉にするか、下から選んでください。`); home(); return; }
   lab(`${r.length}${r.length === 40 ? ' 件以上' : ' 件'}`);
   for (const it of r) {
     const d = document.createElement('div'); d.className = 'findIt';
-    const b = document.createElement('b'); b.textContent = it.title; const p = document.createElement('div'); p.className = 'pl'; p.textContent = it.place; d.append(b, p);
+    const b = document.createElement('b'); b.textContent = (it.qa ? 'Q. ' : '') + it.title; const p = document.createElement('div'); p.className = 'pl'; p.textContent = it.place; d.append(b, p);
+    if (it.qa) { d.classList.add('isQa'); d.append(qaBody(it)); box.append(d); continue; }
     { const v = it.slider || it.modes ? '' : findNow(it.el); if (v) { const n = document.createElement('div'); n.className = 'now'; n.textContent = 'いま: ' + v; d.append(n); } }
     let ds = null; if (it.desc) { ds = document.createElement('div'); ds.className = 'ds'; ds.textContent = it.desc; d.append(ds); }
     const row = document.createElement('div'); row.className = 'row';
@@ -15139,7 +15187,7 @@ function findOpen() {
   if (!$('find').hidden) return;
   findList = findBuild(); $('findQ').value = ''; $('find').hidden = false; document.documentElement.style.overflow = 'hidden';
   try { history.pushState({ find: 1 }, '', location.href); } catch (e) { /* ignore */ }   // the phone's back button closes it
-  findShow(); $('findQ').focus();
+  findShow(); if (PM_MQ.matches) $('findX').focus({ preventScroll: true }); else $('findQ').focus();   // (on a phone the keyboard would cover the questions)
 }
 function findHide() { $('find').hidden = true; document.documentElement.style.overflow = $('np').hidden ? '' : 'hidden'; findList = []; }
 async function findClose() {                       // and its place in the history, before anything else is opened
