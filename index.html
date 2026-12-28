@@ -961,12 +961,14 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       <select id="expFmt">
         <option value="flac16">FLAC 16bit (4 分で約 25 MB)</option>
         <option value="flac24">FLAC 24bit (4 分で約 45 MB)</option>
+        <option value="aac">AAC (4 分で約 8 MB)</option>
         <option value="wav24">WAV 24bit (4 分で約 70 MB)</option>
       </select></div>
     <div class="row"><button class="btn" id="expOne" type="button">いまの曲を書き出す</button><button class="btn" id="expAll" type="button">再生待ちの曲をすべて</button><button class="btn" id="expStop" type="button" hidden>中止</button></div>
     <div class="hint" id="expTxt" role="status"></div>
     <details class="more"><summary>書き出しについて</summary>
       <div class="hint">書き出した曲を ExoSpace で再生すると、空間処理が二重に掛かります。ほかのプレーヤーで聴くか、BYPASS で再生してください。
+      AAC は容量が小さいかわりに、音がわずかに変わります。ブラウザに入っている変換機能を使うので、使えない機種もあります。
       モードや設定を変えたら、書き出し直しが必要です。30 分を超える曲は書き出せません。終わるまで、この画面を開いたままにしてください。「すべて」では、保存先のフォルダーを選べるブラウザなら最初に 1 回選びます。選べないブラウザでは 1 曲ずつダウンロードするので、「複数のファイルのダウンロード」の許可を求められることがあります。</div>
     </details>
   </section>
@@ -13034,23 +13036,63 @@ const EXPORT_TAIL = `
     const d = new DataView(new ArrayBuffer(44)), t = (o, x) => { for (let i = 0; i < 4; i++) d.setUint8(o + i, x.charCodeAt(i)); };
     t(0, 'RIFF'); d.setUint32(4, 36 + bytes, true); t(8, 'WAVE'); t(12, 'fmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 2, true); d.setUint32(24, fs, true); d.setUint32(28, fs * 6, true); d.setUint16(32, 6, true); d.setUint16(34, 24, true); t(36, 'data'); d.setUint32(40, bytes, true); return d.buffer;
   }
-  self.onmessage = (ev) => {
+  // M4A: AAC frames from the browser's own encoder (WebCodecs) in a small MP4 file, with the tags and the cover
+  function m4a(fr, fs, br, asc, tags, pic) {
+    const enc = new TextEncoder(), cat = (a) => { const o = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let p = 0; for (const x of a) { o.set(x, p); p += x.length; } return o; };
+    const u32 = (...v) => { const o = new Uint8Array(v.length * 4), d = new DataView(o.buffer); v.forEach((x, i) => d.setUint32(i * 4, x)); return o; }, u16 = (...v) => { const o = new Uint8Array(v.length * 2), d = new DataView(o.buffer); v.forEach((x, i) => d.setUint16(i * 2, x)); return o; };
+    const box = (t, ...c) => { const b = cat(c), ty = new Uint8Array(4); for (let i = 0; i < 4; i++) ty[i] = t.charCodeAt(i); return cat([u32(b.length + 8), ty, b]); }, z = (n) => new Uint8Array(n);
+    const n = fr.length, dur = n * 1024, C = 43, nc = Math.ceil(n / C), mat = u32(65536, 0, 0, 0, 65536, 0, 0, 0, 0x40000000), size = fr.reduce((a, x) => a + x.length, 0);
+    const desc = (t, b) => cat([new Uint8Array([t, 128, 128, 128, b.length]), b]);
+    const es = desc(3, cat([u16(0), new Uint8Array([0]), desc(4, cat([new Uint8Array([64, 21, 0, 0, 0]), u32(br, br), desc(5, asc)])), desc(6, new Uint8Array([2]))]));
+    const it = (k, ty, b) => box(k, box('data', u32(ty, 0), b)), G = (k) => { const t = tags.find((x) => x.startsWith(k + '=')); return t ? t.slice(k.length + 1) : ''; }, il = [], c9 = String.fromCharCode(169);
+    for (const [k, t] of [[c9 + 'nam', 'TITLE'], [c9 + 'ART', 'ARTIST'], [c9 + 'alb', 'ALBUM'], ['aART', 'ALBUMARTIST'], [c9 + 'day', 'DATE'], [c9 + 'cmt', 'COMMENT']]) if (G(t)) il.push(it(k, 1, enc.encode(G(t))));
+    if (+G('TRACKNUMBER')) il.push(it('trkn', 0, u16(0, +G('TRACKNUMBER'), 0, 0))); if (+G('DISCNUMBER')) il.push(it('disk', 0, u16(0, +G('DISCNUMBER'), 0)));
+    if (pic && /jpeg|png/.test(pic.type)) il.push(it('covr', /png/.test(pic.type) ? 14 : 13, pic.b));
+    const last = n - (nc - 1) * C, stsc = last === C || nc === 1 ? u32(0, 1, 1, last === C ? C : last, 1) : u32(0, 2, 1, C, 1, nc, last, 1);
+    const moov = (base) => {
+      const off = []; let p = base; for (let i = 0; i < n; i++) { if (i % C === 0) off.push(p); p += fr[i].length; }
+      const stbl = box('stbl', box('stsd', u32(0, 1), box('mp4a', z(6), u16(1), z(8), u16(2, 16, 0, 0), u32(fs * 65536), box('esds', u32(0), es))), box('stts', u32(0, 1, n, 1024)), box('stsc', stsc), box('stsz', u32(0, 0, n), u32(...fr.map((x) => x.length))), box('stco', u32(0, nc), u32(...off)));
+      const hd = (a, b) => box('hdlr', u32(0, 0), enc.encode(a), b ? enc.encode(b) : z(4), z(8), z(1));
+      return box('moov', box('mvhd', u32(0, 0, 0, fs, dur, 65536), u16(256), z(10), mat, z(24), u32(2)),
+        box('trak', box('tkhd', u32(7, 0, 0, 1, 0, dur), z(8), u16(0, 0, 256, 0), mat, u32(0, 0)), box('mdia', box('mdhd', u32(0, 0, 0, fs, dur), u16(0x55C4, 0)), hd('soun'), box('minf', box('smhd', z(8)), box('dinf', box('dref', u32(0, 1), box('url ', u32(1)))), stbl))),
+        box('udta', box('meta', u32(0), hd('mdir', 'appl'), box('ilst', ...il))));
+    };
+    const ft = box('ftyp', enc.encode('M4A '), u32(0), enc.encode('M4A mp42isom')), h = ft.length + moov(0).length + 8;
+    return [ft, moov(h), u32(size + 8), enc.encode('mdat'), ...fr];
+  }
+  self.onmessage = async (ev) => {
     try {
-      const m = ev.data, fs = sampleRate, P = new aheadCls({ processorOptions: { up: 1 } }), wav = m.fmt === 'wav24', bps = m.fmt === 'flac16' ? 16 : 24, G = 2 ** (bps - 1), top = G - 1, tl = new Float32Array(128), tr = new Float32Array(128);
+      const m = ev.data, fs = sampleRate, P = new aheadCls({ processorOptions: { up: 1 } }), aac = m.fmt === 'aac', wav = m.fmt === 'wav24', bps = m.fmt === 'flac16' ? 16 : 24, G = 2 ** (bps - 1), top = G - 1, tl = new Float32Array(128), tr = new Float32Array(128);
       for (const k of m.set) P.port.onmessage({ data: k });
       for (let i = Math.ceil(2 * fs / 128); i > 0; i--) P.process([[]], [[tl, tr]]);      // the settings settle before the first note
       P.port.onmessage({ data: { type: 'trk', id: 1, L: m.L, R: m.R } }); P.port.onmessage({ data: { type: 'tctl', id: 1, play: true, pos: 0 } });
-      const len = m.L.length, max = len + 4 * fs, parts = [], l = new Float64Array(BS), r = new Float64Array(BS); let done = 0, no = 0, told = 0;
+      const len = m.L.length, max = len + 4 * fs, parts = [], l = new Float64Array(BS), r = new Float64Array(BS); let done = 0, no = 0, told = 0, A = null, asc = null, bad = null;
+      if (aac) {
+        A = new AudioEncoder({ output: (c, i) => { const u = new Uint8Array(c.byteLength); c.copyTo(u); parts.push(u); const d = i && i.decoderConfig && i.decoderConfig.description; if (d && !asc) asc = ArrayBuffer.isView(d) ? new Uint8Array(d.buffer, d.byteOffset, d.byteLength).slice() : new Uint8Array(d).slice(); }, error: (e) => { bad = e; } });
+        A.configure(m.aac);
+      }
       for (;;) {
         let pk = 0;
         for (let i = 0; i < BS; i += 128) { P.process([[]], [[tl, tr]]); for (let k = 0; k < 128; k++) { l[i + k] = tl[k]; r[i + k] = tr[k]; pk = Math.max(pk, Math.abs(tl[k]), Math.abs(tr[k])); } }
+        if (aac) {
+          const f = new Float32Array(BS * 2); f.set(l); f.set(r, BS);
+          const d = new AudioData({ format: 'f32-planar', sampleRate: fs, numberOfFrames: BS, numberOfChannels: 2, timestamp: Math.round(done / fs * 1e6), data: f }); if (!bad) A.encode(d); d.close();
+          while (!bad && A.encodeQueueSize > 16) await new Promise((k) => setTimeout(k, 2));
+          if (bad) throw bad;
+        } else {
         const dz = bps === 16 && pk > 0;            // 16 bit: triangular dither
         for (let i = 0; i < BS; i++) { const a = dz ? Math.random() - Math.random() : 0, b = dz ? Math.random() - Math.random() : 0; l[i] = Math.max(-G, Math.min(top, Math.round(l[i] * G + a))); r[i] = Math.max(-G, Math.min(top, Math.round(r[i] * G + b))); }
         if (wav) { const u = new Uint8Array(BS * 6); for (let i = 0, o = 0; i < BS; i++) for (const v of [l[i], r[i]]) { u[o++] = v; u[o++] = v >> 8; u[o++] = v >> 16; } parts.push(u); }
         else parts.push(frame(l, r, BS, no, fs, bps));
+        }
         no++; done += BS;
         if (done - told > fs * 4) { told = done; self.postMessage({ type: 'p', p: Math.min(1, done / len) }); }
         if (done >= max || (done >= len && pk < 1e-4)) break;   // the song, then its reverberation (to -80 dB, 4 s at most)
+      }
+      if (aac) {
+        await A.flush(); if (bad) throw bad; A.close(); if (!parts.length) throw new Error('AAC に変換できませんでした');
+        if (!asc) { const k = [96000, 88200, 64000, 48000, 44100, 32000].indexOf(fs); asc = new Uint8Array([16 | k >> 1, (k & 1) << 7 | 16]); }
+        self.postMessage({ type: 'ok', blob: new Blob(m4a(parts, fs, m.aac.bitrate, asc, m.tags, m.pic), { type: 'audio/mp4' }), sec: done / fs }); return;
       }
       const head = wav ? wavHead(fs, done * 6) : flacHead(fs, bps, done, m.tags, m.pic);
       self.postMessage({ type: 'ok', blob: new Blob([head, ...parts], { type: wav ? 'audio/wav' : 'audio/flac' }), sec: done / fs });
@@ -13061,6 +13103,16 @@ let expBusy = null;
 const expSay = (t) => { $('expTxt').textContent = t; };
 const expSafe = (t) => t.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').replace(/\s+/g, ' ').trim().slice(0, 150);
 function expMode() { return S.allOff || S.bypass || !S.spatialOn ? '空間処理なし' : (MODES[S.mode] ? MODES[S.mode].name : S.mode).replace(/\s*\(試験中\)/, ''); }
+async function aacCfg(fs) {                        // the best AAC this browser can make at this rate, or null (Windows stops at 192 kbps)
+  if (typeof AudioEncoder === 'undefined') return null;
+  for (const bitrate of [256000, 192000, 160000, 128000]) { const c = { codec: 'mp4a.40.2', sampleRate: fs, numberOfChannels: 2, bitrate }; try { if ((await AudioEncoder.isConfigSupported(c)).supported) return c; } catch (e) { /* the next */ } }
+  return null;
+}
+aacCfg(48000).then((c) => {
+  const o = $('expFmt').querySelector('[value="aac"]');
+  if (c) o.textContent = `AAC ${c.bitrate / 1000}kbps (4 分で約 ${Math.round(c.bitrate * 240 / 8e6)} MB)`;
+  else { o.textContent = 'AAC (このブラウザでは使えません)'; o.disabled = true; if ($('expFmt').value === 'aac') $('expFmt').value = 'flac16'; }
+});
 async function expSong(q, set, mn, job, say) {      // one song -> { blob, name }
   let blob, title = q.name || '曲', tags = [], pic = null, name;
   if (q.id !== undefined) {
@@ -13075,15 +13127,16 @@ async function expSong(q, set, mn, job, say) {      // one song -> { blob, name 
   const B = engFs(), ab = await new OfflineAudioContext(2, 1, B).decodeAudioData(await blob.arrayBuffer());
   if (job.stop) return null;
   if (ab.length > 30 * 60 * B) throw new Error('30 分を超える曲は書き出せません');
-  const L = ab.getChannelData(0).slice(), R = (ab.numberOfChannels > 1 ? ab.getChannelData(1) : ab.getChannelData(0)).slice(), fmt = $('expFmt').value;
+  const L = ab.getChannelData(0).slice(), R = (ab.numberOfChannels > 1 ? ab.getChannelData(1) : ab.getChannelData(0)).slice(), fmt = $('expFmt').value, aac = fmt === 'aac' ? await aacCfg(B) : null;
+  if (fmt === 'aac' && !aac) throw new Error(`このブラウザは ${B / 1000} kHz の AAC を作れません`);
   const u = URL.createObjectURL(new Blob([AHEAD_HEAD(B), $('dsp').textContent, '\n', WORKLET_TAIL, EXPORT_TAIL], { type: 'application/javascript' })), w = job.w = new Worker(u);
   try {
     const res = await new Promise((ok, ng) => {
       job.end = () => ok(null); w.onerror = (e) => ng(new Error(e.message || '計算できませんでした'));
       w.onmessage = (ev) => { const m = ev.data; if (m.type === 'p') say(`空間処理中… ${Math.round(m.p * 100)}%`); else if (m.type === 'ok') ok(m); else if (m.type === 'err') ng(new Error(m.e)); };
-      w.postMessage({ set, L, R, fmt, tags, pic }, [L.buffer, R.buffer]);
+      w.postMessage({ set, L, R, fmt, tags, pic, aac }, [L.buffer, R.buffer]);
     });
-    return res && { blob: res.blob, name: expSafe(`${name} [ExoSpace ${mn}]`) + (fmt === 'wav24' ? '.wav' : '.flac') };
+    return res && { blob: res.blob, name: expSafe(`${name} [ExoSpace ${mn}]`) + (fmt === 'wav24' ? '.wav' : aac ? '.m4a' : '.flac') };
   } finally { w.terminate(); URL.revokeObjectURL(u); job.w = null; }
 }
 async function expRun(list, many) {
