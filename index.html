@@ -320,8 +320,16 @@ body.pm #libSec.is-empty #libImport { display: flex; margin: 10px 0 4px; }
 .findBar { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
 .findBar span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pmFind { display: grid; place-items: center; align-content: center; gap: 1px; width: 40px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: inherit; font: inherit; font-size: 10px; line-height: 1.1; padding: 0; cursor: pointer; }
-@media (max-width: 999px) { .pmBar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; } body:not(.pm-set) .findBar, body.pm-fx .findBar, body.pm-pre .findBar { display: none; } .findBar { margin: -10px 0 6px; } .pmSeg { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.05fr) minmax(0, 1.15fr) minmax(0, 1.2fr); } .pmSeg #pmPre { font-size: 10.5px; letter-spacing: -0.05em; padding: 2px 1px; } }
-@media (min-width: 1000px) { .findBar { width: auto; flex: 1 1 300px; max-width: 460px; min-height: 40px; align-self: center; } }
+.hTop { display: contents; } .hdFind { display: none; }
+@media (max-width: 999px) {                        /* phones: top right of the screen - beside the title, and at the end of the pinned tabs once the title has gone */
+  .findBar { display: none; } .hTop { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .hdFind { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: inherit; font: inherit; font-size: 13px; cursor: pointer; margin-block: -8px; }
+  .pmBar:not(.pinned) .pmFind { display: none; }
+  .pmBar.pinned { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+  .pmSeg { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.05fr) minmax(0, 1.15fr) minmax(0, 1.2fr); }
+}
+@media (max-width: 470px) { .pmBar #pmPre { font-size: 10.5px; letter-spacing: -0.05em; padding: 2px 1px; } }
+@media (min-width: 1000px) { .findBar { width: auto; flex: 0 1 340px; min-height: 40px; align-self: center; order: 3; } header .hdr-r { margin-left: auto; } }
 .find { position: fixed; inset: 0; z-index: 70; background: rgba(0, 0, 0, .45); display: flex; justify-content: center; align-items: flex-start; }
 .findIn { background: var(--surface); color: var(--ink); width: 100%; max-width: 640px; height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); padding: calc(10px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px)); }
 @media (min-width: 700px) { .find { padding: 6vh 16px; } .findIn { height: auto; max-height: 86vh; border-radius: 16px; } }
@@ -421,7 +429,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
 
 <div class="app">
   <header>
-    <h1>ExoSpace Mobile</h1>
+    <div class="hTop"><h1>ExoSpace Mobile</h1><button type="button" class="hdFind" id="hdFind" aria-label="設定をさがす" aria-haspopup="dialog"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20"/></svg>さがす</button></div>
     <div class="pmBar" id="pmBar"><div class="pmSeg" id="pmSeg" role="group" aria-label="画面"><button type="button" id="pmPlayer" aria-pressed="false"><span class="ic">♪ </span>プレイヤー</button><button type="button" id="pmSettings" aria-pressed="true"><span class="ic">⚙ </span>音の設定</button><button type="button" id="pmFx" aria-pressed="false"><span class="ic">✨ </span><span id="pmFxT">エフェクト</span></button><button type="button" id="pmPre" aria-pressed="false"><span class="ic">★ </span><span id="pmPreT">プリセット・​背景</span></button></div><button type="button" class="pmFind" id="pmFind" aria-label="設定をさがす" aria-haspopup="dialog"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20"/></svg>さがす</button></div>
     <button type="button" class="findBar" id="findBar" aria-haspopup="dialog"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20"/></svg><span>設定をさがす (例: 途切れる、声が近い)</span></button>
     <div class="hdr-r"><div class="status num" id="status">未起動</div><button type="button" class="applink" id="homeAdd" hidden>ホーム画面に追加</button><a class="applink" id="asmrLink" href="./asmr.html">ExoSpace ASMR へ →</a></div>
@@ -15138,7 +15146,7 @@ async function findGo(it, mode) {
   for (const x of document.querySelectorAll('.foundHere')) x.classList.remove('foundHere');
   el.classList.add('foundHere'); clearTimeout(foundT); foundT = setTimeout(() => el.classList.remove('foundHere'), 3500);
 }
-$('findBar').onclick = $('pmFind').onclick = findOpen; $('findX').onclick = () => findClose();
+$('findBar').onclick = $('pmFind').onclick = $('hdFind').onclick = findOpen; $('findX').onclick = () => findClose();
 $('find').addEventListener('click', (ev) => { if (ev.target === $('find')) findClose(); });
 $('findQ').addEventListener('input', findShow); $('findQ').addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.isComposing) $('findQ').blur(); });
 document.addEventListener('keydown', (ev) => {
