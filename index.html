@@ -345,6 +345,20 @@ body.pm #libSec.is-empty #libImport { display: flex; margin: 10px 0 4px; }
 .menuIn hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; }
 .menuIt { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 14px; width: 100%; min-height: 50px; padding: 6px 16px 6px 20px; border: 0; background: none; color: inherit; font: inherit; font-size: 15px; text-align: left; text-decoration: none; cursor: pointer; }
 .menuIt svg { width: 22px; height: 22px; } .menuIt .v { color: var(--muted); font-size: 13px; max-width: 118px; text-align: right; overflow-wrap: anywhere; line-height: 1.3; } .menuIt:active { background: var(--bg); }
+.menuSw { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px 16px 8px 20px; font-size: 14px; } .menuSw small { display: block; color: var(--muted); font-size: 12px; line-height: 1.4; }
+/* …or always there: a narrow strip of the same places at the left (phones, 「メニューを常に表示」) */
+.rail { display: none; }
+@media (max-width: 999px) {
+  body.rail-on { padding-left: calc(68px + env(safe-area-inset-left, 0px)); }
+  body.rail-on .rail { display: block; position: fixed; left: 0; top: 0; bottom: calc(var(--miniH, 64px) - 1px); z-index: 35; width: calc(56px + env(safe-area-inset-left, 0px)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
+    background: var(--surface); border-right: 1px solid var(--line); padding: calc(4px + env(safe-area-inset-top, 0px)) 0 4px env(safe-area-inset-left, 0px); }
+  .rail::-webkit-scrollbar { display: none; }
+  .rail button { position: relative; display: grid; justify-items: center; align-content: center; gap: 3px; width: 100%; min-height: 50px; padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; font-size: 10px; line-height: 1.1; letter-spacing: -.03em; white-space: nowrap; cursor: pointer; }
+  .rail svg { width: 21px; height: 21px; } .rail button:active { background: var(--bg); } .rail button.now { background: var(--bg); font-weight: 700; }
+  .rail button.lit::after { content: ""; position: absolute; top: 6px; right: 12px; width: 7px; height: 7px; border-radius: 50%; background: var(--wall); }
+  body.rail-on.pm #libSec:not(.is-empty) #libTabs .pmOnly { display: none; }   /* (曲を追加 is in the strip: the tabs keep to two rows) */
+  body.rail-on .hdMenu, body.rail-on .pmBar .pmFind { display: none; } body.rail-on .pmBar.pinned { display: block; }
+}
 @media (prefers-reduced-motion: no-preference) { .menu:not([hidden]) .menuIn { animation: menuIn .18s ease-out; } @keyframes menuIn { from { transform: translateX(-100%); } } }
 .find { position: fixed; inset: 0; z-index: 70; background: rgba(0, 0, 0, .45); display: flex; justify-content: center; align-items: flex-start; }
 .findIn { background: var(--surface); color: var(--ink); width: 100%; max-width: 640px; height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); padding: calc(10px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px)); }
@@ -1089,6 +1103,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   <p class="foot copy" id="copy">© 麺屋おあしす / ExoSpace. All Rights Reserved. 個人での視聴利用に限り無料でお使いいただけます。コード・画面・音響処理の無断複製、改変、再配布、商用利用を禁じます。</p>
 </div>
 
+<nav class="rail" id="rail" aria-label="メニュー"></nav>
 <div class="menu" id="menu" hidden><div class="menuIn" id="menuIn" role="dialog" aria-modal="true" aria-label="メニュー"></div></div>
 <div class="find" id="find" hidden><div class="findIn" role="dialog" aria-modal="true" aria-label="設定をさがす">
   <div class="findTop"><div class="findQw"><input type="search" id="findQ" placeholder="名前や困りごとを入れる" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="さがす言葉"><button class="findClr" id="findClr" type="button" aria-label="入れた言葉を消す" hidden>✕</button></div><button class="btn" id="findX" type="button">閉じる</button></div>
@@ -15246,21 +15261,21 @@ document.addEventListener('keydown', (ev) => {
 }, true);
 
 // ---- the menu from the side (phones): ☰ at the top left --------------------------------------------------------------------------
-// [icon, name, what is set now (or nothing), what to do]; null = a line
+// [icon, name, what is set now (or nothing), what to do, the short name in the strip, is it in use / is it this tab]; null = a line
 const MENU = [
-  ['M12 5v14M5 12h14', '曲を追加', null, () => { pmTab('player'); ($('libSec').classList.contains('is-empty') ? $('libImport').scrollIntoView({ block: 'center' }) : $('pmAdd').onclick()); }],
-  ['M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20', '設定をさがす・よくある質問', null, () => findOpen()],
+  ['M12 5v14M5 12h14', '曲を追加', null, () => { pmTab('player'); ($('libSec').classList.contains('is-empty') ? $('libImport').scrollIntoView({ block: 'center' }) : $('pmAdd').onclick()); }, '曲を追加'],
+  ['M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20', '設定をさがす・よくある質問', null, () => findOpen(), 'さがす'],
   null,
-  ['M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12', '空間モード', () => (S.allOff ? '一括オフ中' : S.bypass ? '原音' : MODES[S.mode].name.replace(/\s*\(試験中\)/, '')), () => findGo({ el: $('mode').closest('.ctl') })],
-  ['M6 4v6M6 14v6M12 4v2M12 10v10M18 4v9M18 17v3M4 12h4M10 8h4M16 15h4', 'EQ・HRTF', () => ($('eqOn').getAttribute('aria-pressed') === 'true' ? 'EQ オン' : 'EQ オフ'), () => findGo({ el: $('postSec') })],
-  ['M12 4l1.8 5.2L19 11l-5.2 1.8L12 18l-1.8-5.2L5 11l5.2-1.8zM19 17v4M17 19h4', 'エフェクト', () => { const f = S.allOff ? [] : fxActive().map((a) => ({ 真空: '真空管' })[a[0]] || a[0]); return f.length ? f.join('・') : 'オフ'; }, () => pmTab('fx')],
+  ['M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12', '空間モード', () => (S.allOff ? '一括オフ中' : S.bypass ? '原音' : MODES[S.mode].name.replace(/\s*\(試験中\)/, '')), () => findGo({ el: $('mode').closest('.ctl') }), 'モード'],
+  ['M6 4v6M6 14v6M12 4v2M12 10v10M18 4v9M18 17v3M4 12h4M10 8h4M16 15h4', 'EQ・HRTF', () => ($('eqOn').getAttribute('aria-pressed') === 'true' ? 'EQ オン' : 'EQ オフ'), () => findGo({ el: $('postSec') }), 'EQ', () => $('eqOn').getAttribute('aria-pressed') === 'true'],
+  ['M12 4l1.8 5.2L19 11l-5.2 1.8L12 18l-1.8-5.2L5 11l5.2-1.8zM19 17v4M17 19h4', 'エフェクト', () => { const f = S.allOff ? [] : fxActive().map((a) => ({ 真空: '真空管' })[a[0]] || a[0]); return f.length ? f.join('・') : 'オフ'; }, () => pmTab('fx'), 'エフェクト', () => !S.allOff && fxActive().length > 0, 'pm-fx'],
   null,
-  ['M4 6h10M4 12h7M4 18h5M15 12v8l6-4z', '再生設定', null, () => findGo({ el: $('playCfgSec') })],
-  ['M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14', '曲の書き出し', null, () => findGo({ el: $('expSec') })],
+  ['M4 6h10M4 12h7M4 18h5M15 12v8l6-4z', '再生設定', null, () => findGo({ el: $('playCfgSec') }), '再生設定'],
+  ['M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14', '曲の書き出し', null, () => findGo({ el: $('expSec') }), '書き出し'],
   null,
-  ['M12 4l2.5 5.2 5.5.8-4 4 1 5.6-5-2.7-5 2.7 1-5.6-4-4 5.5-.8z', 'マイプリセット', null, () => pmTab('pre')],
-  ['M12 4a8 8 0 1 0 0 16c1.5 0 2-1 1.6-2.2-.5-1.4.4-2.8 1.9-2.8H18a2 2 0 0 0 2-2.2C19.600 7.800 16.200 4 12 4zM8 11h.01M11 8h.01M15 8.500h.01', '背景・表示の色', null, () => findGo({ el: $('colorSec') })],
-  ['M8 4v13M4.500 7.500 8 4l3.500 3.500M16 20V7M12.500 16.500 16 20l3.500-3.500', '設定の保存・引っ越し', null, () => findGo({ el: $('cfgSave') })],
+  ['M12 4l2.5 5.2 5.5.8-4 4 1 5.6-5-2.7-5 2.7 1-5.6-4-4 5.5-.8z', 'マイプリセット', null, () => pmTab('pre'), 'プリセット', null, 'pm-pre'],
+  ['M12 4a8 8 0 1 0 0 16c1.5 0 2-1 1.6-2.2-.5-1.4.4-2.8 1.9-2.8H18a2 2 0 0 0 2-2.2C19.600 7.800 16.200 4 12 4zM8 11h.01M11 8h.01M15 8.500h.01', '背景・表示の色', null, () => findGo({ el: $('colorSec') }), '背景'],
+  ['M8 4v13M4.500 7.500 8 4l3.500 3.500M16 20V7M12.500 16.500 16 20l3.500-3.500', '設定の保存・引っ越し', null, () => findGo({ el: $('cfgSave') }), '設定保存'],
   null,
   ['M5 12h13M13 7l5 5-5 5', 'ExoSpace ASMR へ', null, () => { location.href = $('asmrLink').href; }],
 ];
@@ -15276,6 +15291,8 @@ function menuOpen() {
     if (it[2]) { const v = document.createElement('span'); v.className = 'v'; v.textContent = it[2](); b.append(v); }
     b.onclick = async () => { await menuClose(); it[3](); }; box.append(b);
   }
+  { const w = document.createElement('div'); w.className = 'menuSw'; w.innerHTML = '<span>メニューを常に表示<small>左の端に、細い帯でいつも出しておきます。</small></span><button type="button" class="tog" id="railOn" aria-label="メニューを常に表示"></button>';
+    const t = w.querySelector('button'); t.setAttribute('aria-pressed', String(!!S.menuRail)); t.onclick = () => { S.menuRail = !S.menuRail; save(); t.setAttribute('aria-pressed', String(S.menuRail)); railUi(); }; box.append(document.createElement('hr'), w); }
   $('menu').hidden = false; box.scrollTop = 0; document.documentElement.style.overflow = 'hidden';
   try { history.pushState({ menu: 1 }, '', location.href); } catch (e) { /* ignore */ }   // the phone's back button closes it
   x.focus({ preventScroll: true });
@@ -15286,6 +15303,20 @@ async function menuClose() {                       // and its place in the histo
   if (history.state && history.state.menu) await new Promise((ok) => { const t = setTimeout(() => { findWait = null; ok(); }, 400); findWait = () => { clearTimeout(t); findWait = null; ok(); }; try { history.back(); } catch (e) { findWait(); } });
 }
 $('hdMenu').onclick = $('pmMenu').onclick = menuOpen;
+// the strip: the same places, one tap each; a dot = in use (EQ, effects)
+const railBtns = [];
+for (const it of [['M4 7h16M4 12h16M4 17h16', 'メニュー', null, menuOpen, 'メニュー'], ...MENU]) {
+  if (!it || !it[4]) continue;
+  const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', it[1]);
+  b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="${it[0]}"/></svg>`;
+  const n = document.createElement('span'); n.textContent = it[4]; b.append(n); b.onclick = () => it[3](); $('rail').append(b); railBtns.push([b, it[5], it[6]]);
+}
+function railUi() {
+  document.body.classList.toggle('rail-on', !!S.menuRail); if (!S.menuRail) return;
+  for (const [b, lit, cls] of railBtns) { b.classList.toggle('lit', !!(lit && lit())); b.classList.toggle('now', !!cls && document.body.classList.contains(cls)); }
+}
+document.body.classList.toggle('rail-on', !!S.menuRail);   // (the dots need the effects' part of this script, which comes later)
+setTimeout(railUi, 0); setInterval(railUi, 400);
 $('menu').addEventListener('click', (ev) => { if (ev.target === $('menu')) menuClose(); });
 document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !$('menu').hidden) menuClose(); });
 PM_MQ.addEventListener && PM_MQ.addEventListener('change', () => { if (!PM_MQ.matches) menuClose(); });
@@ -16417,7 +16448,7 @@ $('pcFile').onchange = async (ev) => {
 // Kept under LS + '-presets', so the settings file takes them along. The HRTF file and the head size are the listener's
 // own and stay shared; what belongs to this screen or this device (layout, PC devices, upsampling) is never switched.
 const LS_PRESETS = LS + '-presets';
-const PRESET_SKIP = new Set(['anc_on', 'anc_db', 'anc_hz', 'loud_on', 'loud_db', 'playerMode', 'pmFx', 'pmPre', 'gapless', 'aheadOn', 'expFmt', 'shufNoRepeat', 'prevRestartSec', 'resumePos', 'bgPlay', 'themeBg', 'allOff', 'libClosed', 'easyClosed', 'lockFx', 'bypass', 'upsample', 'outBuf', 'pc_in', 'pc_out', 'protoOk', 'room_rt',
+const PRESET_SKIP = new Set(['menuRail', 'anc_on', 'anc_db', 'anc_hz', 'loud_on', 'loud_db', 'playerMode', 'pmFx', 'pmPre', 'gapless', 'aheadOn', 'expFmt', 'shufNoRepeat', 'prevRestartSec', 'resumePos', 'bgPlay', 'themeBg', 'allOff', 'libClosed', 'easyClosed', 'lockFx', 'bypass', 'upsample', 'outBuf', 'pc_in', 'pc_out', 'protoOk', 'room_rt',
   'cer15', 'roomPc4', 'hrName', 'head_a', 'headOn', '_hrEars']);
 let presets = { active: '', items: [] };
 try { const p = JSON.parse(localStorage.getItem(LS_PRESETS) || 'null'); if (p && Array.isArray(p.items)) presets = { active: p.active || '', items: p.items.filter((x) => x && x.id && x.s) }; } catch (e) { /* none */ }
