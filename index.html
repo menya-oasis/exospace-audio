@@ -541,6 +541,79 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
 .seg3 button[aria-pressed=true] { background: var(--on); color: var(--on-ink); }
 .seg3.seg-n { grid-auto-flow: column; grid-auto-columns: 1fr; grid-template-columns: none; }
 .seg3.seg-n button { padding: 0 2px; }
+/* ---- かんたん画面 (S.easyUi、スマホ): 曲・聴く・音 の3つだけ。色は曲のジャケットから ---- */
+body.cx.nv { padding: 0 max(18px, env(safe-area-inset-right, 0px)) calc(100px + env(safe-area-inset-bottom, 0px)) max(18px, env(safe-area-inset-left, 0px)); transition: background .6s; font-size: 15px; }
+body.cx .app, body.cx .nvTop { max-width: 600px; }
+body.cx :is(.nvBar, .mini, .nvTools, #nvHd, #nvStat, #tipSec, .rail, .toTop, .nvM, .foot, .nvNp) { display: none !important; }
+body.cx .group { border: 0; background: none; padding: 0; border-radius: 0; } body.cx .app { gap: 26px; }
+body.cx button, body.cx select, body.cx input { font-family: inherit; }
+/* 下の帯: 真ん中がいつも「今の曲」。聴く画面では送り・戻しに変わる */
+.cxBar { position: fixed; z-index: 55; left: max(10px, env(safe-area-inset-left, 0px)); right: max(10px, env(safe-area-inset-right, 0px)); bottom: calc(10px + env(safe-area-inset-bottom, 0px)); max-width: 580px; margin: 0 auto; height: 70px; display: grid; grid-template-columns: 70px minmax(0, 1fr) 70px; align-items: stretch; border-radius: 24px; background: color-mix(in srgb, var(--ink) 11%, var(--bg)); box-shadow: 0 8px 28px rgba(0, 0, 0, .34); overflow: hidden; }
+.cxBar > button { display: grid; justify-items: center; align-content: center; gap: 4px; border: 0; background: none; color: var(--muted); font-size: 13px; line-height: 1; cursor: pointer; padding: 0; } .cxBar svg { width: 25px; height: 25px; }
+.cxBar > button[aria-current="page"] { color: var(--wall); font-weight: 700; }
+.cxMid { position: relative; display: grid; align-items: center; background: color-mix(in srgb, var(--ink) 9%, transparent); }
+.cxPill { display: grid; grid-template-columns: 46px minmax(0, 1fr) 56px; align-items: center; gap: 10px; padding: 0 6px 0 12px; height: 100%; }
+.cxPill .go { display: contents; } .cxGo { grid-column: 1 / 3; display: grid; grid-template-columns: 46px minmax(0, 1fr); gap: 10px; align-items: center; height: 100%; border: 0; background: none; color: inherit; padding: 0; text-align: left; cursor: pointer; touch-action: pan-y; }
+.cxGo img, .cxGo .no { width: 46px; height: 46px; border-radius: 10px; object-fit: cover; background: var(--line); display: grid; place-items: center; } .cxGo b { display: block; font-size: 15px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .cxGo small { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cxPlay { width: 52px; height: 52px; border-radius: 50%; border: 0; background: var(--ink); color: var(--bg); display: grid; place-items: center; cursor: pointer; padding: 0; }
+.cxMid > i { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: var(--wall); }
+.cxTr { display: none; grid-template-columns: 1fr auto 1fr; justify-items: center; align-items: center; height: 100%; padding: 0 8px; } .cxTr button:not(.cxPlay) { width: 56px; height: 56px; border: 0; background: none; color: var(--ink); display: grid; place-items: center; cursor: pointer; padding: 0; } .cxTr .cxPlay { width: 58px; height: 58px; } .cxTr svg { width: 28px; height: 28px; }
+body.cx-now .cxPill, body.cx-now .cxMid > i { display: none; } body.cx-now .cxTr { display: grid; }
+/* 聴く */
+body.cx #np { background: linear-gradient(180deg, color-mix(in srgb, var(--wall) 30%, var(--bg)) 0, var(--bg) 62%); }
+body.cx #np .npIn { gap: 10px; max-width: 600px; padding: calc(8px + env(safe-area-inset-top, 0px)) 18px calc(110px + env(safe-area-inset-bottom, 0px)); } body.cx #np .npMain { gap: 10px; }
+body.cx #np :is(.npTop, .transport, .npMode, .npMain > .row, #npFmt) { display: none !important; }
+.cxNt { display: flex; align-items: center; justify-content: space-between; min-height: 40px; font-size: 13px; color: var(--ink); opacity: .85; }
+body.cx #np .npArt { width: min(100%, max(130px, calc(100vh - 424px))); width: min(100%, max(130px, calc(100dvh - 424px))); max-width: none; border-radius: 18px; box-shadow: 0 16px 40px rgba(0, 0, 0, .35); }
+body.cx #np .npInfo { text-align: left; } body.cx #np .npTitleRow { grid-template-columns: minmax(0, 1fr) 44px; } body.cx #np .npTitleRow > span { display: none; } body.cx #np .npInfo .title { font-size: 24px; line-height: 1.25; } body.cx #np .npInfo .sub { font-size: 14px; margin-top: 0; }
+body.cx #np .seek { grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; font-size: 13px; } body.cx #np .seek input { grid-column: 1 / -1; grid-row: 1; height: 34px; } body.cx #np .seek #npDur { justify-self: end; } body.cx #np .seek .num { margin-top: -6px; }
+.cxModes { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -18px; padding: 2px 18px; scroll-snap-type: x proximity; scroll-padding: 0 18px; } .cxModes::-webkit-scrollbar { display: none; }
+.cxModes button { flex: none; scroll-snap-align: start; min-height: 58px; padding: 6px 16px; border: 0; border-radius: 16px; background: color-mix(in srgb, var(--ink) 10%, transparent); color: inherit; font-size: 16px; font-weight: 700; line-height: 1.3; text-align: left; cursor: pointer; } .cxModes small { display: block; font-size: 12px; font-weight: 400; opacity: .75; } .cxModes button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.cxAct { display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, 50px); gap: 2px; align-items: center; } .cxAct .nvHold { margin-right: 6px; border-radius: 16px; background: color-mix(in srgb, var(--ink) 10%, transparent); font-size: 14px; } .cxAct .nvHold.on { background: var(--wall); }
+.cxAct > button:not(.nvHold) { display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 56px; border: 0; background: none; color: inherit; font-size: 11px; line-height: 1.2; padding: 0; cursor: pointer; white-space: nowrap; letter-spacing: -.04em; } .cxAct svg { width: 22px; height: 22px; } .cxAct > button[aria-pressed="true"] { color: var(--wall); font-weight: 700; }
+body.cx #np .npQueue { margin-top: 14px; } body.cx #np .npQueue h2 { font-size: 18px; color: var(--ink); letter-spacing: 0; }
+/* 曲 */
+.cxTop { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 7; display: grid; grid-template-columns: minmax(0, 1fr) 48px 48px; gap: 4px; align-items: center; padding: 8px 0; background: var(--bg); transition: background .6s; }
+body.cx .cxTop #libQ { display: block; margin: 0; min-height: 48px; border: 0; border-radius: 16px; background: color-mix(in srgb, var(--ink) 10%, transparent); font-size: 16px; padding: 0 16px; } #libSec.is-empty .cxTop { grid-template-columns: 1fr 48px; } #libSec.is-empty .cxTop > :is(#libQ, .cxIc:nth-of-type(1)) { display: none; } #libSec.is-empty .cxTop .cxIc { grid-column: 2; } .cxIc { width: 48px; height: 48px; display: grid; place-items: center; border: 0; background: none; color: inherit; border-radius: 14px; cursor: pointer; padding: 0; } .cxIc svg { width: 25px; height: 25px; }
+.cxStrip { display: flex; gap: 12px; overflow-x: auto; scrollbar-width: none; margin: 4px -18px 0; padding: 2px 18px 10px; } .cxStrip::-webkit-scrollbar { display: none; } .cxStrip button { flex: none; width: 104px; border: 0; background: none; color: inherit; padding: 0; text-align: left; cursor: pointer; font-size: 14px; font-weight: 700; line-height: 1.35; } .cxStrip img, .cxStrip .no { width: 104px; height: 104px; border-radius: 14px; object-fit: cover; display: grid; place-items: center; background: var(--line); margin-bottom: 6px; } .cxStrip small { display: block; font-weight: 400; font-size: 12px; color: var(--muted); }
+body.cx.nv.pm #libTabs { top: calc(64px + env(safe-area-inset-top, 0px)); border: 0; transition: background .6s; } body.cx.nv.pm #libTabs button[data-tab] { font-size: 14px; }
+body.cx.nv.pm #libSec .lib .fh { position: static; padding: 16px 0 4px; font-size: 13px; }
+.cxSub { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0 2px; } .cxSub button { display: inline-flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--ink); color: var(--bg); font-weight: 700; font-size: 15px; cursor: pointer; } .cxSub button { white-space: nowrap; flex: none; } .cxSub button svg { width: 20px; height: 20px; } .cxSub select { width: auto; border: 0; background: none; color: var(--muted); text-align: right; font-size: 14px; }
+body.cx .cxSub select { background: none; min-width: 0; flex: 0 1 auto; padding: 0 4px; } body.cx a.btn { color: inherit; text-decoration: none; display: grid; place-items: center; }
+body.cx .lib .tr { border: 0; grid-template-columns: minmax(0, 1fr) auto; } body.cx .lib .tr button.go { padding: 7px 0; } body.cx .lib .tr.cxA button.go { display: grid; grid-template-columns: 48px minmax(0, 1fr); column-gap: 14px; align-items: center; } body.cx .lib .tr.cxA .cxTh { grid-row: 1 / 3; width: 48px; height: 48px; border-radius: 10px; object-fit: cover; background: var(--line); } body.cx .lib .tr.cxA .tt { align-self: end; } body.cx .lib .tr.cxA .ts { align-self: start; }
+body.cx #libList .tr button.star { display: none; } body.cx .lib .tr .tt { font-size: 16px; line-height: 1.35; } body.cx .lib .tr .ts { font-size: 13px; } body.cx .lib .tr.now { background: color-mix(in srgb, var(--wall) 14%, transparent); border-radius: 14px; }
+/* 音: 音が通る順に、上から下へ */
+#cxSnd { padding-top: 6px; } .cxH { display: flex; align-items: center; justify-content: space-between; min-height: 56px; } .cxH h1 { font-size: 30px; margin: 0; line-height: 1.2; }
+.cxPre { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -18px; padding: 0 18px 4px; } .cxPre button { flex: none; min-height: 46px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line); background: none; color: inherit; font-size: 14px; cursor: pointer; } .cxPre button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 700; }
+.cxLine { position: relative; display: grid; gap: 10px; margin-top: 12px; padding-left: 26px; } .cxLine::before { content: ""; position: absolute; left: 7px; top: 12px; bottom: 12px; width: 3px; border-radius: 2px; background: color-mix(in srgb, var(--wall) 55%, var(--bg)); }
+.cxEnd { position: relative; font-size: 14px; color: var(--muted); min-height: 26px; display: flex; align-items: center; } .cxLine > *::before { content: ""; position: absolute; left: -26px; top: 26px; width: 17px; height: 17px; border-radius: 50%; border: 3px solid var(--wall); background: var(--bg); box-sizing: border-box; } .cxEnd::before { top: 5px !important; background: var(--wall) !important; } .cxSt.on::before { background: var(--wall); }
+.cxSt { position: relative; border-radius: 20px; background: color-mix(in srgb, var(--ink) 7%, var(--bg)); padding: 14px 14px 14px 16px; display: grid; gap: 10px; }
+.cxSh { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; } .cxSh button.t { border: 0; background: none; color: inherit; text-align: left; padding: 0; cursor: pointer; min-height: 46px; } .cxSh .t b { display: block; font-size: 18px; line-height: 1.35; } .cxSh .t small { display: block; font-size: 13px; color: var(--muted); line-height: 1.45; } .cxSh .t small.hot { color: var(--wall); }
+.cxMore { justify-self: start; border: 0; background: none; color: var(--wall); font-weight: 700; font-size: 14px; min-height: 44px; padding: 0; cursor: pointer; }
+.cxFour { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; } .cxFour button { min-height: 54px; border: 0; border-radius: 14px; background: color-mix(in srgb, var(--ink) 9%, transparent); color: inherit; font-size: 14px; font-weight: 700; cursor: pointer; padding: 0; } .cxFour button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.cxSl { display: grid; grid-template-columns: minmax(0, 1fr) auto; font-size: 14px; } .cxSl output { font-variant-numeric: tabular-nums; color: var(--muted); } .cxSl .cxR { grid-column: 1 / -1; }
+.cxR { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 4px; grid-column: 1 / -1; } .cxR button { height: 44px; border: 0; border-radius: 12px; background: none; color: inherit; font-size: 22px; line-height: 1; cursor: pointer; padding: 0; } .cxR button:first-child { text-align: left; } .cxR button:last-child { text-align: right; } body.cx .cxR input[type=range] { height: 44px; grid-column: auto; min-width: 0; } .cxR + .cxR { display: none; }
+body.cx #cxSnd .cxModes, body.cx .cxSt .cxModes { margin: 0 -14px 0 -16px; padding: 0 14px 0 16px; } .cxSt .cxModes button { min-height: 54px; }
+body.cx #cxSnd .nvHold { width: 100%; border-radius: 18px; background: color-mix(in srgb, var(--ink) 10%, transparent); margin-top: 10px; } body.cx #cxSnd .nvHold.on { background: var(--wall); }
+/* 1つずつ開いた設定 */
+body.cx.nv-one .nvTop { background: var(--bg); min-height: 60px; margin-bottom: 4px; transition: background .6s; } body.cx .nvTop #nvBack { flex: none; width: 40px; margin-left: -6px !important; height: 48px; margin: 0; padding: 0; font-size: 0; display: grid; place-items: center start; } .cxBk { width: 27px; height: 27px; } .cxTt { font-size: 22px; font-weight: 700; margin-right: auto; } body.cx .nvTop .nvFind { border: 0; background: none; font-size: 0; padding: 0; width: 48px; justify-content: center; } body.cx .nvTop .nvFind svg { width: 24px; height: 24px; }
+body.cx .app > section.group > h2 { font-size: 15px; letter-spacing: 0; color: var(--muted); margin: 0 0 6px; } body.cx .sw { padding: 8px 0; min-height: 60px; border-top: 0; } body.cx .sw .t b { font-size: 16px; display: block; } body.cx .sw .t > span { display: block; font-size: 13px; } body.cx .ctl { padding: 8px 0; } body.cx .ctl label { font-size: 15px; }
+body.cx select { border: 0; border-radius: 14px; background-color: color-mix(in srgb, var(--ink) 9%, transparent); min-height: 48px; } body.cx .group .btn { border: 0; border-radius: 14px; background: color-mix(in srgb, var(--ink) 10%, transparent); min-height: 48px; font-weight: 700; } body.cx :is(.seg, .seg3) { border: 0; border-radius: 14px; background: color-mix(in srgb, var(--ink) 9%, transparent); } body.cx .seg3 button { min-height: 48px; border-radius: 14px; }
+body.cx .easy { border: 0; padding: 0; background: none; } body.cx .easy .easyH { font-size: 15px; color: var(--muted); }
+.cxQ { display: inline-grid; place-items: center; width: 34px; height: 34px; margin: -8px 0 -8px 2px; vertical-align: middle; border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0; } .cxQ.w { display: inline-flex; align-items: center; gap: 6px; width: auto; height: 40px; margin: 0; font-size: 14px; } .cxQ svg { width: 19px; height: 19px; } .cxQ[aria-expanded="true"] { color: var(--wall); } .cxHid { display: none !important; } body.cx .cxHelp { font-size: 14px; line-height: 1.7; color: var(--ink); opacity: .85; background: color-mix(in srgb, var(--wall) 12%, transparent); border-radius: 12px; padding: 10px 12px; margin: 6px 0 10px; display: block; }
+.cxFx { border-radius: 20px; background: color-mix(in srgb, var(--ink) 7%, var(--bg)); padding: 8px 16px; margin-bottom: 10px; } .cxFx:not(.on) > :not(.cxHead) { display: none !important; } .cxFx > .fxSub { display: none; }
+.cxBig { display: grid; gap: 10px; margin: 6px 0 14px; } .cxBig p { margin: 0; font-size: 15px; line-height: 1.7; }
+.cxSet a, .cxSet > button { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: center; gap: 16px; width: 100%; min-height: 58px; border: 0; background: none; color: inherit; font-size: 16px; text-align: left; padding: 0; cursor: pointer; } .cxSet svg { width: 24px; height: 24px; color: var(--muted); } .cxSet .v { color: var(--muted); font-size: 14px; } .cxSet h2 { font-size: 14px; color: var(--muted); margin: 18px 0 2px; letter-spacing: 0; } #cxSet > button.cxFind { background: color-mix(in srgb, var(--ink) 10%, transparent); border-radius: 16px; padding: 0 16px; color: var(--muted); }
+.cxGp { font-size: 14px; color: var(--muted); font-weight: 700; margin: 20px 0 2px; }
+body.cx .nvPick > div { border-radius: 24px 24px 0 0; } body.cx .sheetIn { border-radius: 24px 24px 0 0; } body.cx .sheetIn .btn { border: 0; background: color-mix(in srgb, var(--ink) 8%, transparent); min-height: 52px; border-radius: 14px; }
+body.cx :is(button, select, input, a):focus-visible { outline: 2px solid var(--wall); outline-offset: 2px; }
+@media (max-width: 350px) { .cxAct { grid-template-columns: minmax(0, 1fr) repeat(4, 43px); } .cxFour button { font-size: 13px; } .cxGo { grid-template-columns: minmax(0, 1fr); } .cxGo img, .cxGo .no { display: none !important; } }
+@media (prefers-reduced-motion: reduce) { body.cx, body.cx * { transition: none !important; } }
+body.cx :is(#fxSec, #outSec, #presetSec, #colorSec, #expSec) > h2 { display: none; }
+.cxModes.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0 0 14px; padding: 0; overflow: visible; } .cxModes.grid button { min-height: 62px; } .cxModes.grid .o { display: none; }
+@media (max-width: 350px) { .cxModes.grid button { font-size: 15px; padding: 6px 12px; } }
+body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span { max-width: 100%; }
+@media (max-width: 350px) { .cxAct > button:not(.nvHold) { font-size: 10px; letter-spacing: -.08em; } .cxAct .nvHold { font-size: 12px; padding: 4px; } }
 </style>
 
 <div class="nvTop" id="nvTop"><button type="button" class="nvM" aria-label="メニュー" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M5 7h14M5 12h14M5 17h14"/></svg></button><button type="button" id="nvBack">← 戻る</button><button type="button" class="nvFind"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M11 5a6 6 0 1 0 0 12a6 6 0 0 0 0-12zM15.500 15.500L20 20"/></svg>さがす</button></div>
@@ -15317,6 +15390,7 @@ const FIND_QA = [
   { c: 2, q: '曲と曲のあいだに無音が入る', a: '「ギャップレス再生」をオンにします。次の曲から効きます。MP3・AAC は、曲の作り方によって短い無音が残ることがあります。', w: '曲間 無音 つなぎ目 ライブ盤 組曲', go: [['#gaplessOn', 'ギャップレス再生']] },
   { c: 3, q: 'YouTube など、ほかのアプリの音にも掛けられる？', a: 'パソコンの Chrome / Edge なら「タブの音」か「パソコン全体の音」で掛けられます。Android は ROOM / Pro 22 の設定だけ、ファイルに書き出して RootlessJamesDSP で使えます。iPhone・iPad はできません。', w: 'youtube spotify 他のアプリ ほかのアプリ 配信 スマホ全体 システム全体 パソコン全体 jamesdsp iphone android', go: [['#capSec', 'タブの音'], ['#pcSec', 'パソコン全体の音'], ['#irBtn', 'Android 用の書き出し']] },
   { c: 3, q: '設定を別の端末へ移したい', a: '「設定をファイルに保存」で作ったファイルを、別の端末で「設定ファイルを読み込む」から読みます。曲は入らないので、別の端末で入れ直してください。', w: 'バックアップ 引っ越し 移す 機種変更 別の端末 ほかの端末 共有 同期', go: [['#cfgSave', '設定をファイルに保存']] },
+  { c: 3, q: '画面をもっとかんたんにしたい', a: 'スマホでは「かんたん画面」に切り替えられます。大きなジャケットと少ないボタンの画面で、下の「曲」「今の曲」「音」の3つで使います。機能は減りません。標準の画面では左上の ☰ の「かんたん画面にする」、かんたん画面では右上の歯車の「標準の画面に戻す」で切り替えます。曲や設定はそのまま残ります。', w: 'かんたん画面 簡単 シンプル 初心者 はじめて 分かりにくい 標準の画面 戻す 切り替え' },
   { c: 3, q: '画面の並びが変わった・前の画面に戻したい', a: 'スマホの画面は、下に「曲・空間・エフェクト」が並ぶ形に変わりました。プリセット・EQ・HRTF・背景・再生設定は、左上の ☰ の中にあります。前の形がよいときは、☰ の「前の画面に戻す」で戻せます。戻したあとも、左上の ☰ の「新しい画面にする」で、また切り替えられます。', w: '画面 変わった 戻す 旧 前の画面 新しい画面 タブ どこ レイアウト デザイン' },
   { c: 3, q: 'アプリのように開きたい', a: 'ホーム画面に追加すると、アイコンから開けます。ボタンが出ていないときは、ブラウザのメニューの「ホーム画面に追加」から入れます (すでに追加済みなら出ません)。', w: 'ホーム画面 アイコン インストール アプリ化', go: [['#homeAdd', 'ホーム画面に追加']] },
   { c: 3, q: 'アップサンプリングをオンにしても効かない', a: 'DAC の側も高い周波数にする必要があります。Windows のサウンド設定で、DAC を 176400〜384000 Hz のどれかにしてからページを開き直してください。スマホでは、USB DAC が高い周波数で動いているときだけ効きます。', w: 'アップサンプリング ハイレゾ dac 効かない 使えていません 周波数 サンプリング', go: [['#upOn', 'アップサンプリング']] },
@@ -16682,7 +16756,7 @@ $('pcFile').onchange = async (ev) => {
 // Kept under LS + '-presets', so the settings file takes them along. The HRTF file and the head size are the listener's
 // own and stay shared; what belongs to this screen or this device (layout, PC devices, upsampling) is never switched.
 const LS_PRESETS = LS + '-presets';
-const PRESET_SKIP = new Set(['nv', 'menuRail', 'sleepWhole', 'nextGroup', 'swipe', 'anc_on', 'anc_db', 'anc_hz', 'loud_on', 'loud_db', 'playerMode', 'pmFx', 'pmPre', 'gapless', 'aheadOn', 'expFmt', 'shufNoRepeat', 'prevRestartSec', 'resumePos', 'bgPlay', 'themeBg', 'allOff', 'libClosed', 'easyClosed', 'lockFx', 'bypass', 'upsample', 'outBuf', 'pc_in', 'pc_out', 'protoOk', 'room_rt',
+const PRESET_SKIP = new Set(['nv', 'easyUi', 'menuRail', 'sleepWhole', 'nextGroup', 'swipe', 'anc_on', 'anc_db', 'anc_hz', 'loud_on', 'loud_db', 'playerMode', 'pmFx', 'pmPre', 'gapless', 'aheadOn', 'expFmt', 'shufNoRepeat', 'prevRestartSec', 'resumePos', 'bgPlay', 'themeBg', 'allOff', 'libClosed', 'easyClosed', 'lockFx', 'bypass', 'upsample', 'outBuf', 'pc_in', 'pc_out', 'protoOk', 'room_rt',
   'cer15', 'roomPc4', 'hrName', 'head_a', 'headOn', '_hrEars']);
 let presets = { active: '', items: [] };
 try { const p = JSON.parse(localStorage.getItem(LS_PRESETS) || 'null'); if (p && Array.isArray(p.items)) presets = { active: p.active || '', items: p.items.filter((x) => x && x.id && x.s) }; } catch (e) { /* none */ }
@@ -16797,6 +16871,7 @@ const NV_MENU = [
   ['M8 4v13M4.500 7.500 8 4l3.500 3.500M16 20V7M12.500 16.500 16 20l3.500-3.500', '設定の保存・引っ越し', null, () => findGo({ el: $('cfgSave') }), '設定保存'],
   ['M4 11l8-7 8 7M6 9.500V20h12V9.500M12 12v5M9.500 14.500h5', 'ホーム画面に追加', null, () => $('homeAdd').onclick(), '', null, '', () => !$('homeAdd').hidden],
   null,
+  ['M9 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM10 12.500l1.500 1.500L14.500 10.500', 'かんたん画面にする', null, () => easyAsk(true)],
   ['M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM6 16h12M10 18.500h4', '前の画面に戻す', null, () => nvSet(false)],
   ['M5 12h13M13 7l5 5-5 5', 'ExoSpace ASMR へ', null, () => { location.href = $('asmrLink').href; }, '', null, '', () => !$('asmrLink').hidden],
 ];
@@ -16908,6 +16983,172 @@ function nvSet(on) { if (!on && nvOn()) { nvPage = 'songs'; nvShow(); } S.nv = !
 PM_MQ.addEventListener && PM_MQ.addEventListener('change', () => { nvShow(); pmApply(); });
 if (nvOn()) { try { if (history.state) history.replaceState(null, '', location.href); } catch (e) { /* ignore */ } }
 nvShow(); setInterval(nvUi, 400);
+// ---- かんたん画面 (スマホ): 部品 (音の計算・再生・保存) は同じまま、組み立てだけを変える。部品を置き直すので、切り替えは読み込み直し ----
+function easySet(on) { S.easyUi = !!on; save(); try { savePlayState(); window.scrollTo(0, 0); history.replaceState(null, '', location.href); } catch (e) { /* ignore */ } location.reload(); }
+function easyAsk(on) {
+  if (audio.paused) { easySet(on); return; }
+  sheet(on ? 'かんたん画面にする' : '標準の画面に戻す', '切り替えるときに、曲が一度止まります。', [['切り替える', () => easySet(on)]]);
+}
+if (S.easyUi && PM_MQ.matches) {
+const B = document.body, el = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstChild; };
+const ico = (d, w = 1.9) => `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" d="${d}"/></svg>`;
+const fil = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="${d}"/></svg>`;
+const I = { songs: 'M4 6h12M4 11h12M4 16h7M17 19a2 2 0 1 1-4 0a2 2 0 0 1 4 0zM17 19v-8l4 1.500', snd: 'M4 7h4M12 7h8M10 9a2 2 0 1 0 0-4a2 2 0 0 0 0 4zM4 17h8M16 17h4M14 19a2 2 0 1 0 0-4a2 2 0 0 0 0 4zM4 12h2M10 12h10', find: 'M11 5a6 6 0 1 0 0 12a6 6 0 0 0 0-12zM15.500 15.500L20 20', add: 'M12 5v14M5 12h14', back: 'M15 5l-7 7 7 7', q: 'M12 21a9 9 0 1 0 0-18a9 9 0 0 0 0 18zM9.700 9.500a2.400 2.400 0 1 1 3.500 2.100c-.8.500-1.200 1-1.200 1.900M12 16.700v.1', go: 'M9 5l7 7-7 7',
+  set: 'M12 15.400a3.400 3.400 0 1 0 0-6.800a3.400 3.400 0 0 0 0 6.800z' + (() => { let p = ''; for (let k = 0; k < 8; k++) { for (const [a, R] of [[-14, 7.100], [-9, 9.700], [9, 9.700], [14, 7.100]]) { const t = (k * 45 + a) * Math.PI / 180; p += (p ? 'L' : 'M') + (12 + R * Math.sin(t)).toFixed(1) + ' ' + (12 - R * Math.cos(t)).toFixed(1); } } return p + 'z'; })() };
+const PLAY = fil('M8 5.500v13l11-6.500z'), PAUSE = fil('M7 5.500h3.600v13H7zM13.400 5.500H17v13h-3.600z');
+B.classList.add('cx'); S.nv = true;
+
+// ---- どの設定がどの画面に入るか -----------------------------------------------------------------------------------------
+NV_AT.sound = ['cxSnd']; NV_AT.fx = []; NV_GRP.eqGrp = [];
+const app = document.querySelector('.app'), sec = (id, h, html = '') => { const x = el(`<section class="group" id="${id}" aria-label="${h}">${html}</section>`); app.append(x); return x; };
+{ const hr = el('<section class="group" id="hrSec" aria-label="HRTF"></section>'); $('postSec').after(hr); let n = $('hrHead'); while (n) { const nx = n.nextSibling; hr.append(n); n = nx; } $('hrHead').hidden = true; }
+const GR = { space: ['modeSec', 'spaceSec', 'bauerSec', 'scopeSec'], hr: ['hrSec', 'headSec'], adv: ['advSec', 'cmpSec'] };
+for (const g of Object.values(GR)) for (const id of g) NV_GRP[id] = g;
+const TT = { modeSec: '空間', postSec: 'ヘッドホンに合わせる', hrSec: '耳に合わせる', fxSec: 'エフェクト', outSec: '出力', presetSec: 'プリセット', colorSec: '背景の色', playCfgSec: '再生', expSec: '曲の書き出し', advSec: '詳細', cxSet: '設定', capSec: 'タブの音', pcSec: 'パソコン全体の音' };
+const main = (id) => (NV_GRP[id] && NV_GRP[id].length ? NV_GRP[id][0] : id);
+
+// ---- 下の帯 ---------------------------------------------------------------------------------------------------------------
+const bar = el(`<nav class="cxBar" aria-label="画面の切り替え"><button type="button" data-cx="songs">${ico(I.songs)}曲</button>
+  <div class="cxMid"><div class="cxPill"><button type="button" class="cxGo" aria-label="聴く画面を開く"><img alt="" hidden><span class="no">${fil('M9 18V6l11-2v12a2.500 2.500 0 1 1-1.500-2.300V7L10.500 8.500V18A2.500 2.500 0 1 1 9 15.700z')}</span><span style="min-width:0"><b></b><small></small></span></button><button type="button" class="cxPlay" aria-label="再生"></button></div>
+  <div class="cxTr"><button type="button" aria-label="前の曲">${fil('M6 5.500h2.400v13H6zM19 5.500v13L9.500 12z')}</button><button type="button" class="cxPlay" aria-label="再生"></button><button type="button" aria-label="次の曲">${fil('M15.600 5.500H18v13h-2.400zM5 5.500v13l9.500-6.500z')}</button></div><i></i></div>
+  <button type="button" data-cx="sound">${ico(I.snd)}音</button></nav>`); B.append(bar);
+const leave = async () => { if ($('np').hidden) return; const w = new Promise((ok) => { const f = () => { clearTimeout(t); ok(); }, t = setTimeout(f, 400); window.addEventListener('popstate', f, { once: true }); }); npClose(); await w; };
+const go = async (p, id) => { if (!$('nvPick').hidden) nvPickHide(); await leave(); nvGo(p, id); };
+bar.querySelectorAll('[data-cx]').forEach((b) => { b.onclick = async () => { if (b.dataset.cx === 'songs' && nvPage === 'songs' && $('np').hidden && nvDepth()) { history.go(-nvDepth()); return; } go(b.dataset.cx); }; });
+const goBtn = bar.querySelector('.cxGo'); goBtn.onclick = () => npOpen();
+swipes([goBtn], (w) => { if (w === 'up') npOpen(); else if (w !== 'down') swipeSong(w); }, goBtn);
+for (const b of bar.querySelectorAll('.cxPlay')) b.onclick = () => toggle(); { const t = bar.querySelectorAll('.cxTr > button'); t[0].onclick = () => $('prev').onclick(); t[2].onclick = () => $('next').onclick(); }
+
+// ---- 空間モードの並び: 横に送って、押すだけ ---------------------------------------------------------------------------------
+let pk = '', fk = '';
+const strips = [], strip = () => { const d = el('<div class="cxModes" role="group" aria-label="空間モード"></div>');
+  for (const [k, w] of NV_MODES) { if (!MODES[k]) continue; const b = el('<button type="button"></button>'); b.dataset.mode = k; b.textContent = w; const m = document.createElement('small'); m.textContent = nvName(k); b.append(m); b.onclick = () => { nvMode(k); ui(); }; d.append(b); }
+  const o = el('<button type="button" class="o">ほかのモード<small></small></button>'); o.onclick = () => nvPickOpen(); d.append(o); strips.push(d); return d; };
+const stripUi = () => { for (const d of strips) { if (d.dataset.k === S.mode && d.dataset.w === String(d.clientWidth)) continue; d.dataset.k = S.mode; d.dataset.w = String(d.clientWidth); let on = null; for (const b of d.children) { const y = b.dataset.mode ? b.dataset.mode === S.mode : !nvWord(S.mode); b.setAttribute('aria-pressed', String(y)); if (y) on = b; } d.querySelector('.o small').textContent = nvWord(S.mode) ? '全部見る' : nvName(S.mode); if (on && d.clientWidth) d.scrollLeft = on.offsetLeft - d.offsetLeft - (d.clientWidth - on.offsetWidth) / 2; } };
+
+// ---- 聴く -------------------------------------------------------------------------------------------------------------------
+{ const m = $('np').querySelector('.npMain'), top = el(`<div class="cxNt"><span></span><button type="button" class="cxIc" aria-label="設定">${ico(I.set, 1.6)}</button></div>`); m.before(top); top.querySelector('button').onclick = () => go('one', 'cxSet');
+  const box = el('<div style="display:grid;gap:10px;min-width:0"></div>'), act = el('<div class="cxAct"></div>'); m.querySelector('.seek').after(box); box.append(strip(), act);
+  act.append($('np').querySelector('.nvHold')); for (const id of ['nvShuf', 'nvRep', 'nvSleep', 'nvNext']) act.append($(id)); }
+
+// ---- 曲 ---------------------------------------------------------------------------------------------------------------------
+const cTop = el(`<div class="cxTop"><button type="button" class="cxIc" aria-label="曲を追加">${ico(I.add)}</button><button type="button" class="cxIc" aria-label="設定">${ico(I.set, 1.6)}</button></div>`), cStrip = el('<div class="cxStrip" aria-label="アルバム"></div>'), cSub = el(`<div class="cxSub"><button type="button">${ico('M4 7h3.500l8 10H20M4 17h3.500l2.300-2.900M13.300 9.400L15.500 7H20M17.500 4.500L20 7l-2.500 2.500M17.500 14.500L20 17l-2.500 2.500', 2.2)}シャッフルで聴く</button></div>`);
+$('nvTools').after(cTop); cTop.prepend($('libQ')); $('libQ').placeholder = '曲・アーティスト・アルバムをさがす'; cTop.after(cStrip); $('libHead').before(cSub); cSub.append($('nvSort'));
+cTop.children[1].onclick = () => $('pmAdd').onclick(); cTop.children[2].onclick = () => go('one', 'cxSet');
+cSub.querySelector('button').onclick = () => { if (!shownList.length) return; if (!shuffleOn) $('shuf').onclick(); startQueue(shownList, Math.floor(Math.random() * shownList.length), true); };
+const thumb = (k, cls) => { const im = document.createElement('img'), no = document.createElement('span'); im.alt = ''; im.className = cls; no.className = cls + ' no'; showArt(im, no, k); return [im, no]; };
+let stripKey = '';
+const rows = () => {
+  for (const r of $('libList').querySelectorAll('.tr:not(.cxA)')) { const g = r.querySelector('button.go'); if (!g || g.dataset.i === undefined) continue; const m = shownList[+g.dataset.i]; if (!m || (libOpen && libOpen.type === 'album')) continue; r.classList.add('cxA'); g.prepend(...thumb(m.art || '', 'cxTh')); }
+  const al = new Map(); for (const m of lib) { if (!m.album) continue; const k = artKeyOf(m), a = al.get(k) || { k, m, t: 0 }; a.t = Math.max(a.t, m.playT || 0); if (m.art && !a.m.art) a.m = m; al.set(k, a); }
+  const L = [...al.values()].sort((a, b) => b.t - a.t).slice(0, 12), key = L.map((a) => a.k + (a.m.art || '')).join('\n'); cStrip.hidden = libTab !== 'songs' || !!libOpen || !!$('libQ').value || L.length < 2; cSub.hidden = !shownList.length || !!libOpen;
+  if (key !== stripKey) { stripKey = key; cStrip.innerHTML = ''; for (const a of L) { const b = document.createElement('button'); b.type = 'button'; b.append(...thumb(a.m.art || '', '')); b.append(albumOf(a.m)); const s = document.createElement('small'); s.textContent = artistOf(a.m); b.append(s); b.onclick = () => openView('album', a.k); cStrip.append(b); } }
+};
+new MutationObserver(() => rows()).observe($('libList'), { childList: true }); $('libQ').addEventListener('input', () => setTimeout(rows, 0));
+
+// ---- 音: 音が通る順 ---------------------------------------------------------------------------------------------------------
+const snd = sec('cxSnd', '音', `<div class="cxH"><h1>音</h1><button type="button" class="cxIc" aria-label="設定をさがす">${ico(I.find)}</button></div><div class="cxPre"></div>
+<div class="cxLine"><div class="cxEnd" id="cxSrc"></div>
+<div class="cxSt" id="cxEq"><div class="cxSh"><button type="button" class="t"><b>ヘッドホンに合わせる</b><small></small></button><button type="button" class="tog" aria-label="EQ"></button></div></div>
+<div class="cxSt on" id="cxSp"><div class="cxSh"><button type="button" class="t"><b></b><small></small></button><span></span></div><div class="cxSls"></div><button type="button" class="cxMore">空間を細かく合わせる ›</button></div>
+<div class="cxSt" id="cxFx"><div class="cxSh"><button type="button" class="t"><b>エフェクト</b><small></small></button><span></span></div><div class="cxFour"></div><button type="button" class="cxMore">効き方を変える ›</button></div>
+<div class="cxSt" id="cxHr"><div class="cxSh"><button type="button" class="t"><b>耳に合わせる</b><small></small></button><button type="button" class="tog" aria-label="HRTF"></button></div></div>
+<div class="cxSt on" id="cxOut"><div class="cxSh"><button type="button" class="t"><b>出力</b><small></small></button><span></span></div><div class="cxSls"></div></div>
+<div class="cxEnd">ヘッドホンへ</div></div><button type="button" class="nvHold"></button>`);
+snd.querySelector('.cxIc').onclick = () => findOpen(); $('cxSp').querySelector('.cxSh').after(strip());
+{ const h = document.querySelectorAll('.nvHold'), src = $('nvPick').querySelector('.nvHold'), b = snd.querySelector('.nvHold'); b.remove(); const mine = [...h].find((x) => x.closest('.nvPick') !== $('nvPick') && !x.closest('#np') && x !== b); snd.append(mine || src.cloneNode(true)); }
+const open = (id) => () => go('one', id);
+for (const [c, id] of [['cxEq', 'postSec'], ['cxSp', 'modeSec'], ['cxFx', 'fxSec'], ['cxHr', 'hrSec'], ['cxOut', 'outSec']]) { $(c).querySelector('.t').onclick = open(id); const m = $(c).querySelector('.cxMore'); if (m) m.onclick = open(id); }
+$('cxEq').querySelector('.tog').onclick = () => { if (EQ || S.eq_engine === 'pc') { $('eqOn').onclick(); ui(); } else open('postSec')(); };
+$('cxHr').querySelector('.tog').onclick = () => { if (HR) { $('hrOn').onclick(); ui(); } else open('hrSec')(); };
+const FXS = [['tuOn', '真空管'], ['exOn', 'EX'], ['snOn', '昼夜'], ['isoOn', '季節']];
+for (const [id, t] of FXS) { const b = el(`<button type="button">${t}</button>`); b.dataset.for = id; b.onclick = () => { $(id).click(); ui(); }; $('cxFx').querySelector('.cxFour').append(b); }
+// つまみの写し: 元のつまみを動かすので、音も保存も元のまま
+const step = (r, d) => { const s = Number(r.step) || 1, v = Math.min(Number(r.max), Math.max(Number(r.min), Number(r.value) + d * s * Math.max(1, Math.round((r.max - r.min) / s / 40)))); r.value = v; r.dispatchEvent(new Event('input', { bubbles: true })); r.dispatchEvent(new Event('change', { bubbles: true })); };
+const ends = (r, w) => { const a = el('<button type="button" aria-label="下げる">−</button>'), b = el('<button type="button" aria-label="上げる">＋</button>'); a.onclick = () => step(r, -1); b.onclick = () => step(r, 1); w.prepend(a); w.append(b); };
+const copy = (box, list) => { const k = list.map((r) => r.id).join(); if (box.dataset.k !== k) { box.dataset.k = k; box.innerHTML = '';
+    for (const r of list) { const c = r.closest('.ctl'), d = el('<div class="cxSl"><span></span><output></output><div class="cxR"></div></div>'), i = document.createElement('input'); d.firstChild.textContent = c.querySelector('label').textContent.replace(/\s*\((CER|歪み|試験).*\)$/, ''); i.type = 'range'; i.min = r.min; i.max = r.max; i.step = r.step; i.dataset.of = r.id; i.setAttribute('aria-label', d.firstChild.textContent); i.oninput = () => { r.value = i.value; r.dispatchEvent(new Event('input', { bubbles: true })); ui(); }; i.onchange = () => r.dispatchEvent(new Event('change', { bubbles: true })); d.lastChild.append(i); ends(r, d.lastChild); box.append(d); } }
+  for (const i of box.querySelectorAll('input')) { const r = $(i.dataset.of); if (!r) continue; if (document.activeElement !== i || i.value !== r.value) i.value = r.value; const c = r.closest('.ctl'), n = c.querySelector('.nb'), u = c.querySelector('.u'), o = c.querySelector('output'), t = n ? n.value + (u && u.textContent.trim() ? ' ' + u.textContent.trim() : '') : o ? o.textContent : ''; const out = i.closest('.cxSl').querySelector('output'); if (out.textContent !== t) out.textContent = t; } };
+const mains = () => { const seen = (x) => x.closest('.ctl') && !x.closest('[hidden]'); let L = [...$('modeEasy').querySelectorAll('input[type=range]')].filter(seen); if (!L.length && (MODES[S.mode] || {}).p11) L = [$('er_db'), $('late_db')]; if (!L.length) { const m = (MODES[S.mode] || {}).main || []; L = m.map((k) => $('m_' + k)).filter((x) => x && x.type === 'range'); } return L.slice(0, 2); };
+const pre = () => { const box = snd.querySelector('.cxPre'), k = JSON.stringify([presets.active, presets.items.map((p) => [p.id, p.name])]); if (box.dataset.k === k) return; box.dataset.k = k; box.innerHTML = ''; for (const p of presets.items) { const b = document.createElement('button'); b.type = 'button'; b.textContent = p.name; b.setAttribute('aria-pressed', String(p.id === presets.active)); b.onclick = () => { applyPreset(p); ui(); }; box.append(b); } const a = el('<button type="button">＋ 今の音に名前を付けて保存</button>'); a.onclick = () => $('presetAdd').onclick(); box.append(a); if (presets.items.length) { const e = el('<button type="button">編集</button>'); e.onclick = open('presetSec'); box.append(e); } };
+const put = (e, t) => { if (e.textContent !== t) e.textContent = t; };
+function sndUi() {
+  pre(); const pressed = (id) => $(id).getAttribute('aria-pressed') === 'true', st = (id, on, sub, hot) => { const c = $(id), s = c.querySelector('.t small'), t = c.querySelector('.tog'); c.classList.toggle('on', on); put(s, sub); s.classList.toggle('hot', !!hot); if (t) t.setAttribute('aria-pressed', String(on)); };
+  put($('cxSrc'), cur >= 0 ? '曲' + ($('npFmt').textContent ? ': ' + $('npFmt').textContent : '') : '曲');
+  st('cxEq', pressed('eqOn'), EQ ? 'EQ: ' + (S.eqName || '読み込み済み') : 'EQ: ヘッドホン用のファイルを選びます');
+  const w = nvWord(S.mode), M = NV_MODES.find((x) => x[0] === S.mode), sb = $('cxSp').querySelector('.t'); put(sb.children[0], '空間'); put(sb.children[1], S.allOff ? '一括オフ中です' : M ? M[2] : (MODES[S.mode].note || '').split('。')[0]); copy($('cxSp').querySelector('.cxSls'), mains());
+  const f = S.allOff ? [] : FXS.filter(([id]) => pressed(id)); st('cxFx', f.length > 0, f.length ? '真空管などを掛けています' : '押すと入ります'); for (const b of $('cxFx').querySelectorAll('.cxFour button')) b.setAttribute('aria-pressed', String(pressed(b.dataset.for)));
+  if (f.length) put($('cxFx').querySelector('.t small'), f.map((x) => x[1]).join('・') + ' を掛けています');
+  st('cxHr', pressed('hrOn'), HR ? 'HRTF: ' + (S.hrName || '読み込み済み') : '空間の精度が上がります。耳の写真から作れます', !HR);
+  { const t = $('status').textContent; put($('cxOut').querySelector('.t small'), /Hz/.test(t) ? t.replace(' · AudioWorklet', '') : '音量と、音の途切れにくさ'); } copy($('cxOut').querySelector('.cxSls'), [$('gain_db')]);
+  const a = $('cxEq'), b = $('cxSp'); if (S.eqFirst === false ? a.previousElementSibling !== b : b.previousElementSibling !== a) { if (S.eqFirst === false) b.after(a); else b.before(a); }   // EQ の場所は設定どおり
+}
+
+// ---- 設定 -------------------------------------------------------------------------------------------------------------------
+const mi = (n) => { const x = NV_MENU.find((m) => m && m[1].startsWith(n)); return x ? x[0] : I.set; };
+const set = sec('cxSet', '設定'); set.classList.add('cxSet'); const setV = [];
+{ const row = (d, t, f, v) => { const b = el(`<button type="button">${ico(d)}<span></span><span class="v"></span></button>`); b.children[1].textContent = t; b.onclick = f; set.append(b); if (v) setV.push([b.children[2], v]); return b; }, h = (t) => set.append(el(`<h2>${t}</h2>`));
+  const maybe = (b, id) => { b.hidden = $(id).hidden; setInterval(() => { b.hidden = $(id).hidden; }, 1000); };
+  row(I.find, '設定をさがす・困ったとき', () => findOpen()).classList.add('cxFind');
+  h('聴く'); row(mi('スリープ'), 'スリープタイマー', () => sleepSheet(), () => sleepText()); row(mi('再生設定'), '再生', open('playCfgSec')); row(mi('曲の書き出し'), '曲の書き出し', open('expSec'));
+  h('曲'); row(I.add, '曲を追加', () => $('pmAdd').onclick(), () => lib.length + ' 曲'); row('M4 7h6l2 2h8v10H4zM4 7V5h6l2 2', '入っている曲の管理', () => findGo({ el: $('libClear').closest('details') }));
+  h('アプリ'); row(mi('背景'), '背景の色', open('colorSec'), () => (cov ? '曲の色' : '選んだ色')); row(mi('設定の保存'), '設定の保存・引っ越し', () => findGo({ el: $('cfgSave') })); row(mi('マイプリセット'), 'プリセットの編集', open('presetSec')); row(I.snd, '詳細', open('advSec')); maybe(row('M4 11l8-7 8 7M6 9.500V20h12V9.500M12 12v5M9.500 14.500h5', 'ホーム画面に追加', () => $('homeAdd').onclick()), 'homeAdd');
+  h('画面'); row(mi('かんたん画面'), '標準の画面に戻す', () => easyAsk(false)); maybe(row('M5 12h13M13 7l5 5-5 5', 'ExoSpace ASMR へ', () => { location.href = $('asmrLink').href; }), 'asmrLink'); }
+
+// ---- 1つずつ開く画面: 説明は ? の中へ、つまみは両端に − と ＋ ------------------------------------------------------------------
+const help = (at, src, t) => { const q = el(`<button type="button" class="cxQ${t ? ' w' : ''}" aria-expanded="false" aria-label="${t || '説明'}">${t ? `<span>${t}</span>` : ''}${ico(I.q, 1.8)}</button>`), g = () => src.filter((x) => x.isConnected); for (const x of src) x.classList.add('cxHid'); q.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); const o = q.getAttribute('aria-expanded') !== 'true'; q.setAttribute('aria-expanded', String(o)); for (const x of g()) { x.classList.toggle('cxHid', !o); x.classList.toggle('cxHelp', o); } }; at.append(q); };
+const KEEP = new Set(['eqMsg', 'hrMsg', 'headUseTxt', 'hrXferMsg', 'expTxt', 'libStore', 'spaceSub', 'themeTxt', 'modeResetTxt']);
+const long = (e) => !KEEP.has(e.id) && !e.matches('.msg, .err, [role=status]') && !e.querySelector('button, input, select, a.btn') && e.textContent.trim().length > 0;
+function dress(root) {
+  for (const s of root.querySelectorAll('.sw')) { if (s.dataset.cx) continue; s.dataset.cx = 1; const b = s.querySelector('.t b'), x = s.querySelector('.t > span'); if (b && x && long(x)) { help(b, [x]); } }
+  for (const c of root.querySelectorAll('.ctl')) { if (c.dataset.cx) continue; c.dataset.cx = 1; const l = c.querySelector('label'), r = c.querySelector('input[type=range]'); let n = c.nextElementSibling; if (l && n && n.matches('.hint') && !n.dataset.cx && long(n)) { n.dataset.cx = 1; help(l, [n]); } if (r) { const w = el('<div class="cxR"></div>'); r.before(w); w.append(r); ends(r, w); } }
+  for (const c of root.querySelectorAll('.chk')) { if (c.dataset.cx) continue; c.dataset.cx = 1; const x = c.querySelector('span .hint'), s = c.querySelector(':scope > span'); if (x && long(x)) { const br = s.querySelector('br'); if (br) br.remove(); x.style.display = ''; help(s, [x]); } }
+  for (const x of root.querySelectorAll('.group > .hint, .seg3 + .hint, .cxFx > .hint')) { if (x.dataset.cx || !long(x)) continue; x.dataset.cx = 1; const w = el('<div></div>'); x.before(w); help(w, [x], x.previousElementSibling && w.previousElementSibling && w.previousElementSibling.matches('.seg3') ? 'この2つの違い' : '説明を読む'); }
+}
+// エフェクト: 4つに分け、入れたものだけ中身が開く
+{ const F = $('fxSec'); let g = null; for (const n of [...F.children]) { if (n.matches('.fxSub')) { g = el('<div class="cxFx"></div>'); n.before(g); } if (g) { g.append(n); if (n.matches('.sw') && !g.querySelector('.cxHead')) n.classList.add('cxHead'); } } }
+const FXG = [...$('fxSec').querySelectorAll('.cxFx')];
+// 再生: 用事ごとに分ける
+{ const P = $('playCfgSec'), sw = (id) => $(id).closest('.sw'), T = [['止める・つなぐ', [sw('sleepBtn'), sw('sleepWholeOn'), sw('nextGroupOn'), sw('gaplessOn'), sw('shufBagOn')]], ['操作', [sw('swipeOn'), $('prevRestartSec').closest('.ctl'), sw('resumePosOn')]], ['聴こえ方の補正', [sw('loudOn'), $('loudBox'), sw('ancOn'), $('ancBox')]], ['音が途切れるとき', [sw('aheadOn'), sw('bgOn')]]]; P.querySelector('h2').hidden = true; for (const [t, L] of T) { P.append(el(`<div class="cxGp">${t}</div>`)); for (const x of L) if (x) P.append(x); } }
+// ヘッドホン・耳: 最初にやることを一番上に
+{ const P = $('postSec'), pick = $('eqPick').closest('.row'), more = el('<details class="more"><summary>もっと細かく</summary></details>'); P.querySelector('h2').hidden = true; const big = el('<div class="cxBig"><p>お使いのヘッドホン用の EQ ファイル (AutoEq や Equalizer APO のもの) を選ぶと、低い音から高い音までのバランスが整います。</p></div>'); const sw = $('eqOn').closest('.sw'); P.prepend(big, sw, pick); for (const n of [...P.children]) if (![big, sw, pick, $('eqCv'), $('eqFlt')].includes(n) && n.tagName !== 'H2') more.append(n); P.append(more);
+  const H = $('hrSec'), hs = $('hrOn').closest('.sw'), hp = $('hrPick').closest('.row'), hm = el('<details class="more"><summary>もっと細かく</summary></details>'), hb = el('<div class="cxBig"><p>音の前後や上下は、主に耳の形で起きる音の変化から聞き分けています。自分の耳に合わせると空間の精度が上がります (効き方は人によります)。</p></div>'); H.prepend(hb, hs, hp); hp.prepend($('hrEarLab')); for (const n of [...H.children]) if (![hb, hs, hp, $('hrCv'), $('hrAmtBox')].includes(n) && !n.matches('.legend')) hm.append(n); H.append(hm); $('headSec').querySelector('h2').textContent = '頭の大きさも合わせる'; }
+{ const c = $('modeSec'); c.querySelector('#modeQuick').hidden = true; c.querySelector('h2').hidden = true; { const g = strip(); g.classList.add('grid'); c.prepend(g); } $('mode').closest('.ctl').querySelector('label').textContent = '全部のモードから選ぶ'; $('modeSec').after($('spaceSec')); }
+let dT = 0; const reDress = () => { clearTimeout(dT); dT = setTimeout(() => { for (const x of document.querySelectorAll('.app > section.group:not(#cxSnd):not(#cxSet):not(#libSec)')) dress(x); }, 0); };
+for (const id of ['spaceSec', 'modeEasy', 'modeCtl', 'modeMore', 'hrAmtBox', 'loudBox', 'ancBox', 'bxExo', 'bxBs', 'bxExoMore', 'bxBsMore']) if ($(id)) new MutationObserver(reDress).observe($(id), { childList: true }); reDress();
+{ const bk = $('nvBack'); bk.setAttribute('aria-label', '戻る'); bk.insertAdjacentHTML('beforeend', ico(I.back, 2.4)); bk.after(el('<span class="cxTt"></span>')); }
+
+// ---- 行き来: 設定の中の設定も1つずつ戻れるように ----------------------------------------------------------------------------
+const show0 = nvShow; nvShow = function () { show0(); B.classList.add('cx'); const id = main(nvId); put(document.querySelector('.cxTt'), TT[id] || ''); const k = $('nvBack'); if (!k.querySelector('svg')) k.insertAdjacentHTML('beforeend', ico(I.back, 2.4)); if (id === 'advSec') { const d = $('advSec').querySelector(':scope > details'); if (d) d.open = true; } ui(); };
+nvGo = function (p, id) { const from = nvPage; if (p === from && (p !== 'one' || main(id) === main(nvId))) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; } const was = nvD; nvTurn(p, id); nvD = p === 'songs' ? 0 : p === 'one' ? was + 1 : 1; const st = { nv: p, id, d: nvD };
+  try { if (p === 'songs') history.go(-was); else if (nvD > was) nvPush(st); else if (nvD < was) { nvAfter = st; history.go(nvD - was); } else history.replaceState(st, '', location.href); } catch (e) { /* ignore */ } };
+
+// ---- 色: 曲のジャケットから --------------------------------------------------------------------------------------------------
+let cov = true; try { cov = localStorage.getItem('cx-cover') !== '0'; } catch (e) { /* ignore */ }
+const hx = (h, s, l) => { const f = (n) => { const k = (n + h / 30) % 12, a = s * Math.min(l, 1 - l); return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0'); }; return '#' + f(0) + f(8) + f(4); };
+const tint = () => { if (!cov) return; const im = $('miniArt'); if (im.hidden || !im.naturalWidth) return; try { const c = document.createElement('canvas'); c.width = c.height = 24; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, 24, 24); const d = g.getImageData(0, 0, 24, 24).data; let x = 0, y = 0, w = 0; for (let i = 0; i < d.length; i += 4) { const r = d[i] / 255, gg = d[i + 1] / 255, b = d[i + 2] / 255, mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), dl = mx - mn; if (dl < .06) continue; const h = (mx === r ? ((gg - b) / dl) % 6 : mx === gg ? (b - r) / dl + 2 : (r - gg) / dl + 4) * Math.PI / 3; x += Math.cos(h) * dl; y += Math.sin(h) * dl; w += dl; }
+    const H = ((Math.atan2(y, x) * 180 / Math.PI) + 360) % 360, sat = w / 576 < .05 ? .06 : .42; window.exoTheme.apply(hx(H, sat, .1)); document.documentElement.style.setProperty('--wall', hx(H, sat < .1 ? .1 : .72, .74)); } catch (e) { /* ignore */ } };
+$('miniArt').addEventListener('load', tint);
+{ const w = el('<div class="sw"><div class="t"><b>曲の色に合わせる</b></div><button type="button" class="tog" aria-label="曲の色に合わせる"></button></div>'), t = w.lastChild, u = () => t.setAttribute('aria-pressed', String(cov)); $('colorSec').querySelector('h2').after(w); const keep = () => { try { localStorage.setItem('cx-cover', cov ? '1' : '0'); } catch (e) { /* ignore */ } u(); }; t.onclick = () => { cov = !cov; keep(); if (cov) tint(); else window.exoTheme.apply(S.themeBg); }; u(); const off = () => { if (cov) { cov = false; keep(); } }; $('themeSw').addEventListener('click', (e) => { if (e.target.closest('button')) off(); }); $('themeCustom').addEventListener('input', off); }
+
+// ---- いつも合わせておくもの ---------------------------------------------------------------------------------------------------
+function ui() {
+  const now = !$('np').hidden; B.classList.toggle('cx-now', now);
+  const p = audio.paused; if (pk !== String(p)) { pk = String(p); for (const b of bar.querySelectorAll('.cxPlay')) { b.innerHTML = p ? PLAY : PAUSE; b.setAttribute('aria-label', p ? '再生' : '一時停止'); } }
+  for (const b of bar.querySelectorAll('[data-cx]')) { const y = !now && (b.dataset.cx === 'songs' ? nvPage === 'songs' : nvPage === 'sound' || (nvPage === 'one' && !['cxSet', 'playCfgSec', 'expSec', 'colorSec', 'advSec'].includes(main(nvId)))); if (y) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
+  const im = goBtn.querySelector('img'), src = $('miniArt').hidden ? '' : $('miniArt').src; if (im.getAttribute('src') !== src) { if (src) im.src = src; else im.removeAttribute('src'); im.hidden = !src; im.nextElementSibling.hidden = !!src; }
+  put(goBtn.querySelector('b'), $('miniTitle').textContent); put(goBtn.querySelector('small'), $('miniSub').textContent.replace(/\s*\(\d+ \/ \d+\)$/, ''));
+  bar.querySelector('.cxMid > i').style.width = audio.duration ? Math.min(100, audio.currentTime / audio.duration * 100) + '%' : '0';
+  put($('np').querySelector('.cxNt span'), $('npFmt').textContent); if (now) stripUi();
+  { const k = [!!EQ, !!HR].join(); if (fk !== k) { fk = k; $('eqClear').hidden = $('eqCv').hidden = !EQ; $('hrClear').hidden = $('hrCv').hidden = $('hrAmtBox').hidden = $('hrSec').querySelector('.legend').hidden = !HR; window.dispatchEvent(new Event('resize')); } }
+  if (nvPage === 'sound') { sndUi(); stripUi(); } if (nvPage === 'one') { stripUi(); if (main(nvId) === 'fxSec') for (const g of FXG) { const t = g.querySelector('.sw .tog'); g.classList.toggle('on', !!t && t.getAttribute('aria-pressed') === 'true'); } if (nvId === 'cxSet') for (const [e, f] of setV) put(e, f()); }
+}
+setInterval(ui, 250); nvShow(); renderLib(); rows();
+// 開いたら、前に聴いていた曲の「聴く」から (その前に自分で動いたら、そのまま)
+{ let n = 0, moved = false; addEventListener('pointerdown', () => { moved = true; }, { once: true, capture: true }); const t = setInterval(() => { if (moved || ++n > 40) clearInterval(t); else if (cur >= 0 && queue.length && $('sheet').hidden) { clearInterval(t); if ($('np').hidden) npOpen(); } }, 150); }
+PM_MQ.addEventListener && PM_MQ.addEventListener('change', () => { if (!PM_MQ.matches) location.reload(); });
+NV_NAMES.sound = '音'; NV_NAMES.one = '音・設定'; for (const x of FIND_QA) x.a = x.a.replace(/左上の ☰/g, '右上の歯車');
+}
 window.__exoLib = () => lib; window.__exoPutMetas = (ms) => DB.putMetas(ms); window.__exoClearArt = () => DB.tx(['art'], 'readwrite', (t) => { t.objectStore('art').clear(); });   // (for the tests)
 window.__exo = { params: () => buildParams().prm, speedSample, rebuild: () => rebuildAudio(), get spRepairs() { return spRepairs; }, get S() { return S; }, get node() { return node; }, get ctx() { return ctx; }, DSP, audio, get mode() { return mode; }, get lib() { return lib; }, get queue() { return queue; }, roomStat, roomApplied, firStat };
 </script>
