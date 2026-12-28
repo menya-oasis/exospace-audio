@@ -288,6 +288,7 @@ body.pm #libSec.is-empty #libImport { display: flex; margin: 10px 0 4px; }
 .libTog::after { content: "閉じる ▲"; font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; white-space: nowrap; }
 #libDet:not([open]) .libTog::after { content: "開く ▼"; }
 #libDet[open] > .libSum { margin-bottom: 6px; }
+#modeQuick { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 118px), 1fr)); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
 .sw.allOffSw { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 4px 0 10px; }
 .sw.allOffSw.isOff { border-color: var(--ink); border-width: 2px; }
@@ -320,13 +321,13 @@ body.pm #libSec.is-empty #libImport { display: flex; margin: 10px 0 4px; }
 .findBar { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
 .findBar span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pmFind { display: grid; place-items: center; align-content: center; gap: 1px; width: 40px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: inherit; font: inherit; font-size: 10px; line-height: 1.1; padding: 0; cursor: pointer; }
-.hTop { display: contents; } .hdFind { display: none; }
+.hTop { display: contents; } .hdFind { display: none; } @media (max-width: 350px) { .hdLong { display: none; } }
 @media (max-width: 999px) {                        /* phones: top right of the screen - beside the title, and at the end of the pinned tabs once the title has gone */
   .findBar { display: none; } .hTop { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  .hdFind { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: inherit; font: inherit; font-size: 13px; cursor: pointer; margin-block: -8px; }
+  .hdFind { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: inherit; font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; margin-block: -8px -2px; }
   .pmBar:not(.pinned) .pmFind { display: none; }
   .pmBar.pinned { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
-  .pmSeg { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.05fr) minmax(0, 1.15fr) minmax(0, 1.2fr); }
+  .pmSeg { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr) minmax(0, 1.08fr) minmax(0, 1.4fr); }
 }
 @media (max-width: 470px) { .pmBar #pmPre { font-size: 10.5px; letter-spacing: -0.05em; padding: 2px 1px; } }
 @media (min-width: 1000px) { .findBar { width: auto; flex: 0 1 340px; min-height: 40px; align-self: center; order: 3; } header .hdr-r { margin-left: auto; } }
@@ -334,6 +335,9 @@ body.pm #libSec.is-empty #libImport { display: flex; margin: 10px 0 4px; }
 .findIn { background: var(--surface); color: var(--ink); width: 100%; max-width: 640px; height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); padding: calc(10px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px)); }
 @media (min-width: 700px) { .find { padding: 6vh 16px; } .findIn { height: auto; max-height: 86vh; border-radius: 16px; } }
 .findTop { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.findQw { position: relative; min-width: 0; } .findTop .findQw input { padding-right: 48px; } #findQ::-webkit-search-cancel-button { display: none; }
+.findClr { position: absolute; right: 1px; top: 1px; bottom: 1px; width: 44px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 18px; cursor: pointer; }
+.findIt .now { font-size: 13px; margin-top: 3px; overflow-wrap: anywhere; }
 .findTop input { width: 100%; min-height: 46px; background: var(--bg); color: inherit; border: 1px solid var(--line); border-radius: 12px; padding: 0 14px; font: inherit; font-size: 16px; }
 .findRes { overflow-y: auto; overscroll-behavior: contain; padding: 10px 0 calc(24px + env(safe-area-inset-bottom, 0px)); }
 .findRes .lab { color: var(--muted); font-size: 12px; margin: 6px 0; }
@@ -429,7 +433,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
 
 <div class="app">
   <header>
-    <div class="hTop"><h1>ExoSpace Mobile</h1><button type="button" class="hdFind" id="hdFind" aria-label="設定をさがす" aria-haspopup="dialog"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20"/></svg>さがす</button></div>
+    <div class="hTop"><h1>ExoSpace Mobile</h1><button type="button" class="hdFind" id="hdFind" aria-label="設定をさがす" aria-haspopup="dialog"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20"/></svg><span><span class="hdLong">設定を</span>さがす</span></button></div>
     <div class="pmBar" id="pmBar"><div class="pmSeg" id="pmSeg" role="group" aria-label="画面"><button type="button" id="pmPlayer" aria-pressed="false"><span class="ic">♪ </span>プレイヤー</button><button type="button" id="pmSettings" aria-pressed="true"><span class="ic">⚙ </span>音の設定</button><button type="button" id="pmFx" aria-pressed="false"><span class="ic">✨ </span><span id="pmFxT">エフェクト</span></button><button type="button" id="pmPre" aria-pressed="false"><span class="ic">★ </span><span id="pmPreT">プリセット・​背景</span></button></div><button type="button" class="pmFind" id="pmFind" aria-label="設定をさがす" aria-haspopup="dialog"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20"/></svg>さがす</button></div>
     <button type="button" class="findBar" id="findBar" aria-haspopup="dialog"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20"/></svg><span>設定をさがす (例: 途切れる、声が近い)</span></button>
     <div class="hdr-r"><div class="status num" id="status">未起動</div><button type="button" class="applink" id="homeAdd" hidden>ホーム画面に追加</button><a class="applink" id="asmrLink" href="./asmr.html">ExoSpace ASMR へ →</a></div>
@@ -642,9 +646,13 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     <h2>空間モード</h2>
     <div class="chips" id="modeQuick" role="group" aria-label="目的からモードを選ぶ">
       <button type="button" data-mode="pro14v2" aria-pressed="false"><span>ふだん<small>Pro 14 v2</small></span></button>
-      <button type="button" data-mode="pro13" aria-pressed="false"><span>ボーカルを前に<small>Pro 13</small></span></button>
-      <button type="button" data-mode="air8" aria-pressed="false"><span>空間を感じたい<small>AIR 8・重め</small></span></button>
-      <button type="button" data-mode="room" aria-pressed="false"><span>本物の部屋<small>ROOM・重め</small></span></button>
+      <button type="button" data-mode="room2" aria-pressed="false"><span>頭の外に出す<small>ROOM 2・試験中</small></span></button>
+      <button type="button" data-mode="room" aria-pressed="false"><span>本物の部屋<small>ROOM</small></span></button>
+      <button type="button" data-mode="pro20" aria-pressed="false"><span>ボーカルを前に<small>Pro 20・重い</small></span></button>
+      <button type="button" data-mode="air8" aria-pressed="false"><span>広がり・包まれる<small>AIR 8</small></span></button>
+      <button type="button" data-mode="hiend" aria-pressed="false"><span>試聴室の見通し<small>HI-END・試験中</small></span></button>
+      <button type="button" data-mode="pro22" aria-pressed="false"><span>自然な音色<small>Pro 22</small></span></button>
+      <button type="button" data-mode="pro23" aria-pressed="false"><span>シャッフル再生<small>Pro 23・試験中</small></span></button>
     </div>
     <div class="ctl"><label for="mode">モード</label><span></span><select id="mode"></select></div>
     <div class="hint" id="modeNote"></div>
@@ -1060,7 +1068,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
 </div>
 
 <div class="find" id="find" hidden><div class="findIn" role="dialog" aria-modal="true" aria-label="設定をさがす">
-  <div class="findTop"><input type="search" id="findQ" placeholder="名前や困りごとを入れる" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="さがす言葉"><button class="btn" id="findX" type="button">閉じる</button></div>
+  <div class="findTop"><div class="findQw"><input type="search" id="findQ" placeholder="名前や困りごとを入れる" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="さがす言葉"><button class="findClr" id="findClr" type="button" aria-label="入れた言葉を消す" hidden>✕</button></div><button class="btn" id="findX" type="button">閉じる</button></div>
   <div class="findRes" id="findRes" aria-live="polite"></div>
 </div></div>
 
@@ -14990,7 +14998,7 @@ const FIND_WORDS = [
   ['#mode', '声が遠い ボーカルが遠い 声が埋もれる ボーカルが埋もれる 声を前に ボーカルを前に 声をはっきり 歌', 'Pro 13 は響きの尾が短く、声がはっきりします。再生に余裕のある機種なら Pro 20 (中央の音 0.7〜0.8) も候補です。目安なので、最後は耳で決めてください。', '声を前に・はっきりさせたい'],
   ['#mode', '声が近い 声が頭の中 頭の中 頭内 おでこ 頭外 頭の外 定位 外に出す 奥行き 遠くしたい', '測定で頭の外に出やすかったのは ROOM、試験中の ROOM 2 です。どちらも、選んだあとに出る「距離」を遠くすると、音が奥へ下がります。目安なので、最後は耳で決めてください。', '声が近い・頭の中で鳴る'],
   ['#mode', '響きすぎ 響きが多い 響きが強い エコー 風呂 お風呂 残響が多い ぼやける もやもや キレ 乾いた', '響きの短い Pro 13 や、空間を足さない「クロスフィードのみ」に変えます。いまのモードのまま減らすときは、すぐ下の「空間」にある、残響や響きの量のつまみを下げます。', '響きが多すぎる・ぼやける'],
-  ['#mode', '広げたい 広がり 広い 包まれる 空間を感じたい 立体 立体感 臨場感 ライブ', '反射と響きが左右によくばらけるのは AIR 8 (重め) です。軽いモードなら Pro 14 v2 が候補です。', '広がり・包まれる感じがほしい'],
+  ['#mode', '広げたい 広がり 広い 包まれる 空間を感じたい 立体 立体感 臨場感 ライブ', '反射と響きが左右によくばらけるのは AIR 8 です。軽いモードなら Pro 14 v2 が候補です。', '広がり・包まれる感じがほしい'],
   ['#ancOn', 'シャリつく しゃりしゃり 刺さる 高音がきつい 高音 高域 耳が痛い ノイズキャンセル anc イヤホン'],
   ['#postSec', '高音がきつい 刺さる 高音 高域 低音 低域 音質 音色 イコライザー イコライザ equalizer ヘッドホン補正 autoeq apo'],
   ['#loudOn', '低音が足りない 低音が薄い 低音 低域 小さい音 小音量 夜 音量'],
@@ -15094,8 +15102,16 @@ function findRun(q) {
   }
   return res.sort((a, b) => b[0] - a[0]).map((x) => x[1]).slice(0, 40);
 }
+function findNow(el) {                            // what the setting is now: on / off, the choice, the value
+  if (!el.matches('.sw, .ctl, .chk')) return '';
+  const t = el.querySelector('.tog'), c = el.querySelector('input[type=checkbox]'), m = el.querySelector('select'), n = el.querySelector('input.nb');
+  if (t) return t.getAttribute('aria-pressed') === 'true' ? 'オン' : 'オフ';
+  if (c) return c.checked ? 'オン' : 'オフ';
+  if (m) return m.selectedOptions[0] ? findTxt(m.selectedOptions[0]) : '';
+  return n && n.value !== '' ? `${n.value} ${findTxt(el.querySelector('.u'))}`.trim() : '';
+}
 function findShow() {
-  const box = $('findRes'), q = $('findQ').value.trim(); box.innerHTML = ''; box.scrollTop = 0;
+  $('findClr').hidden = !$('findQ').value; const box = $('findRes'), q = $('findQ').value.trim(); box.innerHTML = ''; box.scrollTop = 0;
   const lab = (t) => { const d = document.createElement('div'); d.className = 'lab'; d.textContent = t; box.append(d); };
   const chips = () => { const c = document.createElement('div'); c.className = 'chips'; for (const t of FIND_CHIPS) { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.onclick = () => { $('findQ').value = t; findShow(); $('findQ').blur(); }; c.append(b); } box.append(c); };
   if (!q) { lab('よくある困りごと・やりたいこと'); chips(); return; }
@@ -15105,6 +15121,7 @@ function findShow() {
   for (const it of r) {
     const d = document.createElement('div'); d.className = 'findIt';
     const b = document.createElement('b'); b.textContent = it.title; const p = document.createElement('div'); p.className = 'pl'; p.textContent = it.place; d.append(b, p);
+    { const v = it.slider || it.modes ? '' : findNow(it.el); if (v) { const n = document.createElement('div'); n.className = 'now'; n.textContent = 'いま: ' + v; d.append(n); } }
     let ds = null; if (it.desc) { ds = document.createElement('div'); ds.className = 'ds'; ds.textContent = it.desc; d.append(ds); }
     const row = document.createElement('div'); row.className = 'row';
     const btn = (t, f) => { const x = document.createElement('button'); x.type = 'button'; x.className = 'btn small'; x.textContent = t; x.onclick = f; row.append(x); };
@@ -15146,7 +15163,7 @@ async function findGo(it, mode) {
   for (const x of document.querySelectorAll('.foundHere')) x.classList.remove('foundHere');
   el.classList.add('foundHere'); clearTimeout(foundT); foundT = setTimeout(() => el.classList.remove('foundHere'), 3500);
 }
-$('findBar').onclick = $('pmFind').onclick = $('hdFind').onclick = findOpen; $('findX').onclick = () => findClose();
+$('findBar').onclick = $('pmFind').onclick = $('hdFind').onclick = findOpen; $('findX').onclick = () => findClose(); $('findClr').onclick = () => { $('findQ').value = ''; findShow(); $('findQ').focus(); };
 $('find').addEventListener('click', (ev) => { if (ev.target === $('find')) findClose(); });
 $('findQ').addEventListener('input', findShow); $('findQ').addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.isComposing) $('findQ').blur(); });
 document.addEventListener('keydown', (ev) => {
