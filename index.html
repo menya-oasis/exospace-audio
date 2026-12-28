@@ -560,6 +560,10 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       <button class="tog" id="gaplessOn" aria-pressed="false" aria-label="ギャップレス再生"></button>
     </div>
     <div class="sw">
+      <div class="t"><b>先に作ってためる再生 (試験中)</b><span id="aheadTxt"></span></div>
+      <button class="tog" id="aheadOn" aria-pressed="false" aria-label="先に作ってためる再生"></button>
+    </div>
+    <div class="sw">
       <div class="t"><b>シャッフルで同じ曲を繰り返さない</b><span id="shufBagTxt"></span></div>
       <button class="tog" id="shufBagOn" aria-pressed="true" aria-label="シャッフルで同じ曲を繰り返さない"></button>
     </div>
@@ -12010,11 +12014,11 @@ class ExoPlayer {
   get seeking() { return this.direct ? false : this.el.seeking; }
   get readyState() { return this.direct ? 4 : this.el.readyState; }
   get playbackRate() { return this.direct ? 1 : this.el.playbackRate; }
-  ctl(o) { if (node && this.t) node.port.postMessage(Object.assign({ type: 'tctl', id: this.t.id }, o)); }
+  ctl(o) { if (node && this.t) trkPost(Object.assign({ type: 'tctl', id: this.t.id }, o)); }
   release() {                                      // a new song: leave direct playback, the worklet drops the old one
     this.clearNext();
     this.seq++; this.loading = null; this.seekPending = 0;   // a place kept for the old song must not carry over to the next
-    if (this.direct) { const was = this.t.play; this.t = null; this.mode = 'el'; if (node) node.port.postMessage({ type: 'trk', id: -1 }); if (was) this.emit('pause'); }
+    if (this.direct) { const was = this.t.play; this.t = null; this.mode = 'el'; if (node) trkPost({ type: 'trk', id: -1 }); if (was) this.emit('pause'); }
   }
   async play() {
     if (!this.direct && !this.url) { this.want = false; return; }   // (nothing is loaded: the last song was removed, or none yet)
@@ -12034,7 +12038,7 @@ class ExoPlayer {
   }
   async tryDirect() {
     const up = UPN >= 2;
-    if (!node || !ctx || !this.url || (!up && !bgDirect() && !S.gapless)) return false;   // (checked first: no waiting at all when not used)
+    if (!node || !ctx || !this.url || (!up && !bgDirect() && !S.gapless && !ahead)) return false;   // (checked first: no waiting at all when not used)
     if (capsWait) await capsWait;
     if (!directOk || !node) return false;
     if (!this.loading) {
@@ -12061,7 +12065,7 @@ class ExoPlayer {
     const pos = Math.min(d.len, Math.round((this.seekPending || this.el.currentTime || 0) * d.fs)); this.seekPending = 0;
     this.mode = 'direct'; this.el.pause();         // (its 'pause' is not passed on in this mode)
     this.t = { id: d.id, fs: d.fs, len: d.len, pos, play: false };
-    node.port.postMessage({ type: 'trk', id: d.id, L: d.L, R: d.R }, [d.L.buffer, d.R.buffer]);
+    trkPost({ type: 'trk', id: d.id, L: d.L, R: d.R }, [d.L.buffer, d.R.buffer]);
     this.loading = null; updateStatus();
     return true;
   }
@@ -12069,7 +12073,7 @@ class ExoPlayer {
   get nextKey() { return this.pre ? this.pre.key : null; }
   clearNext() {
     const p = this.pre; if (!p) return; this.pre = null;
-    if (p.id && node) node.port.postMessage({ type: 'trkNext', id: -1 });
+    if (p.id && node) trkPost({ type: 'trkNext', id: -1 });
     if (p.url && !p.used) URL.revokeObjectURL(p.url);
   }
   prepareNext(key, getBlob) {                      // (only while a song plays directly: the same way as tryDirect, the same limits)
@@ -12085,7 +12089,7 @@ class ExoPlayer {
         if (this.pre !== p || !ab.length || ab.length > 20 * 60 * B || !node) return;
         const L = ab.getChannelData(0).slice(), R = (ab.numberOfChannels > 1 ? ab.getChannelData(1) : ab.getChannelData(0)).slice();
         p.id = ++ExoPlayer.nid; p.url = URL.createObjectURL(blob); p.fs = B; p.len = L.length;
-        node.port.postMessage({ type: 'trkNext', id: p.id, L, R }, [L.buffer, R.buffer]);
+        trkPost({ type: 'trkNext', id: p.id, L, R }, [L.buffer, R.buffer]);
         p.ready = true;
       } catch (e) { /* the normal way at the end of the song */ }
     })();
@@ -12097,7 +12101,7 @@ class ExoPlayer {
     if (!this.direct) this.el.pause();
     this.mode = 'direct'; this.url = p.url; p.used = true;
     this.t = { id: p.id, fs: p.fs, len: p.len, pos: 0, play: false };
-    node.port.postMessage({ type: 'tnextGo', id: p.id });
+    trkPost({ type: 'tnextGo', id: p.id });
     if (was) this.emit('pause');
     updateStatus(); return p.url;
   }
@@ -12107,7 +12111,7 @@ class ExoPlayer {
     if (m.type === 'tswap') {                      // it went on into the next song by itself
       if (m.oldId !== t.id) return;
       const p = this.pre && this.pre.id === m.id ? this.pre : null;
-      if (p) this.pre = null; else { this.clearNext(); if (node) node.port.postMessage({ type: 'trkNext', id: -1 }); }   // (a song the page had already let go: nothing stale left behind)
+      if (p) this.pre = null; else { this.clearNext(); if (node) trkPost({ type: 'trkNext', id: -1 }); }   // (a song the page had already let go: nothing stale left behind)
       this.seq++;
       this.t = { id: m.id, fs: t.fs, len: m.len, pos: m.pos || 0, play: true };
       if (p) { this.url = p.url; p.used = true; }
@@ -12161,6 +12165,7 @@ class ExoPlayer {
 }
 ExoPlayer.nid = 1e6;                               // the read-ahead songs' ids (apart from the ones tryDirect gives)
 let audioEl = $('audio'); const audio = new ExoPlayer(audioEl);
+let ahead = null, aheadSt = null;   // 先に作ってためる再生: the worker that renders ahead, and what the worklet says of its store
 let ctx = null, node = null, fallback = null, engineMain = null, mode = '', inGain = null;
 let capStream = null, capSrc = null, capKind = 'tab';   // tab capture / the whole PC through VB-CABLE (below)
 const EXT = !!(typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.id);   // running as the Chrome / Edge extension page
@@ -12395,6 +12400,10 @@ function playCfgUi() {
   $('gaplessTxt').textContent = S.gapless
     ? 'オン: 次の曲を先に読み込んでおき、曲と曲のあいだを無音なしでつなぎます (ライブ盤・組曲向け)。空間処理の響きも途切れません。1 曲リピートも継ぎ目なしになります。曲は空間処理の中で直接鳴らすので、画面を消しても止まりません。※曲を手で選んだときは始まりが遅れます (読み込みに数秒)。MP3・AAC は曲の作り方によって継ぎ目に短い無音が残ることがあります。ロック画面の操作ボタンが出ないことがあります。次の曲から効きます。'
     : 'オフ (今まで通り): 曲が変わるときに短い無音が入ります。';
+  $('aheadOn').setAttribute('aria-pressed', String(!!S.aheadOn));
+  $('aheadTxt').textContent = S.aheadOn
+    ? 'オン: 空間処理した音を約 8 秒先まで作ってためておき、それを流します。スマホが一瞬詰まっても途切れにくくなります。モードや設定の変化は少し遅れて (1 秒前後) 音に出ます。曲の始まりも少し遅れます。メモリを多めに使います。20 分を超える曲・タブやパソコンの音の取り込みでは働きません。上の状態表示に、たまっている秒数と途切れた回数が出ます。'
+    : 'オフ (今まで通り): 音をその場で作りながら流します。曲がブツブツ途切れる機種で試してください。';
   const nr = S.shufNoRepeat !== false; $('shufBagOn').setAttribute('aria-pressed', String(nr));
   $('shufBagTxt').textContent = (nr ? 'オン: 再生待ちの全曲を一周するまで同じ曲が出ません。一周したら止まります (全曲リピート中は並べ直して続けます)。'
     : 'オフ (前の動き): 毎回ランダムに選びます。少し前に聴いた曲がまた出ることがあり、止まりません。') + ' どちらでも、シャッフル中に「前の曲」を押すと聴いた順に戻れます。';
@@ -12402,6 +12411,12 @@ function playCfgUi() {
   $('resumePosOn').setAttribute('aria-pressed', String(S.resumePos !== false));
 }
 $('gaplessOn').addEventListener('click', () => { S.gapless = !S.gapless; save(); playCfgUi(); gaplessSync(); dl('ギャップレス再生: ' + (S.gapless ? 'オン' : 'オフ')); });
+$('aheadOn').addEventListener('click', async () => {
+  if (rebuilding) return;
+  S.aheadOn = !S.aheadOn; save(); playCfgUi(); dl('先に作ってためる再生: ' + (S.aheadOn ? 'オン' : 'オフ'));
+  if (ctx) await rebuildAudio();                   // (the worker is made / let go together with the output)
+  gaplessSync();
+});
 $('shufBagOn').addEventListener('click', () => { S.shufNoRepeat = S.shufNoRepeat === false; save(); shufBag = null; playCfgUi(); gaplessSync(); if (!$('np').hidden) npQueue(); });
 $('prevRestartSec').addEventListener('change', () => { S.prevRestartSec = Number($('prevRestartSec').value); save(); });
 $('resumePosOn').addEventListener('click', () => { S.resumePos = S.resumePos === false; save(); playCfgUi(); });
@@ -12492,7 +12507,7 @@ function pushParams() {
   clearTimeout(pushTimer);
   pushTimer = setTimeout(() => {
     const { prm, geo, cal } = buildParams();
-    if (node) node.port.postMessage({ type: 'params', params: prm, geo, cal });
+    if (node) engPost({ type: 'params', params: prm, geo, cal });
     else if (engineMain) { engineMain.setParams(prm, geo, cal); if (ancMain) ancMain.set(prm); if (loudMain) loudMain.set(prm); }
     drawScope(); p21Msgs(prm); roomRequest(prm); atmosPush();
   }, 40);
@@ -12673,6 +12688,66 @@ class ExoUp {
     if (this.ups.length === 1) for (let i = 0; i < 256; i++) y[i] = a[i];
   }
 }
+// 先に作ってためる再生: plays the chunks the worker made. Every chunk has its place (at) on a time line that starts with each
+// ▶ / seek (ep). After a change of settings the worker makes the time line again from a little ahead of now (a new g): the
+// old chunks go on until the new ones are here, then a short crossfade - so a slow phone hears the change later, never a gap.
+class ExoRing {
+  constructor(port, page) {
+    this.p = port; this.page = page; this.ep = 0; this.on = false; this.g = 0; this.q = []; this.ng = 0; this.nq = null; this.ph = 0;
+    this.wait = true; this.idle = false; this.cur = null; this.old = null; this.fk = 0; this.FL = 512; this.fr = 0; this.under = 0;
+    port.onmessage = (ev) => this.msg(ev.data);
+  }
+  msg(m) {
+    if (m.type === 'flush') {
+      if (this.on && !this.wait) { this.old = { q: this.q, ph: this.ph }; this.fk = 0; }
+      this.ep = m.ep; this.on = m.on; this.g = 0; this.q = []; this.ng = 0; this.nq = null; this.ph = 0; this.wait = true; this.idle = false; this.cur = null;
+    } else if (m.ep !== this.ep) return;
+    else if (m.type === 'idle') this.idle = true;
+    else if (m.g === this.g) { this.q.push(m); this.idle = false; }
+    else { if (m.g > this.ng) { this.ng = m.g; this.nq = []; } if (m.g === this.ng && this.nq) { this.nq.push(m); this.idle = false; } }
+  }
+  at(q, ph) { while (q.length && q[0].at + q[0].L.length <= ph) q.shift(); return q.length && q[0].at <= ph ? q[0] : null; }
+  done(c) { if (c) for (const e of c.ev) this.page.postMessage(e); }
+  run(oL, oR, n) {
+    if (!this.on && !this.old) return false;
+    oL.fill(0); oR.fill(0);
+    if (this.on) {
+      if (this.wait) {                             // enough to begin with (or all there is)
+        const q = this.nq && !this.q.length ? this.nq : this.q, z = q.length ? q[q.length - 1].at + q[q.length - 1].L.length - Math.max(this.ph, q[0].at) : 0;
+        if (z >= sampleRate * 0.4 || (this.idle && z > 0)) this.wait = false;
+      }
+      if (!this.wait) {
+        if (this.nq) {
+          let c = this.at(this.nq, this.ph);
+          if (!c && this.nq.length && !this.at(this.q, this.ph)) { c = this.nq[0]; this.ph = c.at; }
+          if (c) { this.old = { q: this.q, ph: this.ph }; this.fk = 0; this.q = this.nq; this.g = this.ng; this.nq = null; if (this.cur && this.cur.at + this.cur.L.length <= this.ph) this.done(this.cur); this.cur = null; }
+        }
+        const c = this.at(this.q, this.ph);
+        if (c) {
+          if (c !== this.cur) {
+            this.done(this.cur); this.cur = c;
+            if (c.play) this.page.postMessage({ type: 'tpos', id: c.id, pos: c.pos });
+            this.p.postMessage({ ep: this.ep, at: c.at });
+          }
+          const k = this.ph - c.at; for (let i = 0; i < n; i++) { oL[i] = c.L[k + i]; oR[i] = c.R[k + i]; }
+          this.ph += n;
+        } else {
+          this.done(this.cur); this.cur = null;
+          if (!this.idle) { this.under++; this.wait = true; }   // ran dry: gather again, count it
+        }
+      }
+    }
+    const f = this.old;
+    if (f) {                                       // the end of what played before, faded into the new
+      const c = this.at(f.q, f.ph), k = c ? f.ph - c.at : 0;
+      for (let i = 0; i < n; i++) { const w = Math.min(1, (this.fk + i + 1) / this.FL); oL[i] = oL[i] * w + (c ? c.L[k + i] * (1 - w) : 0); oR[i] = oR[i] * w + (c ? c.R[k + i] * (1 - w) : 0); }
+      f.ph += n; this.fk += n; if (this.fk >= this.FL) this.old = null;
+    }
+    this.fr += n;
+    if (this.fr >= sampleRate) { this.fr = 0; const q = this.q; this.page.postMessage({ type: 'ahead', sec: q.length ? (q[q.length - 1].at + q[q.length - 1].L.length - this.ph) / sampleRate : 0, under: this.under }); }
+    return true;
+  }
+}
 class ExoProc extends AudioWorkletProcessor {
   constructor(opt) {
     super();
@@ -12691,7 +12766,8 @@ class ExoProc extends AudioWorkletProcessor {
     this.trk = null; this.tid = -1; this.tpos = 0; this.tplay = false; this.tnext = 0;
     this.nxt = null; this.tloop = false;           // gapless: the next song (handed over ahead); 1 曲リピート without a gap
     this.z = new Float32Array(128); this.busy = 0; this.frames = 0;
-    this.port.onmessage = (ev) => { const m = ev.data; if (m.type === 'params') { this.e.setParams(m.params, m.geo, m.cal); this.anc.set(m.params); this.loud.set(m.params); } else if (m.type === 'post') this.e.setPost(m.spec); else if (m.type === 'room') this.e.setRoom(m.mode, m.plan); else if (m.type === 'eqfir') this.e.setEqFir(m.plan, m.delay); else if (m.type === 'atmos') this.e.setAtmos(m.plan);
+    this.ring = null;
+    this.port.onmessage = (ev) => { const m = ev.data; if (m.type === 'ring') { this.ring = new ExoRing(m.port, this.port); return; } if (m.type === 'params') { this.e.setParams(m.params, m.geo, m.cal); this.anc.set(m.params); this.loud.set(m.params); } else if (m.type === 'post') this.e.setPost(m.spec); else if (m.type === 'room') this.e.setRoom(m.mode, m.plan); else if (m.type === 'eqfir') this.e.setEqFir(m.plan, m.delay); else if (m.type === 'atmos') this.e.setAtmos(m.plan);
       else if (m.type === 'trk') { this.trk = m.L ? { L: m.L, R: m.R, len: m.L.length } : null; this.tid = m.id; this.tpos = 0; this.tplay = false; this.nxt = null; this.tloop = false; }
       else if (m.type === 'trkNext') this.nxt = m.L ? { id: m.id, L: m.L, R: m.R, len: m.L.length } : null;
       else if (m.type === 'tnextGo') {
@@ -12726,6 +12802,7 @@ class ExoProc extends AudioWorkletProcessor {
     const r = (i && i[1]) ? i[1] : l;
     const t0 = Date.now();
     const oL = o[0], oR = o[1] || o[0];
+    if (this.ring && this.ring.run(oL, oR, n)) return true;   // 先に作ってためる再生: the sound is ready made, the engine rests
     if (this.N > 1 && n % this.N === 0) {
       const u = this.u, m = n / this.N, Q = this.q, QM = this.QM, bn = this.bn;
       if (this.tplay) this.fillTrack(this.bi[0], this.bi[1], bn, m);   // direct playback: the song's own samples at B, the down steps are skipped
@@ -12758,6 +12835,108 @@ class ExoProc extends AudioWorkletProcessor {
   }
 }
 registerProcessor('exo-proc', ExoProc);`;
+
+// ---- 先に作ってためる再生 (試験中) -------------------------------------------------------------------------------------------
+// The same ExoProc as in the worklet, run by a worker as fast as it can, about 8 s ahead of the ear; the chunks go straight
+// to the worklet's ExoRing (not through the page). Only for songs played directly (decoded in memory).
+const AHEAD_HEAD = (sr) => `var sampleRate = ${sr}, aheadPost = null, aheadCls = null;
+class AudioWorkletProcessor { constructor() { this.port = { onmessage: null, postMessage: (m) => { if (aheadPost) aheadPost(m); } }; } }
+function registerProcessor(n, c) { aheadCls = c; }
+`;
+const AHEAD_TAIL = `
+;(() => {
+  let P = null, N = 1, SB = 128, CH = 2048, out = null, ep = 0, g = 0, at = 0, heard = 0, heardId = -1, recs = [], play = false, tail = 0, nxt = null;
+  let evs = [], making = false, dirty = false, lastRw = 0, cost = 0.3, idle = false, sched = false; const last = {};
+  const SR = sampleRate, AHEAD = 8 * SR, TAIL = 3 * SR, PRE = 1.2;
+  const tc = new MessageChannel(); tc.port1.onmessage = () => { sched = false; loop(); };
+  const tick = () => { if (!sched) { sched = true; tc.port2.postMessage(0); } };
+  aheadPost = (m) => { if (m.type === 'load') self.postMessage(m); else if (m.type === 'tend' || m.type === 'tswap') { if (making) evs.push(m); else self.postMessage(m); } };
+  const NOIN = [[]], tl = new Float32Array(128), tr = new Float32Array(128);
+  const quiet = (sec) => { for (let k = Math.ceil(sec * SR / 2048) * 16; k > 0; k--) P.process(NOIN, [[tl, tr]]); };   // (whole chunks: the upsampling's blocks stay in step)
+  const state = () => ({ trk: P.trk, id: P.tid, pos: P.tpos, play: P.tplay, nxt: P.nxt, tail });
+  const put = (s) => { P.trk = s.trk; P.tid = s.id; P.tpos = s.pos; P.tplay = s.play; P.nxt = s.nxt; P.tnext = 0; tail = s.tail; };
+  const flush = (on) => { ep++; g = 0; at = 0; heard = 0; heardId = P.tid; recs = []; dirty = false; idle = false; tail = 0; if (out) out.postMessage({ type: 'flush', ep, on }); };
+  function now() {                                 // the state at what is heard, not at what is made
+    let k = 0; while (k + 1 < recs.length && recs[k + 1].at <= heard) k++;
+    if (recs[k]) { put(recs[k].s); P.nxt = P.tid === heardId ? nxt : null; }
+  }
+  function start() {
+    flush(true); const s = state(); making = true; P.tplay = false; quiet(PRE); put(s); evs = []; making = false; tick();
+  }
+  function rewind() {                              // the settings changed: make it again from a little ahead of the ear
+    const need = heard + CH + (PRE * cost + 0.15) * SR, k = recs.findIndex((r) => r.at >= need);
+    if (k < 0) return;                             // (hardly anything made yet: the next chunks have the new settings anyway)
+    const r = recs[k], s = Object.assign({}, r.s); if (s.id === heardId) s.nxt = nxt;
+    recs.length = k; g++; at = r.at; idle = false;
+    making = true; put(s); P.nxt = null;
+    const all = Math.ceil(PRE * SR / N / 2048), have = s.play ? Math.min(all, Math.floor(s.pos / 2048)) : 0;
+    P.tplay = false; for (let i = (all - have) * 16 * N; i > 0; i--) P.process(NOIN, [[tl, tr]]);
+    if (have) { P.tplay = true; P.tpos = s.pos - have * 2048; for (let i = have * 16 * N; i > 0; i--) P.process(NOIN, [[tl, tr]]); }
+    put(s); evs = []; making = false;
+  }
+  function chunk() {
+    const s = state(), L = new Float32Array(CH), R = new Float32Array(CH), t0 = performance.now();
+    making = true; evs = [];
+    for (let i = 0; i < CH; i += 128) P.process(NOIN, [[L.subarray(i, i + 128), R.subarray(i, i + 128)]]);
+    making = false; cost += 0.05 * ((performance.now() - t0) / 1000 * SR / CH - cost);
+    if (!P.tplay) tail += CH;
+    recs.push({ at, s }); out.postMessage({ type: 'c', ep, g, at, L, R, id: s.id, pos: s.pos, play: s.play, ev: evs }, [L.buffer, R.buffer]);
+    evs = []; at += CH;
+  }
+  function loop() {
+    if (!play || !out) return;
+    if (dirty) {
+      const w = 250 - (performance.now() - lastRw);
+      if (w <= 0) { dirty = false; rewind(); lastRw = performance.now(); } else setTimeout(tick, w + 5);   // (a slider being moved: not at every step)
+    }
+    if (at - heard >= AHEAD) return;               // full: the worklet's next word brings us back
+    if (!P.tplay && tail >= TAIL) { if (!idle) { idle = true; out.postMessage({ type: 'idle', ep }); } return; }
+    chunk(); tick();
+  }
+  self.onmessage = (ev) => {
+    const m = ev.data;
+    if (m.type === 'init') {
+      N = m.up; CH = 2048 * N; P = new aheadCls({ processorOptions: { up: N } }); out = m.port;
+      out.onmessage = (e) => {
+        if (e.data.ep !== ep) return; heard = e.data.at;
+        while (recs.length > 1 && recs[1].at <= heard) recs.shift();
+        if (recs[0]) { heardId = recs[0].s.id; if (nxt && nxt.id === heardId) nxt = null; }
+        tick();
+      };
+      return;
+    }
+    const pass = () => P.port.onmessage({ data: m });
+    if (m.type === 'params' || m.type === 'post') {
+      const j = JSON.stringify(m); if (last[m.type] === j) return; last[m.type] = j; pass(); dirty = play; tick();
+    } else if (m.type === 'room' || m.type === 'eqfir' || m.type === 'atmos') { pass(); dirty = play; tick(); }
+    else if (m.type === 'trk') { nxt = null; play = false; pass(); flush(false); }
+    else if (m.type === 'trkNext') {
+      nxt = m.L ? { id: m.id, L: m.L, R: m.R, len: m.L.length } : null;
+      if (play && (P.tid !== heardId || !P.tplay)) { dirty = true; tick(); } else P.nxt = nxt;   // (made past the end already: again from now)
+    } else if (m.type === 'tnextGo') { now(); pass(); nxt = null; play = false; flush(false); }
+    else if (m.type === 'tctl') {
+      if (m.id !== (recs.length ? heardId : P.tid)) return;
+      if (m.pos == null && m.play == null) { P.tloop = !!m.loop; if (play && (P.tid !== heardId || !P.tplay || !m.loop)) { dirty = true; tick(); } return; }
+      now(); pass(); play = P.tplay; if (play) start(); else flush(false);
+    }
+  };
+})();`;
+function aheadStart() {                         // with a new output: the worker and its way to the worklet
+  aheadStop(); if (!S.aheadOn || EXT || !node) return;
+  try {
+    const u = URL.createObjectURL(new Blob([AHEAD_HEAD(ctx.sampleRate), $('dsp').textContent, '\n', WORKLET_TAIL, AHEAD_TAIL], { type: 'application/javascript' }));
+    const w = new Worker(u), ch = new MessageChannel();
+    w.onmessage = (ev) => { if (ahead === w) engineSays(ev.data); };
+    w.onerror = (e) => { if (ahead !== w) return; console.warn('ahead worker', e.message); dl('先に作ってためる再生: 使えなかったので、ふつうの再生に戻した'); aheadStop(); if (audio.direct && S.aheadOn) { S.aheadOn = false; playCfgUi(); rebuildAudio(); } };
+    w.postMessage({ type: 'init', up: UPN, port: ch.port1 }, [ch.port1]);
+    node.port.postMessage({ type: 'ring', port: ch.port2 }, [ch.port2]);
+    ahead = w;
+  } catch (e) { console.warn('ahead worker', e); ahead = null; }
+}
+function aheadStop() { if (ahead) ahead.terminate(); ahead = null; aheadSt = null; }
+// settings go to both engines (the worklet's stays ready for what is not played directly); songs only to the one that plays them
+function engPost(m, tr) { if (ahead) ahead.postMessage(m); node.port.postMessage(m, tr || []); }
+function trkPost(m, tr) { (ahead || node.port).postMessage(m, tr || []); }
 
 // Last resort only: a page whose security policy refuses to load an AudioWorklet module from a blob (some embedded
 // viewers do) still plays, with the same engine on the main thread through the deprecated ScriptProcessorNode.
@@ -12805,6 +12984,12 @@ function bufHint(live) {
   if (b > 0) return 'playback';
   return live ? 'playback' : 0.1;
 }
+function engineSays(m) {                           // from the worklet, or the worker that renders ahead
+  if (m && m.type === 'ahead') { aheadSt = m; updateStatus(); return; }
+  if (m && m.type === 'load') { liveLoad = m.pct; loadNote(m.pct); limDb = 20 * Math.log10(Math.max(1e-6, m.lim)); p23Note(m.md); updateStatus(); }
+      else if (m && m.type === 'caps') { directOk = !!m.direct; if (capsDone) capsDone(); }
+      else if (m && (m.type === 'tpos' || m.type === 'tend' || m.type === 'tswap')) audio.fromWorklet(m);
+}
 async function initAudio(sink, live) {
   if (ctx) { if (ctx.state === 'suspended') await resumeCtx(); return; }
   // The context follows the output device's rate. A DAC set to 352.8 / 384 kHz (or 192 kHz) would make every stage
@@ -12823,9 +13008,8 @@ async function initAudio(sink, live) {
     await ctx.audioWorklet.addModule(url);
     node = new AudioWorkletNode(ctx, 'exo-proc', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { up: UPN } });
     inGain.connect(node); node.connect(ctx.destination);
-    node.port.onmessage = (ev) => { const m = ev.data; if (m && m.type === 'load') { liveLoad = m.pct; loadNote(m.pct); limDb = 20 * Math.log10(Math.max(1e-6, m.lim)); p23Note(m.md); updateStatus(); }
-      else if (m && m.type === 'caps') { directOk = !!m.direct; if (capsDone) capsDone(); }
-      else if (m && (m.type === 'tpos' || m.type === 'tend' || m.type === 'tswap')) audio.fromWorklet(m); };
+    node.port.onmessage = (ev) => engineSays(ev.data);
+    aheadStart();
     mode = 'AudioWorklet';
   } catch (err) {
     console.warn('AudioWorklet unavailable, main-thread fallback:', err);
@@ -12834,7 +13018,7 @@ async function initAudio(sink, live) {
   }
   if (ctx.state === 'suspended') await resumeCtx();
   const { prm, geo, cal } = buildParams();
-  if (node) node.port.postMessage({ type: 'params', params: prm, geo, cal }); else engineMain.setParams(prm, geo, cal);
+  if (node) engPost({ type: 'params', params: prm, geo, cal }); else engineMain.setParams(prm, geo, cal);
   pushPost(true);
   roomRequest(prm);
   updateStatus(); upUi();
@@ -12948,7 +13132,7 @@ async function rebuildAudio(sinkWant) {
     audio.pause();
     const old = ctx;
     try { if (node) { node.port.onmessage = null; node.disconnect(); } if (fallback) { fallback.onaudioprocess = null; fallback.disconnect(); } } catch (e) { /* ignore */ }
-    ctx = null; node = null; inGain = null; fallback = null; engineMain = null; mode = ''; liveLoad = null; devRate = 0; UPN = 1;
+    aheadStop(); ctx = null; node = null; inGain = null; fallback = null; engineMain = null; mode = ''; liveLoad = null; devRate = 0; UPN = 1;
     try { await old.close(); } catch (e) { /* ignore */ }
     const el2 = document.createElement('audio'); el2.id = 'audio'; el2.preload = 'auto'; el2.setAttribute('playsinline', '');
     audioEl.replaceWith(el2); audioEl = el2; audio.swap(el2, t);
@@ -12995,7 +13179,7 @@ let outBufFor = null;
 function updateStatus() {
   if (ctx !== outBufFor) { outBufFor = ctx; outBufUi(); }   // (the amount the browser really gave, once per output)
   const live = !audio.paused || !!capStream, fs = ctx ? ctx.sampleRate : null, ld = liveLoad != null && live ? liveLoad : loadPct;
-  $('status').textContent = ctx ? `${(fs / 1000).toFixed(1)} kHz${UPN > 1 ? ` (${(fs / UPN / 1000).toFixed(1)} kHz で処理 → ${UPN}倍アップサンプリング)` : ''}${devRate ? ` (機器 ${(devRate / 1000).toFixed(1)} kHz)` : ''} · ${mode}${audio.direct ? ' · 曲を直接処理' : ''}` + (ld != null ? ` · 負荷 約${ld.toFixed(0)}%` : '') + (limDb < -0.05 && live ? ` · 音割れ防止 ${limDb.toFixed(1)} dB` : '') : '未起動';
+  $('status').textContent = ctx ? `${(fs / 1000).toFixed(1)} kHz${UPN > 1 ? ` (${(fs / UPN / 1000).toFixed(1)} kHz で処理 → ${UPN}倍アップサンプリング)` : ''}${devRate ? ` (機器 ${(devRate / 1000).toFixed(1)} kHz)` : ''} · ${mode}${audio.direct ? ' · 曲を直接処理' : ''}${ahead && aheadSt && audio.direct ? ` · 先に ${aheadSt.sec.toFixed(1)} 秒ぶん・途切れ ${aheadSt.under} 回` : ''}` + (ld != null ? ` · 負荷 約${ld.toFixed(0)}%` : '') + (limDb < -0.05 && live ? ` · 音割れ防止 ${limDb.toFixed(1)} dB` : '') : '未起動';
   if (ctx && S.allOff) $('status').textContent += ' · 一括オフ中';
   // sustained overload: the audio breaks up into noise on this device; say so and what to do
   if (liveLoad != null && live && liveLoad > 85) { if (!overSince) overSince = Date.now(); } else overSince = 0;
@@ -14982,7 +15166,7 @@ function pushPost(now) {
   const run = () => {
     if (!ctx) return;
     let spec; try { spec = postSpec(engFs()); } catch (e) { showErr('EQ・HRTFを作れませんでした: ' + e.message); return; }
-    if (node) node.port.postMessage({ type: 'post', spec }); else if (engineMain) engineMain.setPost(spec);
+    if (node) engPost({ type: 'post', spec }); else if (engineMain) engineMain.setPost(spec);
     atmosPush();
   };
   if (now) run(); else postTimer = setTimeout(run, 150);
@@ -15264,7 +15448,7 @@ const roomPlanKeep = {};
 function roomPlanSend(mode) {                        // a copy each time: the transfer empties what it sends
   const p = roomPlanKeep[mode]; if (!p || !node) return;
   const c = structuredClone(p);
-  node.port.postMessage({ type: 'room', mode, plan: c }, c.tiers.map((t) => t.H.buffer).concat(c.center ? c.center.tiers.map((t) => t.H.buffer) : []));
+  engPost({ type: 'room', mode, plan: c }, c.tiers.map((t) => t.H.buffer).concat(c.center ? c.center.tiers.map((t) => t.H.buffer) : []));
 }
 function roomShow() {
   const el = $('roomInfo'); if (!el || !ROOM_MODES.has(S.mode)) return;
@@ -15344,7 +15528,7 @@ function firKick() {
   }, 30);
 }
 function firSend(plan, delay) {
-  if (node) node.port.postMessage({ type: 'eqfir', plan, delay }, plan ? plan.tiers.map((t) => t.H.buffer) : []);
+  if (node) engPost({ type: 'eqfir', plan, delay }, plan ? plan.tiers.map((t) => t.H.buffer) : []);
   else if (engineMain) engineMain.setEqFir(plan, delay);
 }
 function firDone(m) {
@@ -15442,7 +15626,7 @@ function atmosPush() {
   atmosTo = to; atmosKey = key;
   let cp = null;
   if (plan) { const h = DSP.atDesign(plan, c, fs), z = new Float64Array(h.length); cp = DSP.roomConvPlan([[h, z], [z, h]], 128); cp.diag = true; }
-  if (node) node.port.postMessage({ type: 'atmos', plan: cp }, cp ? cp.tiers.map((t) => t.H.buffer) : []);
+  if (node) engPost({ type: 'atmos', plan: cp }, cp ? cp.tiers.map((t) => t.H.buffer) : []);
   else engineMain.setAtmos(cp);
 }
 const SEASONS = { spring: [15, 60], summer: [31, 75], autumn: [18, 55], winter: [5, 35] };
@@ -15628,7 +15812,7 @@ $('pcFile').onchange = async (ev) => {
 // Kept under LS + '-presets', so the settings file takes them along. The HRTF file and the head size are the listener's
 // own and stay shared; what belongs to this screen or this device (layout, PC devices, upsampling) is never switched.
 const LS_PRESETS = LS + '-presets';
-const PRESET_SKIP = new Set(['anc_on', 'anc_db', 'anc_hz', 'loud_on', 'loud_db', 'playerMode', 'pmFx', 'pmPre', 'gapless', 'shufNoRepeat', 'prevRestartSec', 'resumePos', 'bgPlay', 'themeBg', 'allOff', 'libClosed', 'easyClosed', 'lockFx', 'bypass', 'upsample', 'outBuf', 'pc_in', 'pc_out', 'protoOk', 'room_rt',
+const PRESET_SKIP = new Set(['anc_on', 'anc_db', 'anc_hz', 'loud_on', 'loud_db', 'playerMode', 'pmFx', 'pmPre', 'gapless', 'aheadOn', 'shufNoRepeat', 'prevRestartSec', 'resumePos', 'bgPlay', 'themeBg', 'allOff', 'libClosed', 'easyClosed', 'lockFx', 'bypass', 'upsample', 'outBuf', 'pc_in', 'pc_out', 'protoOk', 'room_rt',
   'cer15', 'roomPc4', 'hrName', 'head_a', 'headOn', '_hrEars']);
 let presets = { active: '', items: [] };
 try { const p = JSON.parse(localStorage.getItem(LS_PRESETS) || 'null'); if (p && Array.isArray(p.items)) presets = { active: p.active || '', items: p.items.filter((x) => x && x.id && x.s) }; } catch (e) { /* none */ }
