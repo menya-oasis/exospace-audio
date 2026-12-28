@@ -293,6 +293,7 @@ body.pm #libSec.is-empty #libImport { display: flex; margin: 10px 0 4px; }
 .libTog::after { content: "閉じる ▲"; font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; white-space: nowrap; }
 #libDet:not([open]) .libTog::after { content: "開く ▼"; }
 #libDet[open] > .libSum { margin-bottom: 6px; }
+#modeQuick .isRaw { background: color-mix(in srgb, var(--wall) 24%, var(--surface)); border-color: var(--wall); } #modeQuick .isRaw b { font-size: 17px; } #modeQuick .isRaw small { color: inherit; } #modeQuick .isRaw[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); } #modeQuick .isRaw[aria-pressed="true"] .rec { color: inherit; }
 #modeQuick { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 118px), 1fr)); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
 .sw.allOffSw { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 4px 0 10px; }
@@ -568,7 +569,9 @@ body.cx #np .npArt { width: min(100%, max(130px, calc(100vh - 424px))); width: m
 body.cx #np .npInfo { text-align: left; } body.cx #np .npTitleRow { grid-template-columns: minmax(0, 1fr) 44px; } body.cx #np .npTitleRow > span { display: none; } body.cx #np .npInfo .title { font-size: 24px; line-height: 1.25; } body.cx #np .npInfo .sub { font-size: 14px; margin-top: 0; }
 body.cx #np .seek { grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; font-size: 13px; } body.cx #np .seek input { grid-column: 1 / -1; grid-row: 1; height: 34px; } body.cx #np .seek #npDur { justify-self: end; } body.cx #np .seek .num { margin-top: -6px; }
 .cxModes { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -18px; padding: 2px 18px; scroll-snap-type: x proximity; scroll-padding: 0 18px; } .cxModes::-webkit-scrollbar { display: none; }
-.cxModes button { flex: none; scroll-snap-align: start; min-height: 58px; padding: 6px 16px; border: 0; border-radius: 16px; background: color-mix(in srgb, var(--ink) 10%, transparent); color: inherit; font-size: 16px; font-weight: 700; line-height: 1.3; text-align: left; cursor: pointer; } .cxModes small { display: block; font-size: 12px; font-weight: 400; opacity: .75; } .cxModes button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.cxModes button { flex: none; scroll-snap-align: start; min-height: 58px; padding: 6px 16px; border: 0; border-radius: 16px; background: color-mix(in srgb, var(--ink) 10%, transparent); color: inherit; font-size: 16px; font-weight: 700; line-height: 1.3; text-align: left; cursor: pointer; } .cxModes button[data-mode="raw"]:not([aria-pressed="true"]) { background: color-mix(in srgb, var(--wall) 30%, var(--bg)); box-shadow: inset 0 0 0 2px var(--wall); }
+.nvPk[data-mode="raw"] b { color: var(--wall); }
+.cxModes small { display: block; font-size: 12px; font-weight: 400; opacity: .75; } .cxModes button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
 .cxAct { display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, 50px); gap: 2px; align-items: center; } .cxAct .nvHold { margin-right: 6px; border-radius: 16px; background: color-mix(in srgb, var(--ink) 10%, transparent); font-size: 14px; } .cxAct .nvHold.on { background: var(--wall); }
 .cxAct > button:not(.nvHold) { display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 56px; border: 0; background: none; color: inherit; font-size: 11px; line-height: 1.2; padding: 0; cursor: pointer; white-space: nowrap; letter-spacing: -.04em; } .cxAct svg { width: 22px; height: 22px; } .cxAct > button[aria-pressed="true"] { color: var(--wall); font-weight: 700; }
 body.cx #np .npQueue { margin-top: 14px; } body.cx #np .npQueue h2 { font-size: 18px; color: var(--ink); letter-spacing: 0; }
@@ -860,7 +863,7 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
       <button type="button" data-mode="hiend" aria-pressed="false"><span>試聴室の見通し<small>HI-END・試験中</small></span></button>
       <button type="button" data-mode="pro23" aria-pressed="false"><span>曲に合わせて自動<small>Pro 23・試験中</small></span></button>
       <button type="button" data-mode="cfonly" aria-pressed="false"><span>軽く・音そのまま<small>クロスフィードのみ</small></span></button>
-      <button type="button" data-mode="raw" aria-pressed="false"><span>原音<small>加工なし・EQも通さない</small></span></button>
+      <button type="button" class="isRaw" data-mode="raw" aria-pressed="false"><span><em class="rec">聴き比べ</em><b>原音</b><small>加工なし・EQも通さない</small></span></button>
     </div>
     <div class="ctl"><label for="mode">モード</label><span></span><select id="mode"></select></div>
     <div class="hint" id="modeNote"></div>
