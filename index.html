@@ -954,6 +954,23 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     </details>
   </section>
 
+  <section class="group" aria-label="曲の書き出し" id="expSec">
+    <h2>曲の書き出し (試験中)</h2>
+    <div class="hint">いまの設定 (空間モード・EQ・部屋など) を掛けた曲を、ファイルに保存します。ふだんの音楽プレーヤーで、この空間の音を聴けます。元の曲は変わりません。</div>
+    <div class="ctl"><label for="expFmt">保存する形式</label><span></span>
+      <select id="expFmt">
+        <option value="flac16">FLAC 16bit (4 分で約 25 MB)</option>
+        <option value="flac24">FLAC 24bit (4 分で約 45 MB)</option>
+        <option value="wav24">WAV 24bit (4 分で約 70 MB)</option>
+      </select></div>
+    <div class="row"><button class="btn" id="expOne" type="button">いまの曲を書き出す</button><button class="btn" id="expAll" type="button">再生待ちの曲をすべて</button><button class="btn" id="expStop" type="button" hidden>中止</button></div>
+    <div class="hint" id="expTxt" role="status"></div>
+    <details class="more"><summary>書き出しについて</summary>
+      <div class="hint">書き出した曲を ExoSpace で再生すると、空間処理が二重に掛かります。ほかのプレーヤーで聴くか、BYPASS で再生してください。
+      モードや設定を変えたら、書き出し直しが必要です。30 分を超える曲は書き出せません。終わるまで、この画面を開いたままにしてください。「すべて」では、保存先のフォルダーを選べるブラウザなら最初に 1 回選びます。選べないブラウザでは 1 曲ずつダウンロードするので、「複数のファイルのダウンロード」の許可を求められることがあります。</div>
+    </details>
+  </section>
+
   <section class="group" aria-label="詳細">
     <details>
       <summary>詳細設定</summary>
@@ -12921,6 +12938,190 @@ const AHEAD_TAIL = `
     }
   };
 })();`;
+// ---- 曲の書き出し (試験中) ---------------------------------------------------------------------------------------------------
+// The same ExoProc again, in a worker of its own, at full speed over a whole song; written as FLAC (made here: linear
+// prediction of order 8 or a fixed one, Rice coded, left/right or mid/side per block) or WAV.
+const EXPORT_TAIL = `
+;(() => {
+  const BS = 4096;
+  const T8 = new Uint8Array(256), T16 = new Uint16Array(256);
+  for (let i = 0; i < 256; i++) { let a = i, b = i << 8; for (let k = 0; k < 8; k++) { a = a & 128 ? (a << 1) ^ 7 : a << 1; b = b & 32768 ? (b << 1) ^ 0x8005 : b << 1; } T8[i] = a; T16[i] = b; }
+  class Bits {
+    constructor() { this.b = new Uint8Array(1 << 16); this.n = 0; this.a = 0; this.k = 0; }
+    put(v, w) {                                    // the low w (<= 32) bits of v
+      while (w > 0) { const t = Math.min(w, 8 - this.k); this.a = (this.a << t) | ((v >>> (w - t)) & ((1 << t) - 1)); this.k += t; w -= t; if (this.k === 8) this.byte(); }
+    }
+    byte() { if (this.n === this.b.length) { const c = new Uint8Array(this.n * 2); c.set(this.b); this.b = c; } this.b[this.n++] = this.a; this.a = 0; this.k = 0; }
+    unary(q) { while (q >= 24) { this.put(0, 24); q -= 24; } this.put(1, q + 1); }
+    align() { if (this.k) this.put(0, 8 - this.k); }
+  }
+  const win = new Float64Array(BS); for (let i = 0; i < BS; i++) { const t = (i - (BS - 1) / 2) / ((BS + 1) / 2); win[i] = 1 - t * t; }
+  function fixed(x, n, o, e) {
+    for (let i = o; i < n; i++) e[i] = o === 0 ? x[i] : o === 1 ? x[i] - x[i - 1] : o === 2 ? x[i] - 2 * x[i - 1] + x[i - 2] : o === 3 ? x[i] - 3 * x[i - 1] + 3 * x[i - 2] - x[i - 3] : x[i] - 4 * x[i - 1] + 6 * x[i - 2] - 4 * x[i - 3] + x[i - 4];
+  }
+  const mag = (x, n) => { let s = 0; for (let i = 2; i < n; i++) s += Math.abs(x[i] - 2 * x[i - 1] + x[i - 2]); return s; };
+  function rice(e, n, o) {                         // the cheapest split of the residual, and a Rice parameter for each part
+    let best = null;
+    for (let po = 0; po <= 5; po++) {
+      if (n & ((1 << po) - 1) || (n >> po) <= o) break;
+      const m = n >> po, ks = []; let bits = 0;
+      for (let p = 0; p < 1 << po; p++) {
+        const a = p ? p * m : o, z = (p + 1) * m, c = z - a; let u = 0; for (let i = a; i < z; i++) u += e[i] < 0 ? -2 * e[i] - 1 : 2 * e[i];
+        let k = Math.max(0, Math.min(30, Math.floor(Math.log2(u / c * 0.7 + 1e-9)))), b = Infinity;
+        for (let q = Math.max(0, k - 1); q <= Math.min(30, k + 1); q++) { const w = c * (q + 1) + u / 2 ** q - c * (q ? 0.5 : 0); if (w < b) { b = w; k = q; } }
+        ks.push(k); bits += b + 5;
+      }
+      if (!best || bits < best.bits) best = { po, ks, bits };
+    }
+    return best;
+  }
+  const E1 = new Float64Array(BS), E2 = new Float64Array(BS), W = new Float64Array(BS);
+  function lpc(x, n) {
+    const O = 8; if (n !== BS) return null;
+    for (let i = 0; i < n; i++) W[i] = x[i] * win[i];
+    const r = []; for (let l = 0; l <= O; l++) { let s = 0; for (let i = l; i < n; i++) s += W[i] * W[i - l]; r.push(s); }
+    if (!(r[0] > 0)) return null;
+    let a = new Float64Array(O), err = r[0] * (1 + 1e-10);
+    for (let i = 0; i < O; i++) { let k = r[i + 1]; for (let j = 0; j < i; j++) k -= a[j] * r[i - j]; k /= err; const b = a.slice(); b[i] = k; for (let j = 0; j < i; j++) b[j] = a[j] - k * a[i - 1 - j]; a = b; err *= 1 - k * k; if (!(err > 0)) return null; }
+    let mx = 0; for (const v of a) mx = Math.max(mx, Math.abs(v));
+    const P = 14, sh = Math.max(0, Math.min(15, P - 2 - Math.floor(Math.log2(mx || 1)))), lim = (1 << (P - 1)) - 1, q = []; let c = 0;
+    for (const v of a) { c += v * 2 ** sh; const t = Math.max(-lim - 1, Math.min(lim, Math.round(c))); c -= t; q.push(t); }
+    const D = 2 ** -sh;
+    for (let i = O; i < n; i++) { let s = 0; for (let j = 0; j < O; j++) s += q[j] * x[i - 1 - j]; const d = x[i] - Math.floor(s * D); if (d > 1073741823 || d < -1073741824) return null; E2[i] = d; }
+    return { O, P, sh, q };
+  }
+  function sub(B, x, n, bps) {
+    let same = true; for (let i = 1; i < n && same; i++) same = x[i] === x[0];
+    if (same) { B.put(0, 8); B.put(x[0], bps); return; }
+    let o = 0, m = Infinity;
+    for (let k = 0; k <= 4 && k < n; k++) { fixed(x, n, k, E1); let s = 0; for (let i = 4; i < n; i++) s += Math.abs(E1[i]); if (s < m) { m = s; o = k; } }
+    fixed(x, n, o, E1); let R = rice(E1, n, o), e = E1; const L = lpc(x, n);
+    if (L) { const Q = rice(E2, n, L.O); if (Q.bits + L.O * (bps + L.P) + 9 < R.bits + o * bps) { R = Q; e = E2; o = L.O; } }
+    if (R.bits + o * bps >= n * bps) { B.put(2, 8); for (let i = 0; i < n; i++) B.put(x[i], bps); return; }
+    B.put(e === E2 ? (32 | (o - 1)) << 1 : (8 | o) << 1, 8);
+    for (let i = 0; i < o; i++) B.put(x[i], bps);
+    if (e === E2) { B.put(L.P - 1, 4); B.put(L.sh, 5); for (const v of L.q) B.put(v, L.P); }
+    B.put(1, 2); B.put(R.po, 4);
+    const m2 = n >> R.po;
+    for (let p = 0; p < R.ks.length; p++) {
+      const k = R.ks[p]; B.put(k, 5);
+      for (let i = p ? p * m2 : o; i < (p + 1) * m2; i++) { const u = (e[i] < 0 ? -2 * e[i] - 1 : 2 * e[i]) >>> 0; B.unary(k < 32 ? u >>> k : 0); if (k) B.put(u, k); }
+    }
+  }
+  const M = new Float64Array(BS), D = new Float64Array(BS);
+  function frame(l, r, n, no, fs, bps) {
+    const B = new Bits();
+    for (let i = 0; i < n; i++) { D[i] = l[i] - r[i]; M[i] = Math.floor((l[i] + r[i]) / 2); }
+    const a = mag(l, n), b = mag(r, n), c = mag(M, n), d = mag(D, n), t = [a + b, a + d, d + b, c + d], w = t.indexOf(Math.min(...t));
+    B.put(0xFFF8, 16); B.put(n === BS ? 12 : 7, 4); B.put({ 88200: 1, 176400: 2, 192000: 3, 44100: 9, 48000: 10, 96000: 11 }[fs] || 0, 4);
+    B.put(w ? 7 + w : 1, 4); B.put(bps === 16 ? 4 : 6, 3); B.put(0, 1);
+    if (no < 128) B.put(no, 8); else if (no < 2048) { B.put(192 | no >> 6, 8); B.put(128 | no & 63, 8); } else { B.put(224 | no >> 12, 8); B.put(128 | no >> 6 & 63, 8); B.put(128 | no & 63, 8); }
+    if (n !== BS) B.put(n - 1, 16);
+    let c8 = 0; for (let i = 0; i < B.n; i++) c8 = T8[c8 ^ B.b[i]]; B.put(c8, 8);
+    if (w === 0) { sub(B, l, n, bps); sub(B, r, n, bps); } else if (w === 1) { sub(B, l, n, bps); sub(B, D, n, bps + 1); } else if (w === 2) { sub(B, D, n, bps + 1); sub(B, r, n, bps); } else { sub(B, M, n, bps); sub(B, D, n, bps + 1); }
+    B.align(); let c16 = 0; for (let i = 0; i < B.n; i++) c16 = ((c16 << 8) ^ T16[(c16 >> 8) ^ B.b[i]]) & 65535; B.put(c16, 16);
+    return B.b.slice(0, B.n);
+  }
+  function flacHead(fs, bps, total, tags, pic) {
+    const B = new Bits(), enc = new TextEncoder(), le = (v) => { for (let k = 0; k < 4; k++) B.put(v >>> (8 * k), 8); }, by = (u) => { for (const v of u) B.put(v, 8); };
+    by([102, 76, 97, 67]); B.put(0, 8); B.put(34, 24); B.put(BS, 16); B.put(BS, 16); B.put(0, 24); B.put(0, 24); B.put(fs, 20); B.put(1, 3); B.put(bps - 1, 5); B.put(0, 4); B.put(total, 32); for (let i = 0; i < 16; i++) B.put(0, 8);
+    const T = tags.map((t) => enc.encode(t)), V = enc.encode('ExoSpace'); let n = 8 + V.length; for (const t of T) n += 4 + t.length;
+    B.put(pic ? 4 : 132, 8); B.put(n, 24); le(V.length); by(V); le(T.length); for (const t of T) { le(t.length); by(t); }
+    if (pic) { const mt = enc.encode(pic.type || 'image/jpeg'); B.put(134, 8); B.put(32 + mt.length + pic.b.length, 24); B.put(3, 32); B.put(mt.length, 32); by(mt); B.put(0, 32); B.put(0, 32); B.put(0, 32); B.put(0, 32); B.put(0, 32); B.put(pic.b.length, 32); by(pic.b); }
+    return B.b.slice(0, B.n);
+  }
+  function wavHead(fs, bytes) {
+    const d = new DataView(new ArrayBuffer(44)), t = (o, x) => { for (let i = 0; i < 4; i++) d.setUint8(o + i, x.charCodeAt(i)); };
+    t(0, 'RIFF'); d.setUint32(4, 36 + bytes, true); t(8, 'WAVE'); t(12, 'fmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 2, true); d.setUint32(24, fs, true); d.setUint32(28, fs * 6, true); d.setUint16(32, 6, true); d.setUint16(34, 24, true); t(36, 'data'); d.setUint32(40, bytes, true); return d.buffer;
+  }
+  self.onmessage = (ev) => {
+    try {
+      const m = ev.data, fs = sampleRate, P = new aheadCls({ processorOptions: { up: 1 } }), wav = m.fmt === 'wav24', bps = m.fmt === 'flac16' ? 16 : 24, G = 2 ** (bps - 1), top = G - 1, tl = new Float32Array(128), tr = new Float32Array(128);
+      for (const k of m.set) P.port.onmessage({ data: k });
+      for (let i = Math.ceil(2 * fs / 128); i > 0; i--) P.process([[]], [[tl, tr]]);      // the settings settle before the first note
+      P.port.onmessage({ data: { type: 'trk', id: 1, L: m.L, R: m.R } }); P.port.onmessage({ data: { type: 'tctl', id: 1, play: true, pos: 0 } });
+      const len = m.L.length, max = len + 4 * fs, parts = [], l = new Float64Array(BS), r = new Float64Array(BS); let done = 0, no = 0, told = 0;
+      for (;;) {
+        let pk = 0;
+        for (let i = 0; i < BS; i += 128) { P.process([[]], [[tl, tr]]); for (let k = 0; k < 128; k++) { l[i + k] = tl[k]; r[i + k] = tr[k]; pk = Math.max(pk, Math.abs(tl[k]), Math.abs(tr[k])); } }
+        const dz = bps === 16 && pk > 0;            // 16 bit: triangular dither
+        for (let i = 0; i < BS; i++) { const a = dz ? Math.random() - Math.random() : 0, b = dz ? Math.random() - Math.random() : 0; l[i] = Math.max(-G, Math.min(top, Math.round(l[i] * G + a))); r[i] = Math.max(-G, Math.min(top, Math.round(r[i] * G + b))); }
+        if (wav) { const u = new Uint8Array(BS * 6); for (let i = 0, o = 0; i < BS; i++) for (const v of [l[i], r[i]]) { u[o++] = v; u[o++] = v >> 8; u[o++] = v >> 16; } parts.push(u); }
+        else parts.push(frame(l, r, BS, no, fs, bps));
+        no++; done += BS;
+        if (done - told > fs * 4) { told = done; self.postMessage({ type: 'p', p: Math.min(1, done / len) }); }
+        if (done >= max || (done >= len && pk < 1e-4)) break;   // the song, then its reverberation (to -80 dB, 4 s at most)
+      }
+      const head = wav ? wavHead(fs, done * 6) : flacHead(fs, bps, done, m.tags, m.pic);
+      self.postMessage({ type: 'ok', blob: new Blob([head, ...parts], { type: wav ? 'audio/wav' : 'audio/flac' }), sec: done / fs });
+    } catch (e) { self.postMessage({ type: 'err', e: String(e && e.message || e) }); }
+  };
+})();`;
+let expBusy = null;
+const expSay = (t) => { $('expTxt').textContent = t; };
+const expSafe = (t) => t.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').replace(/\s+/g, ' ').trim().slice(0, 150);
+function expMode() { return S.allOff || S.bypass || !S.spatialOn ? '空間処理なし' : (MODES[S.mode] ? MODES[S.mode].name : S.mode).replace(/\s*\(試験中\)/, ''); }
+async function expSong(q, set, mn, job, say) {      // one song -> { blob, name }
+  let blob, title = q.name || '曲', tags = [], pic = null, name;
+  if (q.id !== undefined) {
+    const m = metaOf(q.id); if (!m) throw new Error('曲が見つかりません');
+    say('読み込み中…'); blob = await DB.getBlob(q.id, true); if (!blob) throw new Error('曲を読み出せませんでした');
+    if (await Alac.is(blob)) blob = await Alac.wav('id' + q.id, blob);
+    title = titleOf(m); name = (m.artist ? m.artist + ' - ' : '') + title.replace(/\.(flac|m4a|mp3|wav|aac|ogg|opus)$/i, '');
+    tags = [['ARTIST', m.artist], ['ALBUM', m.album ? `${m.album} [ExoSpace ${mn}]` : ''], ['ALBUMARTIST', m.albumArtist], ['TRACKNUMBER', m.track], ['DISCNUMBER', m.disc], ['DATE', m.year]].filter((t) => t[1]).map((t) => t[0] + '=' + t[1]);
+    if (m.art) try { const b = await DB.getArt(m.art); if (b) pic = { type: b.type, b: new Uint8Array(await b.arrayBuffer()) }; } catch (e) { /* without the cover */ }
+  } else { say('読み込み中…'); blob = await (await fetch(q.url)).blob(); name = title; }
+  tags.unshift('TITLE=' + title); tags.push('COMMENT=ExoSpace ' + mn);
+  const B = engFs(), ab = await new OfflineAudioContext(2, 1, B).decodeAudioData(await blob.arrayBuffer());
+  if (job.stop) return null;
+  if (ab.length > 30 * 60 * B) throw new Error('30 分を超える曲は書き出せません');
+  const L = ab.getChannelData(0).slice(), R = (ab.numberOfChannels > 1 ? ab.getChannelData(1) : ab.getChannelData(0)).slice(), fmt = $('expFmt').value;
+  const u = URL.createObjectURL(new Blob([AHEAD_HEAD(B), $('dsp').textContent, '\n', WORKLET_TAIL, EXPORT_TAIL], { type: 'application/javascript' })), w = job.w = new Worker(u);
+  try {
+    const res = await new Promise((ok, ng) => {
+      job.end = () => ok(null); w.onerror = (e) => ng(new Error(e.message || '計算できませんでした'));
+      w.onmessage = (ev) => { const m = ev.data; if (m.type === 'p') say(`空間処理中… ${Math.round(m.p * 100)}%`); else if (m.type === 'ok') ok(m); else if (m.type === 'err') ng(new Error(m.e)); };
+      w.postMessage({ set, L, R, fmt, tags, pic }, [L.buffer, R.buffer]);
+    });
+    return res && { blob: res.blob, name: expSafe(`${name} [ExoSpace ${mn}]`) + (fmt === 'wav24' ? '.wav' : '.flac') };
+  } finally { w.terminate(); URL.revokeObjectURL(u); job.w = null; }
+}
+async function expRun(list, many) {
+  if (expBusy) return;
+  if (!list.length) { expSay('先に、書き出したい曲を再生してください。'); return; }
+  if (EXT || capStream) { expSay(EXT ? '拡張機能の画面では使えません。' : '音の取り込みを止めてから使ってください。'); return; }
+  const job = expBusy = { stop: false }; let dir = null, lock = null, n = 0; const bad = [], t0 = performance.now();
+  $('expOne').disabled = $('expAll').disabled = $('expFmt').disabled = true; $('expStop').hidden = false;
+  try {
+    if (many && window.showDirectoryPicker) { try { dir = await window.showDirectoryPicker({ id: 'exospace-exp', mode: 'readwrite' }); } catch (e) { if (e && e.name === 'AbortError') { expSay('中止しました。'); return; } } }
+    expSay('準備中…'); try { lock = await navigator.wakeLock.request('screen'); } catch (e) { /* not there */ }
+    if (!ctx) await initAudio();
+    if (!node) throw new Error('このブラウザでは使えません');
+    await new Promise((r) => setTimeout(r, 300));     // the settings and the room of this moment, ready
+    while ((roomBusy || roomQueued || firBusy || firQueued) && !job.stop) { expSay('部屋の計算を待っています…'); await new Promise((r) => setTimeout(r, 200)); }
+    const set = Object.entries(engKeep).filter(([k]) => !k.startsWith('room:') || k === 'room:' + S.mode).map((x) => structuredClone(x[1])), mn = expMode(), used = new Set(); let mb = 0;
+    for (let i = 0; i < list.length && !job.stop; i++) {
+      const q = list[i], ti = q.id !== undefined && metaOf(q.id) ? titleOf(metaOf(q.id)) : q.name || '曲', say = (t) => { if (!job.stop) expSay(`${list.length > 1 ? `${i + 1} / ${list.length} 曲目 ` : ''}「${ti}」 ${t}`); };
+      try {
+        const o = await expSong(q, set, mn, job, say); if (!o) break;
+        let nm = o.name; for (let k = 2; used.has(nm); k++) nm = o.name.replace(/(\.\w+)$/, ` (${k})$1`); used.add(nm); say('保存中…');
+        if (dir) { const h = await dir.getFileHandle(nm, { create: true }), wr = await h.createWritable(); await wr.write(o.blob); await wr.close(); }
+        else { const a = document.createElement('a'), url = URL.createObjectURL(o.blob); a.href = url; a.download = nm; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); if (many) await new Promise((r) => setTimeout(r, 800)); }
+        n++; mb += o.blob.size / 1048576;
+      } catch (e) { bad.push(`「${ti}」: ${e && e.message || e}`); }
+    }
+    const sc = (performance.now() - t0) / 1000;
+    expSay(`${job.stop ? '中止しました。' : ''}${n} 曲を書き出しました (${mn}・${mb.toFixed(1)} MB・${sc < 90 ? sc.toFixed(0) + ' 秒' : (sc / 60).toFixed(1) + ' 分'})。${n ? (dir ? '選んだフォルダーに入っています。' : '「ダウンロード」に入っています。') : ''}${bad.length ? ' 書き出せなかった曲: ' + bad.join('、') : ''}`);
+  } catch (e) { expSay('書き出せませんでした: ' + (e && e.message || e)); } finally {
+    expBusy = null; if (lock) lock.release().catch(() => {});
+    $('expOne').disabled = $('expAll').disabled = $('expFmt').disabled = false; $('expStop').hidden = true;
+  }
+}
+$('expFmt').value = S.expFmt || 'flac16'; if (!$('expFmt').value) $('expFmt').value = 'flac16';
+$('expFmt').onchange = () => { S.expFmt = $('expFmt').value; save(); };
+$('expOne').onclick = () => expRun(cur >= 0 && queue[cur] ? [queue[cur]] : [], false);
+$('expAll').onclick = () => expRun([...new Map(queue.map((q) => [q.id !== undefined ? 'i' + q.id : 'q' + q._qid, q])).values()], true);
+$('expStop').onclick = () => { if (!expBusy) return; expBusy.stop = true; expSay('中止しています…'); if (expBusy.end) expBusy.end(); };
 function aheadStart() {                         // with a new output: the worker and its way to the worklet
   aheadStop(); if (!S.aheadOn || EXT || !node) return;
   try {
@@ -12935,7 +13136,8 @@ function aheadStart() {                         // with a new output: the worker
 }
 function aheadStop() { if (ahead) ahead.terminate(); ahead = null; aheadSt = null; }
 // settings go to both engines (the worklet's stays ready for what is not played directly); songs only to the one that plays them
-function engPost(m, tr) { if (ahead) ahead.postMessage(m); node.port.postMessage(m, tr || []); }
+const engKeep = {};                                // a copy of what the engine was last told, for the export's own engine
+function engPost(m, tr) { engKeep[m.type + (m.mode ? ':' + m.mode : '')] = tr && tr.length ? structuredClone(m) : m; if (ahead) ahead.postMessage(m); node.port.postMessage(m, tr || []); }
 function trkPost(m, tr) { (ahead || node.port).postMessage(m, tr || []); }
 
 // Last resort only: a page whose security policy refuses to load an AudioWorklet module from a blob (some embedded
@@ -13132,7 +13334,7 @@ async function rebuildAudio(sinkWant) {
     audio.pause();
     const old = ctx;
     try { if (node) { node.port.onmessage = null; node.disconnect(); } if (fallback) { fallback.onaudioprocess = null; fallback.disconnect(); } } catch (e) { /* ignore */ }
-    aheadStop(); ctx = null; node = null; inGain = null; fallback = null; engineMain = null; mode = ''; liveLoad = null; devRate = 0; UPN = 1;
+    aheadStop(); for (const k in engKeep) delete engKeep[k]; ctx = null; node = null; inGain = null; fallback = null; engineMain = null; mode = ''; liveLoad = null; devRate = 0; UPN = 1;
     try { await old.close(); } catch (e) { /* ignore */ }
     const el2 = document.createElement('audio'); el2.id = 'audio'; el2.preload = 'auto'; el2.setAttribute('playsinline', '');
     audioEl.replaceWith(el2); audioEl = el2; audio.swap(el2, t);
@@ -14654,7 +14856,7 @@ toTopSync();
   window.addEventListener('resize', () => { if (app.classList.contains('two') && app.style.getPropertyValue('--colLw')) restore(); });
   // jump bar for the right column (a long page on a computer): click a section name to go straight there
   const nav = document.createElement('nav'); nav.id = 'jumpNav'; nav.setAttribute('aria-label', '設定の項目へ移動');
-  const JUMPS = [['再生', 'section.player'], ['再生設定', '#playCfgSec'], ['プリセット', '#presetSec'], ['背景', '#colorSec'], ['モード', 'section[aria-label="モード"]'], ['空間', '#spaceSec'], ['クロスフィード', '#bauerSec'], ['EQ・HRTF', '#postSec'],
+  const JUMPS = [['再生', 'section.player'], ['再生設定', '#playCfgSec'], ['書き出し', '#expSec'], ['プリセット', '#presetSec'], ['背景', '#colorSec'], ['モード', 'section[aria-label="モード"]'], ['空間', '#spaceSec'], ['クロスフィード', '#bauerSec'], ['EQ・HRTF', '#postSec'],
     ['エフェクト', '#fxSec'], ['頭の大きさ', '#headSec'], ['出力', 'section[aria-label="出力"]'], ['詳細', 'section[aria-label="詳細"]']];
   const jumpEls = []; let jumpHold = 0;
   { const jp = document.createElement('button'); jp.type = 'button'; jp.id = 'jumpPlay'; jp.className = 'jp'; jp.title = '再生 / 一時停止';   // play / pause without scrolling back up
@@ -15812,7 +16014,7 @@ $('pcFile').onchange = async (ev) => {
 // Kept under LS + '-presets', so the settings file takes them along. The HRTF file and the head size are the listener's
 // own and stay shared; what belongs to this screen or this device (layout, PC devices, upsampling) is never switched.
 const LS_PRESETS = LS + '-presets';
-const PRESET_SKIP = new Set(['anc_on', 'anc_db', 'anc_hz', 'loud_on', 'loud_db', 'playerMode', 'pmFx', 'pmPre', 'gapless', 'aheadOn', 'shufNoRepeat', 'prevRestartSec', 'resumePos', 'bgPlay', 'themeBg', 'allOff', 'libClosed', 'easyClosed', 'lockFx', 'bypass', 'upsample', 'outBuf', 'pc_in', 'pc_out', 'protoOk', 'room_rt',
+const PRESET_SKIP = new Set(['anc_on', 'anc_db', 'anc_hz', 'loud_on', 'loud_db', 'playerMode', 'pmFx', 'pmPre', 'gapless', 'aheadOn', 'expFmt', 'shufNoRepeat', 'prevRestartSec', 'resumePos', 'bgPlay', 'themeBg', 'allOff', 'libClosed', 'easyClosed', 'lockFx', 'bypass', 'upsample', 'outBuf', 'pc_in', 'pc_out', 'protoOk', 'room_rt',
   'cer15', 'roomPc4', 'hrName', 'head_a', 'headOn', '_hrEars']);
 let presets = { active: '', items: [] };
 try { const p = JSON.parse(localStorage.getItem(LS_PRESETS) || 'null'); if (p && Array.isArray(p.items)) presets = { active: p.active || '', items: p.items.filter((x) => x && x.id && x.s) }; } catch (e) { /* none */ }
