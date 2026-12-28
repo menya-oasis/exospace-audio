@@ -451,7 +451,7 @@ body.pm #libSec.is-empty #libImport { display: flex; margin: 10px 0 4px; }
   .nvPage { max-width: 560px; margin: 0 auto 14px; } body.nv-sound #nvHd, body.nv-fx #nvHd { display: block; position: sticky; top: env(safe-area-inset-top, 0px); z-index: 30; background: var(--bg); margin: -8px auto 0; } body.nv-sound #nvStat, body.nv-fx #nvStat { display: block; margin: 0 auto 12px; }
   body.nv-sound #tipSec, body.nv-fx #tipSec { display: block; } body.nv-fx #tipSec { order: 1; } body.nv-fx .app > .foot { order: 2; }
   .tipIt { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; padding: 12px 0; border-top: 1px solid var(--line); } h2 + .tipIt { border-top: 0; padding-top: 4px; }
-  .tipIt b { font-size: 16px; } .tipIt .st { font-size: 13px; color: var(--muted); text-align: right; } .tipIt .st.on { color: var(--wall); font-weight: 700; } .tipIt p { grid-column: 1 / -1; margin: 2px 0 8px; font-size: 14px; line-height: 1.65; } .tipIt .btn { grid-column: 1 / -1; min-height: 48px; font-weight: 700; } #tipHr .btn.go { background: var(--on); color: var(--on-ink); border-color: var(--on); }
+  .tipIt b { font-size: 16px; } .tipIt .st { display: block; font-size: 13px; color: var(--muted); } .tipIt .btn { font-size: 15px; } .tipIt .st.on { color: var(--wall); font-weight: 700; } .tipIt p { grid-column: 1 / -1; margin: 2px 0 8px; font-size: 14px; line-height: 1.65; } .tipIt .btn { grid-column: 1 / -1; min-height: 48px; font-weight: 700; } #tipHr .btn.go { background: var(--on); color: var(--on-ink); border-color: var(--on); }
   .nvH { display: flex; align-items: center; gap: 12px; min-height: 56px; } .nvH h1 { font-size: 22px; margin: 0 auto 0 0; }
   .nvFind { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: inherit; font: inherit; font-size: 14px; cursor: pointer; } .nvFind svg { width: 18px; height: 18px; }
   .nvNow { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 6px; display: grid; gap: 6px; }
@@ -858,9 +858,9 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
       <button type="button" data-mode="pro20" aria-pressed="false"><span>ボーカルを前に<small>Pro 20・重い</small></span></button>
       <button type="button" data-mode="air9" aria-pressed="false"><span>広がり・くっきり<small>AIR 9・試験中</small></span></button>
       <button type="button" data-mode="hiend" aria-pressed="false"><span>試聴室の見通し<small>HI-END・試験中</small></span></button>
-      <button type="button" data-mode="pro22" aria-pressed="false"><span>自然な音色<small>Pro 22</small></span></button>
       <button type="button" data-mode="pro23" aria-pressed="false"><span>曲に合わせて自動<small>Pro 23・試験中</small></span></button>
       <button type="button" data-mode="cfonly" aria-pressed="false"><span>軽く・音そのまま<small>クロスフィードのみ</small></span></button>
+      <button type="button" data-mode="raw" aria-pressed="false"><span>原音<small>加工なし・EQも通さない</small></span></button>
     </div>
     <div class="ctl"><label for="mode">モード</label><span></span><select id="mode"></select></div>
     <div class="hint" id="modeNote"></div>
@@ -911,8 +911,8 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
   <!-- the simpler screens: under 空間モード and under エフェクト, the way to what fits the sound to the listener -->
   <div class="group" id="tipSec">
     <h2>もっと自分に合わせる</h2>
-    <div class="tipIt" id="tipHr"><b>耳の形に合わせる (HRTF)</b><span class="st"></span><p>音の前後や上下は、主に耳の形で起きる音の変化から聞き分けています。自分の耳に合わせると空間の精度が上がり、位置がつかみやすくなります (効き方は人によります)。</p><button type="button" class="btn">耳に合わせる</button></div>
-    <div class="tipIt" id="tipEq"><b>ヘッドホンに合わせる (EQ)</b><span class="st"></span><p>お使いのヘッドホン用の EQ を読み込むと、低い音から高い音までのバランスが整います。</p><button type="button" class="btn">EQ を選ぶ</button></div>
+    <div class="tipIt" id="tipHr"><div><b>耳の形に合わせる (HRTF)</b><span class="st"></span></div><button type="button" class="tog" aria-pressed="false" aria-label="HRTF"></button><p>音の前後や上下は、主に耳の形で起きる音の変化から聞き分けています。自分の耳に合わせると空間の精度が上がり、位置がつかみやすくなります (効き方は人によります)。</p><button type="button" class="btn">耳に合わせる</button></div>
+    <div class="tipIt" id="tipEq"><div><b>ヘッドホンに合わせる (EQ)</b><span class="st"></span></div><button type="button" class="tog" aria-pressed="false" aria-label="EQ"></button><p>お使いのヘッドホン用の EQ を読み込むと、低い音から高い音までのバランスが整います。</p><button type="button" class="btn">EQ を選ぶ</button></div>
     <details class="more"><summary>HRTF でどれくらい変わる?</summary><div class="hint">9 人が短い音の方向を当てた<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4249451" target="_blank" rel="noopener">実験</a>では、自分の耳の特徴を使うと、前と後ろの聞きまちがいが約 20% から約 10% に減りました。これは耳の特性を細かく測った場合の結果です。このアプリの HRTF は写真などから作る補正なので、同じだけ変わるとは限りません。合わないと感じたら、いつでも切れます。</div></details>
   </div>
 
@@ -994,7 +994,7 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
   <section aria-label="処理" class="group" id="cmpSec">
     <h2>聴き比べ</h2>
     <div class="sw">
-      <div class="t"><b>空間処理を必ず通す</b><span>入れておくと、原音に切り替えられません。聴き比べたいときは切ってください。</span></div>
+      <div class="t"><b>空間処理を必ず通す</b><span>入れておくと、下の「原音」と「ExoSpace」のボタンを出しません。切ると、ここでも聴き比べられます。空間モードの「原音」は、いつでも押せます。</span></div>
       <button class="tog" id="lockFx" aria-pressed="true" aria-label="空間処理を必ず通す"></button>
     </div>
     <div class="seg" role="group" aria-label="原音とExoSpace" id="segBox">
@@ -15365,7 +15365,7 @@ const FIND_QA = [
   { c: 0, q: '何をしても途切れる。古い機種で聴きたい', a: '「曲の書き出し」で、空間処理を掛けた曲をファイルに保存して、ふだんの音楽プレーヤーで聴いてください。再生中に空間処理をしないので、処理の重さで途切れることがありません。', w: '途切れ とぎれ 古いスマホ 古い機種 別のプレーヤー', go: [['#expSec', '曲の書き出し']] },
   { c: 0, q: '画面を消すと音が止まる', a: '「画面を消すと止まる場合はオン」をオンにします。次の曲から効きます。曲の始まりは少し遅れます。それでも止まるときは「音が止まったときの記録」を送ってください。', w: '画面を消すと止まる 画面オフ 画面が消える ロック スリープ バックグラウンド バックグラウンド再生 裏 切れる 止まる 止まった 停止', go: [['#bgOn', '画面を消すと止まる場合'], ['#dlogMore', '止まったときの記録']] },
   { c: 0, q: 'スマホが熱い・電池の減りが早い', a: '軽いモードに変えます。軽い順に「クロスフィードのみ」→ Pro 11 v4 → Pro 14 v2 が目安です (「クロスフィードのみ」は空間を足しません)。', w: '熱い 発熱 電池 バッテリー 重い 軽い 負荷', go: [['#modeLoadAll', 'モードごとの重さ']], m: ['cfonly', 'pro11v4', 'pro14v2'] },
-  { c: 0, q: '「原音」に切り替えられない', a: '「空間処理を必ず通す」がオンだと切り替えられません (初めはオンです)。オフにすると「原音」が押せます。', w: '原音 押せない 切り替わらない', go: [['#lockFx', '空間処理を必ず通す']] },
+  { c: 0, q: '「原音」に切り替えられない', a: '空間モードの並びの最後にある「原音」を押すと、いつでも切り替わります。戻すときは、ほかのモードを押します。再生中の画面の「原音」と「ExoSpace」のボタンは、「空間処理を必ず通す」がオン (初期) だと押せません。', w: '原音 押せない 切り替わらない', go: [['#lockFx', '空間処理を必ず通す']] },
   { c: 0, q: '動画と音がずれる', a: 'EQの掛け方が「PC版と同じ (長いFIR)」だと、初期値で約 0.45 秒遅れます。「低遅延」に変えてください。「出力のゆとり」を増やした分と、Pro 20 (約 21 ms) でも遅れます。', w: 'ずれる ズレる 遅れる 遅延 遅い 動画 口の動き youtube', go: [['#eqEngine', 'EQの掛け方'], ['#outBuf', '出力のゆとり']] },
   { c: 0, q: '曲が速い・遅い、音の高さがおかしい', a: 'イヤホンや DAC をつなぎ替えた直後に起きることがあります。画面に再生速度の注意が出たら「音声出力を作り直す」を押してください。直らないときはアプリを開き直します。', w: '再生速度 速度 速い 遅い ピッチ 音程 高さ 早い 早送り 声が高い 声が低い bluetooth usb' },
   { c: 0, q: '音が割れる', a: '「出力ゲイン」を下げます。EQ を使っているときは「プリアンプを使う」がオンか確かめてください。', w: '音割れ 割れる 歪む ひずむ ビリビリ', go: [['#gain_db', '出力ゲイン'], ['#eqPre', 'プリアンプを使う']] },
@@ -15377,7 +15377,7 @@ const FIND_QA = [
   { c: 1, q: '曲によって響きが多すぎたり少なすぎたりする', a: '試験中の Pro 23 は、曲ごとに録音の響きの量を測り、足す響きを自動で増減します。響きの少ない曲には足し、多い曲では控えます。', w: '曲によって違う 曲ごと 自動 おまかせ 二重 ライブ盤 シャッフル 響き', m: ['pro23'] },
   { c: 1, q: '高音がきつい・刺さる', a: 'ノイキャンを入れたイヤホンでシャリつくなら「ノイキャン補正」をオンにします。それ以外は「EQ・HRTF」に、お使いのヘッドホン用の EQ を読み込んで整えます。', w: 'シャリつく しゃりしゃり 刺さる 高音がきつい 高音 高域 耳が痛い ノイズキャンセル', go: [['#ancOn', 'ノイキャン補正'], ['#postSec', 'EQ・HRTF']] },
   { c: 1, q: '小さい音だと低音が足りない', a: '「小音量の補正」をオンにします。小さい音量で薄く聞こえる低音の分を足します。', w: '低音が足りない 低音が薄い 低音 低域 小さい音 小音量 夜', go: [['#loudOn', '小音量の補正']] },
-  { c: 1, q: '元の音と聴き比べたい', a: '「原音」と「ExoSpace」のボタンで切り替えます。ボタンが出ないときや押せないときは「空間処理を必ず通す」をオフにします。', w: '元の音 原音 比べる 比較 聴き比べ 聴き比べる バイパス bypass 切る ab', go: [['#segDry', '聴き比べ'], ['#lockFx', '空間処理を必ず通す']] },
+  { c: 1, q: '元の音と聴き比べたい', a: '空間モードの並びの最後にある「原音」と、聴きたいモードを押し比べます。スマホの再生中の画面では「押している間 原音」も使えます。「聴き比べ」の「原音」と「ExoSpace」のボタンでも切り替えられます。ボタンが出ないときや押せないときは「空間処理を必ず通す」をオフにします。', w: '元の音 原音 比べる 比較 聴き比べ 聴き比べる バイパス bypass 切る ab', go: [['#segDry', '聴き比べ'], ['#lockFx', '空間処理を必ず通す']] },
   { c: 1, q: '「一括オフ」と「原音」の違いは？', a: '「一括オフ」は空間モードとエフェクトだけを止め、EQ・HRTF・音量は残ります。「原音」は EQ と HRTF も外します。ノイキャン補正と小音量の補正は、どちらでも掛かります。', w: '一括オフ 原音 違い オフ 全部切る', go: [['#allOn', '一括オフ'], ['#segDry', '聴き比べ']] },
   { c: 1, q: '設定を初めに戻したい', a: '「このモードを初期設定に戻す」を押すと、いま選んでいるモードの値だけが初めに戻ります。「PC版の初期値に戻す」は、ほかの設定もまとめて初めに戻します (選んでいるモードはそのまま)。取り消せないので、先に「設定をファイルに保存」をしておくと安心です。', w: '初期 初期化 初期設定 元に戻す 戻したい リセット デフォルト 既定', go: [['#modeReset', 'モードを初期設定に戻す'], ['#cfgSave', '設定をファイルに保存'], ['#reset', 'PC版の初期値に戻す']] },
   { c: 2, q: '曲の「コピー」と「参照」はどちらがいい？', a: '容量に余裕があれば「コピー」が確実です (端末に保存するので、いつでもすぐ鳴ります)。「参照」は元のファイルを読むので容量をほとんど使いませんが、元のファイルを移動・改名すると鳴らなくなります。', w: '曲を追加する 曲 追加 入れる 取り込む 取り込み インポート 読み込む フォルダー 容量 容量不足 ストレージ 空き容量 参照 コピー sd', go: [['@add', '曲を追加する']] },
@@ -15774,7 +15774,7 @@ function renderMode() {
   if (!MODES[S.mode]) S.mode = 'pro11v4';
   const M = curMode(), box = $('modeCtl');
   $('mode').value = S.mode; $('modeNote').textContent = M.note; $('modeLoad').textContent = loadText(S.mode);
-  for (const b of $('modeQuick').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.mode === S.mode));
+  for (const b of $('modeQuick').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.mode === modeNow()));
   // ROOM / Pro22 only sound like the PC with the PC's room, materials and EQ: say whether this device has them
   if (S.mode === 'room' || S.mode === 'pro22') $('modeNote').textContent += S.pcImported
     ? ` ｜ PC版の設定: ${S.pcImported.name} (${S.pcImported.when}) を読み込み済み${S.eqOn ? '' : '・EQは切'}`
@@ -16021,8 +16021,15 @@ for (const k of SLIDERS) {
 for (const k of ['bauerOn', 'spatialOn']) $(k).onclick = () => { S[k] = !S[k]; syncUi(); save(); pushParams(); };
 $('dirOn').onclick = () => { S.mat_dir_on = !S.mat_dir_on; syncUi(); save(); pushParams(); };
 $('chOn').onclick = () => { S.ch_enabled = !S.ch_enabled; syncUi(); save(); pushParams(); };
-for (const b of $('modeQuick').querySelectorAll('button')) b.onclick = () => { if (!MODES[b.dataset.mode]) return; $('mode').value = b.dataset.mode; $('mode').onchange(); };
-$('mode').onchange = () => { S.mode = $('mode').value; syncUi(); save(); pushParams(); setTimeout(() => { try { benchmark(engFs()); updateStatus(); } catch (e) { /* ignore */ } }, 80); };
+// 「原音」 is a button among the modes: it leaves the chosen mode as it is and only stops passing through it; choosing a mode ends it.
+// (押している間 原音 is not counted: it is over when the finger leaves)
+function modeNow() { return S.bypass && !document.querySelector('.nvHold.on') ? 'raw' : S.mode; }
+function modePick(k) {
+  if (k === 'raw') { S.bypass = true; syncUi(); pushParams(); return; }
+  if (!MODES[k]) return; $('mode').value = k; $('mode').onchange();
+}
+for (const b of $('modeQuick').querySelectorAll('button')) b.onclick = () => modePick(b.dataset.mode);
+$('mode').onchange = () => { S.bypass = false; S.mode = $('mode').value; syncUi(); save(); pushParams(); setTimeout(() => { try { benchmark(engFs()); updateStatus(); } catch (e) { /* ignore */ } }, 80); };
 $('lockFx').onclick = () => { S.lockFx = !S.lockFx; if (S.lockFx) S.bypass = false; syncUi(); save(); pushParams(); };
 $('segDry').onclick = () => { if (S.lockFx) return; S.bypass = true; syncUi(); pushParams(); };
 $('segFx').onclick = () => { S.bypass = false; syncUi(); pushParams(); };
@@ -16847,10 +16854,10 @@ const NV_MODES = [
   ['pro14v2', 'ふだん', '奥行きがあり、全体のバランスがよい。軽い', 1], ['air8', '広がり・包まれる', '空間をいちばん感じやすい。声は少し遠くなる', 1],
   ['room2', '頭の外に出す', '横からの細かい反射で、頭の外に出る感じを狙う'], ['room', '本物の部屋', '反射も響きもいちばん多い'],
   ['pro20', 'ボーカルを前に', '声は中央、響きは横と後ろへ分ける'], ['air9', '広がり・くっきり', '元の音はそのまま、横の広がりを足す'],
-  ['hiend', '試聴室の見通し', '良いスピーカーを試聴室で聴く感じを狙う'], ['pro22', '自然な音色', '元の音はそのまま、部屋の響きだけ控えめに足す'],
-  ['pro23', '曲に合わせて自動', '曲の響きの量を測って、足す量を変える'], ['cfonly', '軽く・音そのまま', '空間を足さない。いちばん軽い'],
+  ['hiend', '試聴室の見通し', '良いスピーカーを試聴室で聴く感じを狙う'],
+  ['pro23', '曲に合わせて自動', '曲の響きの量を測って、足す量を変える'], ['cfonly', '軽く・音そのまま', '空間を足さない。いちばん軽い'], ['raw', '原音', '何も加工しない。EQ・HRTF も通さない'],
 ];
-const nvName = (k) => (k === 'pro20' ? 'Pro 20・重い' : (MODES[k] || { name: k }).name.replace(/ 恒常場/, '').replace(/\s*\(試験中\)/, '・試験中')), nvWord = (k) => { const m = NV_MODES.find((x) => x[0] === k); return m && m[1]; };
+const nvName = (k) => (k === 'raw' ? '加工なし' : k === 'pro20' ? 'Pro 20・重い' : (MODES[k] || { name: k }).name.replace(/ 恒常場/, '').replace(/\s*\(試験中\)/, '・試験中')), nvWord = (k) => { const m = NV_MODES.find((x) => x[0] === k); return m && m[1]; };
 const NV_GRP = { eqGrp: ['postSec', 'headSec', 'outSec'] };   // opened from ☰ together
 const nvOne = (id) => (NV_GRP.eqGrp.includes(id) ? 'eqGrp' : id);
 const NV_AT = { sound: ['capSec', 'pcSec', 'modeSec', 'scopeSec', 'spaceSec', 'cmpSec', 'bauerSec', 'advSec'], fx: ['fxSec'] };   // the sections of the pages with a place at the bottom
@@ -16885,8 +16892,8 @@ function nvUi() {                                  // what is set now, on 再生
     b.dataset.k = key; b.innerHTML = '<span><small></small><b></b></span><em>変える</em>'; b.querySelector('small').textContent = '空間モード' + (w ? '・' + nvName(S.mode) : ''); b.querySelector('b').textContent = dry || w || nvName(S.mode);
   }
   if (NV_AT[nvPage]) for (const [id, has, on, first] of [['tipHr', !!HR, !!(HR && S.hrOn), '耳に合わせる'], ['tipEq', !!EQ, $('eqOn').getAttribute('aria-pressed') === 'true', 'EQ を選ぶ']]) {
-    const b = $(id), k = on ? '使っています' : has ? 'オフ' : 'まだ使っていません'; if (b.dataset.k === k) continue; b.dataset.k = k;
-    b.querySelector('.st').textContent = k; b.querySelector('.st').classList.toggle('on', on); b.querySelector('.btn').textContent = on ? '設定を見る' : has ? 'オンにする' : first; b.querySelector('.btn').classList.toggle('go', !on);
+    const b = $(id), k = !has ? 'まだファイルがありません' : !on ? 'オフ' : S.bypass ? 'オン (原音のあいだは通りません)' : 'オン'; if (b.dataset.k === k) continue; b.dataset.k = k;
+    b.querySelector('.st').textContent = k; b.querySelector('.st').classList.toggle('on', on); b.querySelector('.tog').setAttribute('aria-pressed', String(on)); b.querySelector('p').hidden = has; b.querySelector('.btn').textContent = has ? '設定を見る' : first; b.querySelector('.btn').classList.toggle('go', !has);
   }
   $('nvBar').querySelector('[data-nv=fx]').classList.toggle('lit', !S.allOff && fxActive().length > 0);
   $('nvStat').textContent = $('status').textContent;
@@ -16931,8 +16938,10 @@ window.addEventListener('popstate', (ev) => {      // the phone's back button: t
 $('nvBar').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-nv]'); if (!b) return; if (b.dataset.nv === 'songs' && nvPage === 'songs' && nvDepth()) { const n = nvDepth(); try { history.go(-n); } catch (e) { /* ignore */ } return; } nvGo(b.dataset.nv); });   // (曲 again inside a folder: back to the top of it)
 $('nvBack').onclick = () => { if (history.state && history.state.nv === 'one') history.back(); else nvGo('songs'); };
 for (const b of document.querySelectorAll('.nvM')) b.onclick = () => menuOpen();
-$('tipHr').querySelector('.btn').onclick = () => { if (HR && !S.hrOn) { $('hrOn').onclick(); nvUi(); } else findGo({ el: $('hrHead') }); };
-$('tipEq').querySelector('.btn').onclick = () => { if (EQ && $('eqOn').getAttribute('aria-pressed') !== 'true') { $('eqOn').onclick(); nvUi(); } else findGo({ el: $('eqOn').closest('.sw') }); };
+for (const [id, has, tog, at] of [['tipHr', () => !!HR, 'hrOn', () => $('hrHead')], ['tipEq', () => !!EQ, 'eqOn', () => $('eqOn').closest('.sw')]]) {
+  const see = () => findGo({ el: at() }); $(id).querySelector('.btn').onclick = see;
+  $(id).querySelector('.tog').onclick = () => { if (has()) { $(tog).onclick(); nvUi(); } else see(); };   // (nothing to switch yet: to where the file is chosen)
+}
 for (const b of document.querySelectorAll('.nvFind')) b.onclick = () => findOpen();
 $('libTabs').addEventListener('click', (ev) => { if (nvOn() && ev.target.closest('button[data-tab]') && history.state && history.state.lib) history.go(-history.state.lib); });
 async function nvFor(el) {                         // さがす: shows the place of a setting
@@ -16962,15 +16971,15 @@ for (const b of document.querySelectorAll('.nvHold')) {
   b.addEventListener('keydown', (ev) => { if (ev.key === ' ' || ev.key === 'Enter') { ev.preventDefault(); down(ev); } }); b.addEventListener('keyup', up); document.addEventListener('visibilitychange', () => { if (document.hidden) up(); }); txt(); setInterval(() => { if (was === null && nvOn()) txt(); }, 1000);
 }
 // 空間モード: stays open, the sound changes at once; 「はじめに戻す」 = as it was when this opened
-function nvPickUi() { for (const b of $('nvPickL').querySelectorAll('.nvPk')) b.setAttribute('aria-pressed', String(b.dataset.mode === S.mode)); $('nvPickU').disabled = S.mode === nvWas; nvUi(); }
-const nvMode = (k) => { $('mode').value = k; $('mode').onchange(); npSync(); nvPickUi(); };
+function nvPickUi() { for (const b of $('nvPickL').querySelectorAll('.nvPk')) b.setAttribute('aria-pressed', String(b.dataset.mode === modeNow())); $('nvPickU').disabled = modeNow() === nvWas; nvUi(); }
+const nvMode = (k) => { modePick(k); npSync(); nvPickUi(); };
 function nvPickOpen() {
-  const box = $('nvPickL'); box.innerHTML = ''; nvWas = S.mode;
+  const box = $('nvPickL'); box.innerHTML = ''; nvWas = modeNow();
   const row = (k, word, desc) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'nvPk'; b.dataset.mode = k; b.innerHTML = '<i></i><span><b></b><span class="m"></span><small></small></span>'; b.querySelector('b').textContent = word; b.querySelector('.m').textContent = word === nvName(k) ? '' : nvName(k); b.querySelector('small').textContent = desc; b.onclick = () => nvMode(k); return b; };
   const head = (t) => { const h = document.createElement('h3'); h.textContent = t; return h; };
   if (S.allOff) { const n = document.createElement('div'); n.className = 'msg'; n.style.padding = '4px 8px'; n.textContent = '一括オフ中なので、選んでも音は変わりません。 '; const b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.textContent = '一括オフをやめる'; b.onclick = () => { $('allOn').onclick(); n.remove(); nvUi(); }; n.append(b); box.append(n); }
   if (presets.items.length) { const c = document.createElement('div'); c.className = 'chips'; for (const p of presets.items) { const b = document.createElement('button'); b.type = 'button'; b.textContent = p.name; b.setAttribute('aria-pressed', String(p.id === presets.active)); b.onclick = () => { applyPreset(p); for (const x of c.children) x.setAttribute('aria-pressed', String(x === b)); nvPickUi(); }; c.append(b); } box.append(head('マイプリセット'), c); }
-  box.append(head('迷ったら'), ...NV_MODES.filter((m) => m[3] && MODES[m[0]]).map((m) => row(...m)), head('目的から選ぶ'), ...NV_MODES.filter((m) => !m[3] && MODES[m[0]]).map((m) => row(...m)));
+  box.append(head('迷ったら'), ...NV_MODES.filter((m) => m[3] && (m[0] === 'raw' || MODES[m[0]])).map((m) => row(...m)), head('目的から選ぶ'), ...NV_MODES.filter((m) => !m[3] && (m[0] === 'raw' || MODES[m[0]])).map((m) => row(...m)));
   const rest = [...$('mode').options].map((o) => o.value).filter((k) => !nvWord(k)), d = document.createElement('details'), sm = document.createElement('summary'); sm.textContent = `ほかのモード (${rest.length})`; d.append(sm, ...rest.map((k) => row(k, nvName(k), MODES[k].note.split('。')[0]))); d.open = rest.includes(S.mode); box.append(d);
   $('nvPick').hidden = false; box.scrollTop = 0; document.documentElement.style.overflow = 'hidden'; nvPickUi(); nvPush({ pick: 1 }); $('nvPickX').focus({ preventScroll: true });
 }
@@ -17022,9 +17031,9 @@ for (const b of bar.querySelectorAll('.cxPlay')) b.onclick = () => toggle(); { c
 // ---- 空間モードの並び: 横に送って、押すだけ ---------------------------------------------------------------------------------
 let pk = '', fk = '';
 const strips = [], strip = () => { const d = el('<div class="cxModes" role="group" aria-label="空間モード"></div>');
-  for (const [k, w] of NV_MODES) { if (!MODES[k]) continue; const b = el('<button type="button"></button>'); b.dataset.mode = k; b.textContent = w; const m = document.createElement('small'); m.textContent = nvName(k); b.append(m); b.onclick = () => { nvMode(k); ui(); }; d.append(b); }
+  for (const [k, w] of NV_MODES) { if (k !== 'raw' && !MODES[k]) continue; const b = el('<button type="button"></button>'); b.dataset.mode = k; b.textContent = w; const m = document.createElement('small'); m.textContent = nvName(k); b.append(m); b.onclick = () => { nvMode(k); ui(); }; d.append(b); }
   const o = el('<button type="button" class="o">ほかのモード<small></small></button>'); o.onclick = () => nvPickOpen(); d.append(o); strips.push(d); return d; };
-const stripUi = () => { for (const d of strips) { if (d.dataset.k === S.mode && d.dataset.w === String(d.clientWidth)) continue; d.dataset.k = S.mode; d.dataset.w = String(d.clientWidth); let on = null; for (const b of d.children) { const y = b.dataset.mode ? b.dataset.mode === S.mode : !nvWord(S.mode); b.setAttribute('aria-pressed', String(y)); if (y) on = b; } d.querySelector('.o small').textContent = nvWord(S.mode) ? '全部見る' : nvName(S.mode); if (on && d.clientWidth) d.scrollLeft = on.offsetLeft - d.offsetLeft - (d.clientWidth - on.offsetWidth) / 2; } };
+const stripUi = () => { const md = modeNow(); for (const d of strips) { if (d.dataset.k === md && d.dataset.w === String(d.clientWidth)) continue; d.dataset.k = md; d.dataset.w = String(d.clientWidth); let on = null; for (const b of d.children) { const y = b.dataset.mode ? b.dataset.mode === md : !nvWord(md); b.setAttribute('aria-pressed', String(y)); if (y) on = b; } d.querySelector('.o small').textContent = nvWord(md) ? '全部見る' : nvName(md); if (on && d.clientWidth) d.scrollLeft = on.offsetLeft - d.offsetLeft - (d.clientWidth - on.offsetWidth) / 2; } };
 
 // ---- 聴く -------------------------------------------------------------------------------------------------------------------
 { const m = $('np').querySelector('.npMain'), top = el(`<div class="cxNt"><span></span><button type="button" class="cxIc" aria-label="設定">${ico(I.set, 1.6)}</button></div>`); m.before(top); top.querySelector('button').onclick = () => go('one', 'cxSet');
@@ -17076,7 +17085,7 @@ function sndUi() {
   pre(); const pressed = (id) => $(id).getAttribute('aria-pressed') === 'true', st = (id, on, sub, hot) => { const c = $(id), s = c.querySelector('.t small'), t = c.querySelector('.tog'); c.classList.toggle('on', on); put(s, sub); s.classList.toggle('hot', !!hot); if (t) t.setAttribute('aria-pressed', String(on)); };
   put($('cxSrc'), cur >= 0 ? '曲' + ($('npFmt').textContent ? ': ' + $('npFmt').textContent : '') : '曲');
   st('cxEq', pressed('eqOn'), EQ ? 'EQ: ' + (S.eqName || '読み込み済み') : 'EQ: ヘッドホン用のファイルを選びます');
-  const w = nvWord(S.mode), M = NV_MODES.find((x) => x[0] === S.mode), sb = $('cxSp').querySelector('.t'); put(sb.children[0], '空間'); put(sb.children[1], S.allOff ? '一括オフ中です' : M ? M[2] : (MODES[S.mode].note || '').split('。')[0]); copy($('cxSp').querySelector('.cxSls'), mains());
+  const w = nvWord(S.mode), M = NV_MODES.find((x) => x[0] === modeNow()), sb = $('cxSp').querySelector('.t'); put(sb.children[0], '空間'); put(sb.children[1], S.allOff ? '一括オフ中です' : M ? M[2] : (MODES[S.mode].note || '').split('。')[0]); copy($('cxSp').querySelector('.cxSls'), mains());
   const f = S.allOff ? [] : FXS.filter(([id]) => pressed(id)); st('cxFx', f.length > 0, f.length ? '真空管などを掛けています' : '押すと入ります'); for (const b of $('cxFx').querySelectorAll('.cxFour button')) b.setAttribute('aria-pressed', String(pressed(b.dataset.for)));
   if (f.length) put($('cxFx').querySelector('.t small'), f.map((x) => x[1]).join('・') + ' を掛けています');
   st('cxHr', pressed('hrOn'), HR ? 'HRTF: ' + (S.hrName || '読み込み済み') : '空間の精度が上がります。耳の写真から作れます', !HR);
