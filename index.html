@@ -179,6 +179,9 @@ input[type=range] { width: 100%; min-width: 0; accent-color: var(--wall); height
 .np .npFxTag:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .np .btn.play { width: 72px; height: 72px; font-size: 24px; }
 .np .btn.round { width: 52px; height: 52px; }
+.np .npArt.artNone:not([hidden]) { display: grid; place-items: center; }
+.np .npFmt { color: var(--muted); font-size: 12px; margin-top: 2px; }
+body.swipe-on .miniOpen { touch-action: none; } body.swipe-on .np .npArt, body.swipe-on .np .npInfo { touch-action: pan-y; }
 .np .npMode { border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 8px; }
 .np .npMode label, .np .npMode .npLab { font-size: 12px; font-weight: 700; color: var(--muted); letter-spacing: .08em; }
 .np .npQueue h2 { margin: 4px 0; }
@@ -583,14 +586,14 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
       <div class="npTop"><button class="btn small ib" id="npClose" type="button"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6"/></svg>閉じる</button><div class="npHead"><span>再生中</span><button class="npFxTag" id="npFxTag" type="button" aria-label="空間モードの設定へ移動"></button></div></div>
       <div class="npMain">
         <img class="npArt" id="npArt" alt="" hidden><div class="npArt artNone" id="npArtNone" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 4v10.55A4 4 0 1 0 14 18V8h5V4z"/></svg></div>
-        <div class="npInfo"><div class="npTitleRow"><span aria-hidden="true"></span><div class="title" id="npTitle"></div><button class="npStar" id="npStar" type="button" aria-pressed="false" aria-label="お気に入り" hidden></button></div><div class="sub" id="npSub"></div></div>
+        <div class="npInfo"><div class="npTitleRow"><span aria-hidden="true"></span><div class="title" id="npTitle"></div><button class="npStar" id="npStar" type="button" aria-pressed="false" aria-label="お気に入り" hidden></button></div><div class="sub" id="npSub"></div><div class="npFmt" id="npFmt" hidden></div></div>
         <div class="seek"><span class="num" id="npCur">0:00</span><input type="range" id="npSeek" min="0" max="1000" value="0" step="1" aria-label="再生位置"><span class="num" id="npDur">0:00</span></div>
         <div class="transport">
           <button class="btn round" id="npPrev" type="button" aria-label="前の曲"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button>
           <button class="btn play" id="npPlay" type="button" aria-label="再生" data-ico="play"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 5.5v13l11-6.5z"/></svg></button>
           <button class="btn round" id="npNext" type="button" aria-label="次の曲"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></button>
         </div>
-        <div class="row"><button class="btn ib" id="npShuf" type="button"></button><button class="btn ib" id="npRep" type="button"></button><button class="btn ib" id="npCfg" type="button" aria-expanded="false" aria-controls="npCfgBox">⚙ 再生設定を開く<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6"/></svg></button></div>
+        <div class="row"><button class="btn ib" id="npShuf" type="button"></button><button class="btn ib" id="npRep" type="button"></button><button class="btn ib" id="npSleep" type="button" aria-label="スリープタイマー"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M20 14.5A8 8 0 1 1 9.5 4a6.500 6.500 0 0 0 10.500 10.500z"/></svg><span id="npSleepT">タイマー</span></button><button class="btn ib" id="npCfg" type="button" aria-expanded="false" aria-controls="npCfgBox">⚙ 再生設定を開く<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6"/></svg></button></div>
         <div id="npCfgBox" hidden></div>
         <div class="npMode">
           <div id="npPreBox" hidden><div class="npLab">マイプリセット</div><div class="chips npChips" id="npPreChips" role="group" aria-label="保存したプリセット"></div></div>
@@ -614,6 +617,22 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
 
   <section class="group" aria-label="再生設定" id="playCfgSec">
     <h2>再生設定</h2>
+    <div class="sw">
+      <div class="t"><b>スリープタイマー</b><span>決めた時間がたつか、いまの曲が終わると、再生を止めます。いま: <b id="sleepNow" style="display:inline">オフ</b></span></div>
+      <button class="btn small" id="sleepBtn" type="button">時間を選ぶ</button>
+    </div>
+    <div class="sw">
+      <div class="t"><b>タイマーは曲の途中で止めない</b><span>オンなら、時間が来ても鳴っている曲を最後まで流してから止めます。</span></div>
+      <button class="tog" id="sleepWholeOn" aria-pressed="false" aria-label="タイマーは曲の途中で止めない"></button>
+    </div>
+    <div class="sw">
+      <div class="t"><b>フォルダー・アルバムの続きも再生</b><span>フォルダーやアルバムを開いて再生したとき、最後の曲のあとに、次のフォルダー (アルバム) へ続きます。「くり返し: 切」のときだけ働きます。</span></div>
+      <button class="tog" id="nextGroupOn" aria-pressed="false" aria-label="フォルダー・アルバムの続きも再生"></button>
+    </div>
+    <div class="sw">
+      <div class="t"><b>指を横に動かして曲を送る (スマホ)</b><span>下の再生バーか、再生中の画面のジャケットで、左へ動かすと次の曲、右へ動かすと「前の曲」ボタンと同じ動きです。再生バーを上へ動かすと再生中の画面が開き、ジャケットを下へ動かすと閉じます。まちがえて動くときは切ってください。</span></div>
+      <button class="tog" id="swipeOn" aria-pressed="false" aria-label="指を横に動かして曲を送る (スマホ)"></button>
+    </div>
     <div class="sw">
       <div class="t"><b>ノイキャン補正</b><span>ノイキャン (ANC) を入れたヘッドホン・イヤホンで高音がシャリつくときに。シャリつく狭い帯域だけを下げます (初期 7000 Hz を −2 dB)。どのモードでも最後に掛かり、原音で聴くときも掛かります。</span></div>
       <button class="tog" id="ancOn" aria-pressed="false" aria-label="ノイキャン補正"></button>
@@ -12487,6 +12506,7 @@ function bgDirect() { return !!S.bgPlay; }   // off unless turned on (it delays 
 // any change (the queue, shuffle, repeat, the switch) is picked up here within 0.25 s (also called right after one)
 function gaplessSync() {
   if (!audio.direct || !audio.t) { audio.clearNext(); return; }
+  if (sleepSong) { audio.setLoop(false); audio.clearNext(); return; }   // スリープタイマー: nothing is joined on after this song
   audio.setLoop(!!S.gapless && repeatMode === 2);
   const n = S.gapless && repeatMode !== 2 && cur >= 0 ? peekNext() : -1, q = n >= 0 && n !== cur ? queue[n] : null;
   const want = q && q.id !== undefined ? q._qid : null;
@@ -14291,6 +14311,8 @@ function tracksOfOpen() {                          // the tracks of what is open
   if (o.type === 'album') return lib.filter((m) => artKeyOf(m) === o.key).sort(byDiscTrack);
   if (o.type === 'artist') { const al = artistAlbums(o.key), one = o.sub && al.find((a) => a.key === o.sub); return one ? one.tracks : al.flatMap((a) => a.tracks); }
   if (o.type === 'folder') return lib.filter((m) => inFolder(m, o.key)).sort(byFolderName);   // (with the folders inside it)
+  if (o.type === 'recent') return lib.filter((m) => m.playT).sort((a, b) => b.playT - a.playT).slice(0, 100);
+  if (o.type === 'often') return lib.filter((m) => m.playN > 1).sort((a, b) => b.playN - a.playN || b.playT - a.playT).slice(0, 100);
   if (o.type === 'fav') return lib.filter((m) => m.fav).sort((a, b) => (a.favT || 0) - (b.favT || 0));
   if (o.type === 'list') { const pl = playlists.find((x) => x.id === o.key); return !pl ? [] : pl.kind === 'folders' ? folderListTracks(pl) : pl.ids.map(metaOf).filter(Boolean); }
   return [];
@@ -14364,6 +14386,8 @@ function renderLib() {
         box.append(frag); fillArt(box); return;
       }
     }
+    else if (o.type === 'recent' || o.type === 'often') { head.innerHTML = headHtml(o.type === 'recent' ? '最近再生した曲' : 'よく再生する曲', all.length ? all.length + ' 曲 (10 秒以上聴いた曲を、この端末にだけ記録します。最大 100 曲)' : '', null, all.length ? [['play', '▶ すべて再生'], ['shuf', 'シャッフル'], ['qnext', '⤴ 次に再生'], ['addlist', 'プレイリストに追加'], ['clearhist', '記録を消す']] : []);
+      if (!all.length) { box.innerHTML = '<div class="hint" style="padding:10px 2px">まだ記録がありません。' + (o.type === 'often' ? '2 回以上聴いた曲が、ここに並びます。' : '10 秒以上聴いた曲が、ここに並びます。') + '</div>'; return; } }
     else if (o.type === 'fav') head.innerHTML = headHtml('★ お気に入り', all.length + ' 曲 (曲の ☆ で入れたり外したりできます)', null, [['play', '▶ すべて再生'], ['shuf', 'シャッフル'], ['qnext', '⤴ 次に再生']]);
     else { const pl = playlists.find((x) => x.id === o.key); if (!pl) { libOpen = null; return renderLib(); }
       if (pl.kind === 'folders') {
@@ -14432,6 +14456,7 @@ function renderLib() {
     const hd = (t) => { const h = document.createElement('div'); h.className = 'fh'; h.textContent = t; frag.append(h); };
     if (fls.length) { hd('フォルダーリスト'); for (const pl of fls) frag.append(openRow('list', pl.id, pl.name, `フォルダー ${pl.folders.length} · ${folderListTracks(pl).length} 曲`)); hd('プレイリスト'); }
     frag.append(openRow('fav', 'fav', '★ お気に入り', lib.filter((m) => m.fav).length + ' 曲'));
+    if (!q) { frag.append(openRow('recent', 'recent', '最近再生した曲', Math.min(100, lib.filter((m) => m.playT).length) + ' 曲')); frag.append(openRow('often', 'often', 'よく再生する曲', Math.min(100, lib.filter((m) => m.playN > 1).length) + ' 曲')); }
     for (const pl of pls) frag.append(openRow('list', pl.id, pl.name, pl.ids.filter((id) => metaOf(id)).length + ' 曲'));
     box.append(frag);
   }
@@ -14562,6 +14587,7 @@ $('libHead').addEventListener('click', async (ev) => {
   else if (a === 'tofl') toFolderList(o.key);
   else if (a === 'play' || a === 'shuf') { if (!all.length) return; if (a === 'shuf' && !shuffleOn) $('shuf').onclick(); if (a === 'play' && shuffleOn) $('shuf').onclick(); startQueue(all, a === 'shuf' ? Math.floor(Math.random() * all.length) : 0, true); }
   else if (a === 'addlist') addToList(all.map((m) => m.id));
+  else if (a === 'clearhist') sheet('再生の記録を消しますか?', '「最近再生した曲」と「よく再生する曲」が空になります。曲は消えません。', [['消す', async () => { const ms = lib.filter((m) => m.playT || m.playN); for (const m of ms) { delete m.playT; delete m.playN; } try { await DB.putMetas(ms); } catch (e) { /* ignore */ } renderLib(); }, 'danger']]);
   else if (a === 'qnext') queueInsert(all.map((m) => m.id), 'next');
   else if (a === 'openalbum' && o.sub) openView('album', o.sub);
   else if (a === 'delall') confirmRemove(all.map((m) => m.id), o.type === 'album' ? 'アルバム「' + albumOf(all[0]) + '」' : 'フォルダー「' + o.key + '」の曲 (中のフォルダーも含む)');
@@ -14600,7 +14626,22 @@ function shufRefill() {
   for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; }
   shufBag = arr;
 }
-function startQueue(tracks, i, autoplay) { queue = tracks.map((m) => mkQ({ id: m.id })); shufReset(); setTrack(i, autoplay); }
+// from: the folder or album it was started from ({ type, key }), for 「フォルダー・アルバムの続きも再生」; null = something else
+let qFrom = null;
+function startQueue(tracks, i, autoplay, from) {
+  qFrom = from !== undefined ? from : libOpen && (libOpen.type === 'folder' || libOpen.type === 'album') ? { type: libOpen.type, key: libOpen.key } : null;
+  queue = tracks.map((m) => mkQ({ id: m.id })); shufReset(); setTrack(i, autoplay);
+}
+function nextGroup() {                             // the queue has ended: the folder / album after the one it came from (the order of the library's lists)
+  if (!S.nextGroup || !qFrom || repeatMode !== 0) return false;
+  if (qFrom.type === 'folder') {
+    const fs = [...new Set(lib.map((m) => m.folder))].sort((a, b) => nat.compare(a, b)); let k = -1; fs.forEach((f, i) => { if (inFolder({ folder: f }, qFrom.key)) k = i; });
+    const f = k >= 0 ? fs[k + 1] : undefined; if (f === undefined) return false;
+    startQueue(lib.filter((m) => m.folder === f).sort(byFolderName), 0, true, { type: 'folder', key: f }); return true;
+  }
+  const al = albumsOf(lib), k = al.findIndex((a) => a.key === qFrom.key), n = k >= 0 ? al[k + 1] : null; if (!n) return false;
+  startQueue(lib.filter((m) => artKeyOf(m) === n.key).sort(byDiscTrack), 0, true, { type: 'album', key: n.key }); return true;
+}
 /** the index that plays next, without moving on (gapless and the ALAC conversion read ahead with it); -1 = none */
 function peekNext() {
   if (!queue.length) return -1;
@@ -14642,7 +14683,7 @@ function queueInsert(ids, where) {
   if (!ids.length) return;
   const items = ids.map((id) => mkQ(where === 'next' ? { id, upNext: true } : { id }));
   if (!queue.length || cur < 0) {
-    queue = items.map((x) => { delete x.upNext; return x; }); shufReset(); setTrack(0, false);
+    qFrom = null; queue = items.map((x) => { delete x.upNext; return x; }); shufReset(); setTrack(0, false);
     libMsg(`${ids.length} 曲を再生待ちに入れました (▶ で再生)。`); return;
   }
   if (where === 'next') { let pos = cur + 1; while (pos < queue.length && queue[pos].upNext) pos++; queue.splice(pos, 0, ...items); }
@@ -14719,7 +14760,7 @@ function savePlayState() {
   const q = queue[cur], id = q && q.id !== undefined ? q.id : null;
   let t = id != null && isFinite(audio.currentTime) ? Math.floor(audio.currentTime) : 0;
   if (isFinite(audio.duration) && audio.duration > 0 && t >= audio.duration - 2) t = 0;   // played to the end: next time from the start
-  try { localStorage.setItem(PLAY_KEY, JSON.stringify({ ids, id, t, shuf: shuffleOn, rep: repeatMode })); } catch (e) { /* ignore */ }
+  try { localStorage.setItem(PLAY_KEY, JSON.stringify({ ids, id, t, shuf: shuffleOn, rep: repeatMode, from: qFrom })); } catch (e) { /* ignore */ }
 }
 async function restorePlayState() {               // ready to go on where it was: the ▶ tap starts it (no autoplay)
   if (S.resumePos === false) return;              // 「前回の続きから」 off: a fresh start
@@ -14732,7 +14773,7 @@ async function restorePlayState() {               // ready to go on where it was
     const have = new Set(lib.map((m) => m.id)), ids = Array.isArray(st.ids) ? st.ids.filter((id) => have.has(id)) : [];
     if (!ids.length) return;
     const i = Math.max(0, ids.indexOf(st.id));
-    queue = ids.map((id) => mkQ({ id })); shufReset();
+    queue = ids.map((id) => mkQ({ id })); shufReset(); qFrom = st.from && st.from.key !== undefined ? st.from : null;
     await setTrack(i, false);
     if (cur === i && ids[i] === st.id && st.t > 0) { audio.seekLater(st.t); $('tCur').textContent = fmtT(st.t); }
   } finally { playRestoring = false; }
@@ -14757,14 +14798,77 @@ $('prev').onclick = () => {
   if (sec > 0 && audio.currentTime > sec) { audio.currentTime = 0; return; }
   const n = advanceTrack(-1); if (n < 0) audio.currentTime = 0; else setTrack(n, true);
 };
-$('next').onclick = () => { const n = advanceTrack(1); if (n >= 0) setTrack(n, true); };
-audio.addEventListener('ended', () => { if (repeatMode === 2) { audio.currentTime = 0; play(); return; } const n = advanceTrack(1); if (n >= 0) setTrack(n, true); });
+$('next').onclick = () => { const n = advanceTrack(1); if (n >= 0) setTrack(n, true); else nextGroup(); };
+audio.addEventListener('ended', () => {
+  if (sleepSong) {                                 // スリープタイマー: this song was the last; the next one waits, stopped
+    sleepStop(); if (repeatMode === 2) { audio.currentTime = 0; return; } const n = advanceTrack(1); if (n >= 0) setTrack(n, false); return;
+  }
+  if (repeatMode === 2) { audio.currentTime = 0; play(); return; } const n = advanceTrack(1); if (n >= 0) setTrack(n, true); else nextGroup();
+});
 // gapless: the worklet went on into the next song by itself; the page follows (names, cover, the history), no reloading
 audio.addEventListener('swap', (key, url) => {
   const k = key != null ? idxByQid(key) : -1;
   if (k < 0) { audio.pause(); const n = advanceTrack(1); if (n >= 0) setTrack(n, true); return; }   // (the queue changed at that very moment)
-  stepTo(k, false); setTrack(k, false, url);
+  stepTo(k, false); setTrack(k, false, url); if (sleepSong) sleepStop();   // (the timer came while the next one was already joined on)
 });
+// ---- スリープタイマー: a time, or the end of this song. Not kept: closing the app ends it -------------------------------------
+let sleepAt = 0, sleepSong = false;
+const sleepOn = () => sleepSong || sleepAt > 0;
+const sleepText = () => (sleepSong ? 'この曲まで' : sleepAt ? '残り ' + Math.max(1, Math.ceil((sleepAt - Date.now()) / 60000)) + ' 分' : 'オフ');
+function sleepUi() {
+  const t = sleepText(); if ($('sleepNow').textContent !== t) $('sleepNow').textContent = t;
+  const n = sleepOn() ? t : 'タイマー'; if ($('npSleepT').textContent !== n) $('npSleepT').textContent = n; $('npSleep').setAttribute('aria-pressed', String(sleepOn()));
+}
+function sleepSet(min) { sleepSong = min === 'song'; sleepAt = min > 0 ? Date.now() + min * 60000 : 0; sleepUi(); gaplessSync(); dl('スリープタイマー: ' + sleepText()); }
+function sleepStop() { sleepAt = 0; sleepSong = false; if (!audio.paused) audio.pause(); sleepUi(); gaplessSync(); dl('スリープタイマーで止めた'); }
+setInterval(() => {
+  if (sleepAt && Date.now() >= sleepAt) {
+    sleepAt = 0;
+    if (!audio.paused) { if (S.sleepWhole !== false && isFinite(audio.duration) && audio.duration > 0) { sleepSong = true; gaplessSync(); } else sleepStop(); }
+  }
+  sleepUi();
+}, 1000);
+function sleepSheet() {
+  const own = () => {
+    const inp = document.createElement('input'); inp.type = 'number'; inp.min = 1; inp.max = 600; inp.inputMode = 'numeric'; inp.placeholder = '分 (1〜600)'; inp.setAttribute('aria-label', '分');
+    const ok = () => { const v = Math.round(Number(inp.value)); if (!(v >= 1 && v <= 600)) { inp.focus(); return true; } sleepSet(v); };
+    inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); if (ok() !== true) closeSheet(); } });
+    sheet('何分後に止めますか?', '', [inp, ['決定', ok]]); setTimeout(() => inp.focus(), 50); return true;
+  };
+  const items = [['この曲が終わったら止める', () => sleepSet('song')], ...[15, 30, 45, 60, 90].map((m) => [m + ' 分', () => sleepSet(m)]), ['時間を入れる…', own]];
+  if (sleepOn()) items.unshift(['タイマーを切る', () => sleepSet(0), 'danger']);
+  sheet('スリープタイマー', 'いま: ' + sleepText() + (S.sleepWhole !== false ? '。時間が来たら、鳴っている曲の終わりで止まります。' : '。時間が来たら、曲の途中でも止まります。'), items);
+}
+$('sleepBtn').onclick = $('npSleep').onclick = sleepSheet;
+for (const [id, k, d] of [['sleepWholeOn', 'sleepWhole', true], ['nextGroupOn', 'nextGroup', false], ['swipeOn', 'swipe', true]]) {
+  const ui = () => { $(id).setAttribute('aria-pressed', String(S[k] === undefined ? d : !!S[k])); if (k === 'swipe') document.body.classList.toggle('swipe-on', S.swipe !== false); };
+  $(id).onclick = () => { S[k] = !(S[k] === undefined ? d : S[k]); save(); ui(); }; ui();
+}
+// what was played (10 s or more counts), on this device only: 「最近再生した曲」「よく再生する曲」
+let playedSeq = -1;
+setInterval(() => {
+  const q = queue[cur]; if (audio.paused || !q || q.id === undefined || playedSeq === trackSeq || !(audio.currentTime >= 10 || (audio.duration < 20 && audio.currentTime > audio.duration / 2))) return;
+  const m = metaOf(q.id); if (!m) return; playedSeq = trackSeq; m.playT = Date.now(); m.playN = (m.playN || 0) + 1; DB.putMeta(m).catch(() => {});
+}, 1000);
+// the form of the song's file, for the 再生中 screen: FLAC / WAV say their rate and bits, MP3 / AAC about how many kbps
+async function fileForm(blob) {
+  const h = new Uint8Array(await blob.slice(0, 64).arrayBuffer()), s4 = (i) => String.fromCharCode(h[i], h[i + 1], h[i + 2], h[i + 3]), khz = (v) => +(v / 1000).toFixed(1) + ' kHz';
+  if (s4(0) === 'fLaC' && h.length > 22) return { t: `FLAC ${khz((h[18] << 12) | (h[19] << 4) | (h[20] >> 4))} / ${(((h[20] & 1) << 4) | (h[21] >> 4)) + 1} bit` };
+  if (s4(0) === 'RIFF' && s4(8) === 'WAVE') return s4(12) === 'fmt ' ? { t: `WAV ${khz(h[24] | (h[25] << 8) | (h[26] << 16))} / ${h[34] | (h[35] << 8)} bit` } : { t: 'WAV' };
+  if (s4(4) === 'ftyp') return await Alac.is(blob) ? { t: 'Apple Lossless (ALAC)' } : { t: 'AAC', size: blob.size };
+  if (s4(0) === 'OggS') return { t: 'Ogg', size: blob.size };
+  if (h[0] === 0xff && (h[1] & 0xf6) === 0xf0) return { t: 'AAC', size: blob.size };
+  if (s4(0).startsWith('ID3') || (h[0] === 0xff && (h[1] & 0xe0) === 0xe0)) return { t: 'MP3', size: blob.size };
+  return null;
+}
+let formSeq = 0;
+async function npForm() {
+  const my = ++formSeq, q = queue[cur], box = $('npFmt'); box.hidden = true; if (!q || q.id === undefined) return;
+  let f = null; try { const b = await DB.getBlob(q.id); if (b) f = await fileForm(b); } catch (e) { /* (a folder that waits for its tap) */ }
+  for (let k = 0; f && f.size && my === formSeq && !(isFinite(audio.duration) && audio.duration > 0) && k < 20; k++) await new Promise((ok) => setTimeout(ok, 250));   // the length, once it is known
+  if (my !== formSeq || !f) return;
+  box.textContent = f.t + (f.size && audio.duration > 0 && isFinite(audio.duration) ? ` 約 ${Math.round(f.size * 8 / audio.duration / 1000)} kbps` : ''); box.hidden = false;
+}
 let wake = null;
 audio.addEventListener('play', async () => { setIco($('play'), 'pause'); if ($('jumpPlay')) { setIco($('jumpPlay'), 'pause'); $('jumpPlay').setAttribute('aria-label', '一時停止'); } $('play').setAttribute('aria-label', '一時停止'); try { if (navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch (e) { /* ignore */ } });
 audio.addEventListener('pause', () => { savePlayState(); setIco($('play'), 'play'); if ($('jumpPlay')) { setIco($('jumpPlay'), 'play'); $('jumpPlay').setAttribute('aria-label', '再生'); } $('play').setAttribute('aria-label', '再生'); try { if (wake) wake.release(); } catch (e) { /* ignore */ } wake = null; });
@@ -14814,7 +14918,7 @@ function npTrack() {                               // the song changed (or the q
   $('npTitle').textContent = $('trackTitle').textContent;
   const m = q && q.id !== undefined ? metaOf(q.id) : null;
   $('npSub').textContent = m ? [m.artist, m.album].filter(Boolean).join(' · ') : (q ? q.name ? 'デモ' : '' : '');
-  npStarSync(); npQueue();
+  npStarSync(); npQueue(); npForm();
 }
 function npQueue() {
   const box = $('npQ'); box.innerHTML = '';
@@ -14931,6 +15035,28 @@ const pmTab = (t) => { S.playerMode = t === 'player'; S.pmFx = t === 'fx'; S.pmP
 $('toOutBuf').onclick = () => { if (PM_MQ.matches) pmTab('set'); setTimeout(() => { $('outSec').scrollIntoView({ block: 'center' }); $('outBuf').focus({ preventScroll: true }); }, 60); };   // 下の説明から、その設定へ直接
 $('pmPlayer').onclick = () => pmTab('player'); $('pmSettings').onclick = () => pmTab('set');
 $('pmFx').onclick = () => pmTab('fx'); $('pmPre').onclick = () => pmTab('pre');
+// swipes: the bar at the bottom and the cover (a start at the very edge of the screen is left to the phone's own 「戻る」)
+function swipes(els, act, move) {
+  let t = null; const rest = () => { if (move) { move.style.transition = 'transform .15s'; move.style.transform = ''; } t = null; };
+  for (const el of els) {
+    el.addEventListener('touchstart', (ev) => { const p = ev.touches[0]; t = S.swipe === false || ev.touches.length !== 1 || p.clientX < 20 || p.clientX > innerWidth - 20 ? null : { x: p.clientX, y: p.clientY, dx: 0, dy: 0, way: '' }; }, { passive: true });
+    el.addEventListener('touchmove', (ev) => {
+      if (!t) return; if (ev.touches.length !== 1) { rest(); return; }
+      t.dx = ev.touches[0].clientX - t.x; t.dy = ev.touches[0].clientY - t.y;
+      if (!t.way && Math.hypot(t.dx, t.dy) > 12) t.way = Math.abs(t.dx) > Math.abs(t.dy) * 1.3 ? 'x' : 'y';
+      if (move && t.way === 'x') { move.style.transition = 'none'; move.style.transform = `translateX(${Math.round(t.dx * .4)}px)`; }
+    }, { passive: true });
+    el.addEventListener('touchend', () => {
+      if (!t) return; const { dx, dy, way } = t; rest();
+      if (way === 'x' && Math.abs(dx) >= 60) act(dx < 0 ? 'next' : 'prev'); else if (way === 'y' && Math.abs(dy) >= 60) act(dy < 0 ? 'up' : 'down');
+    });
+    el.addEventListener('touchcancel', rest);
+  }
+}
+const swipeSong = (w) => { if (cur >= 0) $(w).onclick(); };
+swipes([$('miniOpen')], (w) => { if (w === 'up') npOpen(); else if (w !== 'down') swipeSong(w); }, $('miniOpen').querySelector('.miniTxt'));
+{ let top = false; $('np').addEventListener('touchstart', () => { top = $('np').scrollTop <= 0; }, { passive: true, capture: true });
+  for (const id of ['npArt', 'npArtNone']) swipes([$(id)], (w) => { if (w === 'down') { if (top) npClose(); } else if (w !== 'up') swipeSong(w); }, $(id)); }
 $('miniOpen').onclick = npOpen; $('miniPlay').onclick = () => toggle(); $('miniNext').onclick = () => $('next').onclick();
 $('pmAdd').onclick = () => sheet('曲を追加', '「コピー」は端末に保存します (容量を使う・いつでもすぐ鳴る)。「参照」は元のファイルをそのまま読みます (容量をほとんど使わない・元のファイルを動かすと鳴らない)。', [['フォルダーごとコピー (中の曲をすべて)', () => $('addDir').click()], ['フォルダーを参照 (容量を使わない)', () => refPick(null)], ['曲を選んでコピー (1曲ずつ選ぶ)', () => $('files').click()], ['デモ音', () => $('demo').onclick()]]);
 (PM_MQ.addEventListener ? PM_MQ.addEventListener('change', pmApply) : PM_MQ.addListener(pmApply));
@@ -15088,6 +15214,9 @@ const FIND_QA = [
   { c: 2, q: '「参照」した曲が鳴らない', a: 'もう一度 ▶ を押して、確認が出たら「許可する」を選んでください。開き直したあとに、許可がもう一度必要になることがあります。元のファイルを移動・改名したときは、フォルダーを参照し直します。', w: '参照 鳴らない 再生できない 許可 アクセス ファイルなし フォルダー', go: [['@add', '曲を追加する']] },
   { c: 2, q: 'Apple Lossless (ALAC) がすぐ鳴らない', a: '初めに、アプリの中で再生できる形へ変換するので待ち時間があります。可逆の変換なので、音は変わりません。', w: 'alac m4a apple lossless アップル ロスレス 変換中 鳴らない' },
   { c: 2, q: '空間処理した曲を保存したい', a: '「曲の書き出し」で、いまの設定を掛けた曲を保存できます。迷ったら FLAC、容量を小さくしたいなら AAC (使えない機種もあります) です。30 分を超える曲は書き出せません。', w: '保存 曲を保存 曲の保存 書き出し 書出し エクスポート ダウンロード ファイル化 変換 flac aac wav mp3', go: [['#expSec', '曲の書き出し']] },
+  { c: 1, q: '寝るときに自動で止めたい', a: '「スリープタイマー」で時間を選びます。時間が来ると、鳴っている曲の終わりで止まります (曲の途中で止めるようにもできます)。', w: 'スリープ タイマー 寝る 睡眠 おやすみ 自動で止める 時間 停止', go: [['#sleepBtn', 'スリープタイマー']] },
+  { c: 0, q: '触っただけで曲が変わってしまう', a: '「指を横に動かして曲を送る」をオフにします。下の再生バーとジャケットを横に動かしても、曲が変わらなくなります。', w: 'スワイプ 指 誤操作 勝手に 曲が変わる 曲送り', go: [['#swipeOn', '指を横に動かして曲を送る']] },
+  { c: 2, q: 'フォルダーの最後の曲で止まってしまう', a: '「フォルダー・アルバムの続きも再生」をオンにすると、次のフォルダー (アルバム) へ続けて再生します。', w: '次のフォルダー 続けて 連続再生 止まる アルバム 続き', go: [['#nextGroupOn', 'フォルダー・アルバムの続きも再生']] },
   { c: 2, q: '曲と曲のあいだに無音が入る', a: '「ギャップレス再生」をオンにします。次の曲から効きます。MP3・AAC は、曲の作り方によって短い無音が残ることがあります。', w: '曲間 無音 つなぎ目 ライブ盤 組曲', go: [['#gaplessOn', 'ギャップレス再生']] },
   { c: 3, q: 'YouTube など、ほかのアプリの音にも掛けられる？', a: 'パソコンの Chrome / Edge なら「タブの音」か「パソコン全体の音」で掛けられます。Android は ROOM / Pro 22 の設定だけ、ファイルに書き出して RootlessJamesDSP で使えます。iPhone・iPad はできません。', w: 'youtube spotify 他のアプリ ほかのアプリ 配信 スマホ全体 システム全体 パソコン全体 jamesdsp iphone android', go: [['#capSec', 'タブの音'], ['#pcSec', 'パソコン全体の音'], ['#irBtn', 'Android 用の書き出し']] },
   { c: 3, q: '設定を別の端末へ移したい', a: '「設定をファイルに保存」で作ったファイルを、別の端末で「設定ファイルを読み込む」から読みます。曲は入らないので、別の端末で入れ直してください。', w: 'バックアップ 引っ越し 移す 機種変更 別の端末 ほかの端末 共有 同期', go: [['#cfgSave', '設定をファイルに保存']] },
@@ -15271,6 +15400,7 @@ const MENU = [
   ['M12 4l1.8 5.2L19 11l-5.2 1.8L12 18l-1.8-5.2L5 11l5.2-1.8zM19 17v4M17 19h4', 'エフェクト', () => { const f = S.allOff ? [] : fxActive().map((a) => ({ 真空: '真空管' })[a[0]] || a[0]); return f.length ? f.join('・') : 'オフ'; }, () => pmTab('fx'), 'エフェクト', () => !S.allOff && fxActive().length > 0, 'pm-fx'],
   null,
   ['M4 6h10M4 12h7M4 18h5M15 12v8l6-4z', '再生設定', null, () => findGo({ el: $('playCfgSec') }), '再生設定'],
+  ['M20 14.5A8 8 0 1 1 9.5 4a6.500 6.500 0 0 0 10.500 10.500z', 'スリープタイマー', () => sleepText(), () => sleepSheet(), 'タイマー', () => sleepOn()],
   ['M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14', '曲の書き出し', null, () => findGo({ el: $('expSec') }), '書き出し'],
   null,
   ['M12 4l2.5 5.2 5.5.8-4 4 1 5.6-5-2.7-5 2.7 1-5.6-4-4 5.5-.8z', 'マイプリセット', null, () => pmTab('pre'), 'プリセット', null, 'pm-pre'],
@@ -15348,7 +15478,7 @@ function makeDemoWav() {
   }
   return URL.createObjectURL(new Blob([out.buffer], { type: 'audio/wav' }));
 }
-$('demo').onclick = () => { queue = [mkQ({ name: 'デモ音 (左右に振った撥弦)', url: makeDemoWav() })]; shufReset(); audio.loop = false; setTrack(0, true); };
+$('demo').onclick = () => { qFrom = null; queue = [mkQ({ name: 'デモ音 (左右に振った撥弦)', url: makeDemoWav() })]; shufReset(); audio.loop = false; setTrack(0, true); };
 
 // ---- controls -------------------------------------------------------------------------------------------------------
 const SLIDERS = ['p_front', 'p_height', 'mat_dir_strength', 'er_db', 'late_db', 'rt_low', 'rt_high', 'vert', 'gain_db', 'itd_ms', 'coh_lf', 'coh_hf', 'p_envelop', 'p_live', 'p_intimate', 'ceiling_m', 'ear_m', 'elev'];
@@ -16448,7 +16578,7 @@ $('pcFile').onchange = async (ev) => {
 // Kept under LS + '-presets', so the settings file takes them along. The HRTF file and the head size are the listener's
 // own and stay shared; what belongs to this screen or this device (layout, PC devices, upsampling) is never switched.
 const LS_PRESETS = LS + '-presets';
-const PRESET_SKIP = new Set(['menuRail', 'anc_on', 'anc_db', 'anc_hz', 'loud_on', 'loud_db', 'playerMode', 'pmFx', 'pmPre', 'gapless', 'aheadOn', 'expFmt', 'shufNoRepeat', 'prevRestartSec', 'resumePos', 'bgPlay', 'themeBg', 'allOff', 'libClosed', 'easyClosed', 'lockFx', 'bypass', 'upsample', 'outBuf', 'pc_in', 'pc_out', 'protoOk', 'room_rt',
+const PRESET_SKIP = new Set(['menuRail', 'sleepWhole', 'nextGroup', 'swipe', 'anc_on', 'anc_db', 'anc_hz', 'loud_on', 'loud_db', 'playerMode', 'pmFx', 'pmPre', 'gapless', 'aheadOn', 'expFmt', 'shufNoRepeat', 'prevRestartSec', 'resumePos', 'bgPlay', 'themeBg', 'allOff', 'libClosed', 'easyClosed', 'lockFx', 'bypass', 'upsample', 'outBuf', 'pc_in', 'pc_out', 'protoOk', 'room_rt',
   'cer15', 'roomPc4', 'hrName', 'head_a', 'headOn', '_hrEars']);
 let presets = { active: '', items: [] };
 try { const p = JSON.parse(localStorage.getItem(LS_PRESETS) || 'null'); if (p && Array.isArray(p.items)) presets = { active: p.active || '', items: p.items.filter((x) => x && x.id && x.s) }; } catch (e) { /* none */ }
