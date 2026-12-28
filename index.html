@@ -410,6 +410,84 @@ body.pm #libSec.is-empty #libImport { display: flex; margin: 10px 0 4px; }
 .tog[aria-pressed=true]::after { transform: translateX(22px); background: #fff; }
 @media (prefers-reduced-motion: reduce) { .tog::after { transition: none; } }
 
+/* ---- the simpler screens (phones, S.nv): three places at the bottom, one thing at a time ------------------------------------- */
+.nvPage, .nvBar, .nvTop, .nvTools, .nvNp, .nvPick { display: none; }
+@media (max-width: 999px) {
+  body.nv { padding-bottom: calc(var(--miniH, 64px) + 60px + 18px + env(safe-area-inset-bottom, 0px)); padding-top: 8px; }
+  body.nv .app > header, body.nv .pmBar { display: none; } body.nv .app { gap: 12px; }
+  body.nv .app > section:not(.nvShow) { display: none !important; } body.nv .app > section.nvShow:not([hidden]) { display: block !important; }
+  body.nv:not(.nv-one):not(.nv-songs) .app > .foot, body.nv-songs .app > .foot, body.nv-one .app > .foot { display: none; }
+  body.nv.nv-sound .app, body.nv.nv-set .app { gap: 0; }
+  body.nv .hint, body.nv .sw .t span, body.nv .sub { font-size: 13px; line-height: 1.6; }
+  body.nv .group h2 { font-size: 17px; letter-spacing: 0; color: var(--ink); margin: 0 0 8px; }
+  html:has(body.nv) { scroll-padding-top: calc(60px + env(safe-area-inset-top, 0px)); }
+  /* the three places */
+  .nvBar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 42; background: var(--surface); padding: 0 max(8px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) max(8px, env(safe-area-inset-left, 0px)); }
+  body.nv .nvBar { display: block; } .nvBar > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 560px; margin: 0 auto; }
+  .nvBar button { display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 60px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; line-height: 1.2; cursor: pointer; padding: 0; }
+  .nvBar button span { display: grid; place-items: center; width: 60px; height: 30px; border-radius: 999px; } .nvBar svg { width: 23px; height: 23px; }
+  .nvBar button[aria-current="page"] { color: var(--ink); font-weight: 700; } .nvBar button[aria-current="page"] span { background: var(--on); color: var(--on-ink); }
+  body.nv .mini { bottom: calc(60px + env(safe-area-inset-bottom, 0px)); padding-bottom: 8px; } body.nv .mini .btn.round { width: 48px; height: 48px; }
+  body.nv .toTop { bottom: calc(var(--miniH, 72px) + 72px + env(safe-area-inset-bottom, 0px)); }
+  /* 曲: the ways to look in one line, then one line of tools, then songs */
+  body.nv.pm #libTabs { top: env(safe-area-inset-top, 0px); flex-wrap: nowrap; justify-content: space-between; gap: 0; overflow-x: auto; scrollbar-width: none; padding: 0; border-bottom: 1px solid var(--line); }
+  body.nv.pm #libTabs::-webkit-scrollbar { display: none; }
+  body.nv.pm #libTabs button[data-tab] { border: 0; border-radius: 0; background: none; color: var(--muted); padding: 0 6px; min-height: 48px; font-size: 14px; letter-spacing: -.03em; border-bottom: 3px solid transparent; }
+  body.nv.pm #libTabs button[data-tab][aria-pressed="true"] { color: var(--ink); font-weight: 700; border-bottom-color: var(--wall); }
+  body.nv.pm #libTabs .pmOnly { display: none; }
+  body.nv.pm #libTabs:has(.libBack:not([hidden])) { flex-wrap: wrap; } body.nv.pm #libTabs .libBack:not([hidden]) { order: -1; flex: 0 0 100%; text-align: left; border: 0; border-radius: 0; min-height: 48px; padding: 0 2px; font-size: 16px; }
+  body.nv.pm #libTabs:has(.libBack:not([hidden])) button[data-tab] { display: none; }
+  body.nv.pm #libSec .lib .fh { top: calc(var(--pmTabsH, 48px) + env(safe-area-inset-top, 0px)); font-size: 13px; }
+  body.nv.pm #libSec .lib { margin-top: 0; border-top: 0; }
+  body.nv.pm #libSec:not(.is-empty) .nvTools { display: flex; align-items: center; gap: 8px; padding: 8px 0 4px; }
+  .nvTools button, .nvTools select { min-height: 44px; border: 0; background: none; color: inherit; font: inherit; font-size: 14px; } .nvTools button { flex: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; cursor: pointer; border-radius: 10px; } .nvTools svg { width: 21px; height: 21px; flex: none; }
+  .nvTools select { width: auto; min-width: 0; flex: 0 1 auto; margin-left: auto; text-align: right; color: var(--muted); padding: 0 2px; } .nvTools button[aria-pressed="true"] { background: var(--on); color: var(--on-ink); }
+  body.nv #libQ, body.nv #libSort { display: none; } body.nv.nv-q #libQ { display: block; margin: 4px 0; } body.nv #libSongOpts { display: none; } body.nv.nv-q #libSongOpts:not([hidden]) { display: flex; }
+  body.nv .lib .tr .tt { font-size: 16px; } body.nv .lib .tr .ts { font-size: 13px; } body.nv .lib .tr button.del, body.nv .lib .tr button.star { width: 44px; min-height: 52px; }
+  body.nv.pm #libSec.is-empty #libImport { display: grid; gap: 10px; margin: 18px 0; } body.nv.pm #libSec.is-empty #libImport .btn { min-height: 56px; font-size: 16px; }
+  /* 音 / 設定 */
+  .nvPage { max-width: 560px; margin: 0 auto; } body.nv-sound #nvSound, body.nv-set #nvSetP { display: grid; gap: 14px; }
+  .nvH { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; } .nvH h1 { font-size: 24px; margin: 0; }
+  .nvFind { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: inherit; font: inherit; font-size: 14px; cursor: pointer; } .nvFind svg { width: 18px; height: 18px; }
+  .nvRows { display: grid; } .nvRows h2 { font-size: 14px; font-weight: 700; color: var(--muted); letter-spacing: 0; margin: 8px 0 2px; }
+  .nvRow { display: grid; grid-template-columns: minmax(0, 1fr) auto 16px; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 6px 0; border: 0; border-bottom: 1px solid var(--line); background: none; color: inherit; font: inherit; font-size: 16px; text-align: left; cursor: pointer; }
+  .nvRow small { display: block; font-size: 13px; color: var(--muted); line-height: 1.4; } .nvRow .v { color: var(--muted); font-size: 14px; text-align: right; max-width: 150px; overflow-wrap: anywhere; } .nvRow .v.lit { color: var(--wall); font-weight: 700; } .nvRow svg { width: 16px; height: 16px; color: var(--muted); }
+  .nvNow { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 6px; display: grid; gap: 6px; }
+  .nvG { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; } .nvG button { min-height: 54px; padding: 6px 10px; border: 1px solid transparent; border-radius: 11px; background: var(--bg); color: inherit; font: inherit; font-size: 15px; line-height: 1.3; text-align: left; cursor: pointer; } .nvG small { display: block; font-size: 12px; color: var(--muted); } .nvG em { font-style: normal; font-weight: 700; color: var(--wall); }
+  .nvG button[aria-pressed="true"] { background: var(--on); color: var(--on-ink); font-weight: 700; } .nvG button[aria-pressed="true"] :is(small, em) { color: inherit; font-weight: 400; }
+  .nvG2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; border-top: 1px solid var(--line); padding-top: 6px; } .nvG2 .btn { min-height: 54px; border-radius: 11px; font: inherit; font-size: 15px; padding: 4px 8px; line-height: 1.3; } .nvG2 .btn.lit { background: var(--on); color: var(--on-ink); font-weight: 700; }
+  .nvMode { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 10px; width: 100%; min-height: 72px; padding: 8px 12px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .nvMode small { font-size: 13px; color: var(--muted); display: block; line-height: 1.35; } .nvMode b { font-size: 20px; line-height: 1.3; display: block; overflow-wrap: anywhere; } .nvMode em { font-style: normal; font-weight: 700; font-size: 14px; color: var(--wall); white-space: nowrap; }
+  .nvHold { min-height: 56px; border: 0; border-radius: 12px; background: var(--bg); color: inherit; font: inherit; font-size: 15px; font-weight: 700; line-height: 1.3; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; padding: 4px 10px; }
+  .nvHold.on { background: var(--wall); color: var(--bg); }
+  .nvStat { color: var(--muted); font-size: 13px; margin: 0; }
+  /* one thing opened: the way back stays at the top */
+  body.nv-one .nvTop { display: flex; align-items: center; justify-content: space-between; position: sticky; top: env(safe-area-inset-top, 0px); z-index: 30; background: var(--bg); max-width: 560px; margin: -8px auto 8px; min-height: 52px; }
+  .nvTop > button:first-child { min-height: 48px; padding: 0 16px 0 0; border: 0; background: none; color: inherit; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
+  body.nv-one .app > section.group { border: 0; background: none; padding: 0; border-radius: 0; }
+  .nvClamp { display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } .nvMoreT { display: inline-flex; align-items: center; min-height: 32px; font-size: 13px; font-weight: 700; color: var(--wall); cursor: pointer; } body:not(.nv) .nvMoreT { display: none; }
+  /* 再生中: everything often used on one screen */
+  body.nv #np .npMain > .row, body.nv #np .npMode, body.nv #np .npHead { display: none; }
+  body.nv #np .npIn { gap: 10px; } body.nv #np .npMain { gap: 10px; } body.nv #np #npClose { min-height: 44px; border: 0; padding-left: 0; font-size: 15px; }
+  body.nv #np .npArt { width: min(100%, max(120px, calc(100vh - 462px))); width: min(100%, max(120px, calc(100dvh - 462px))); } body.nv #np .npInfo .title { font-size: 21px; } body.nv #np .npInfo .sub { font-size: 14px; }
+  body.nv #np input[type=range] { height: 44px; } body.nv #np .seek { font-size: 13px; } body.nv #np .transport { gap: 26px; } body.nv #np .btn.round { width: 58px; height: 58px; } body.nv #np .btn.play { width: 74px; height: 74px; }
+  body.nv .nvNp { display: grid; gap: 8px; } .nvNp .nvNow { grid-template-columns: minmax(0, 1fr) 116px; border-radius: 14px; padding: 4px; } .nvNp .nvMode { min-height: 56px; padding: 4px 10px; } .nvNp .nvMode b { font-size: 16px; } .nvNp .nvHold { font-size: 13px; }
+  .nvFour { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; } .nvFour button { display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 58px; border: 0; border-radius: 12px; background: none; color: var(--muted); font: inherit; font-size: 12px; line-height: 1.25; cursor: pointer; padding: 2px 0; } .nvFour svg { width: 23px; height: 23px; } .nvFour button[aria-pressed="true"] { color: var(--wall); font-weight: 700; }
+  /* choosing how it should sound: the words first, the model's name second; it stays open so the ear can decide */
+  .nvPick:not([hidden]) { display: flex; position: fixed; inset: 0; z-index: 58; background: rgba(0, 0, 0, .5); align-items: flex-end; justify-content: center; }
+  .nvPick > div { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: 100%; max-width: 560px; max-height: 88vh; max-height: 88dvh; background: var(--surface); color: var(--ink); border-radius: 18px 18px 0 0; overflow: hidden; }
+  .nvPick .hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 8px 6px 18px; font-size: 18px; font-weight: 700; } .nvPick .hd button { min-height: 44px; padding: 0 14px; border: 0; background: none; color: var(--wall); font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
+  .nvPick .ls { overflow-y: auto; overscroll-behavior: contain; padding: 0 10px 10px; } .nvPick .ls h3 { font-size: 13px; color: var(--muted); margin: 12px 8px 4px; font-weight: 700; } .nvPick .ls summary { min-height: 48px; display: flex; align-items: center; padding: 0 8px; font-size: 15px; }
+  .nvPk { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 0 12px; align-items: center; width: 100%; min-height: 64px; padding: 8px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .nvPk i { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--muted); display: grid; place-items: center; } .nvPk[aria-pressed="true"] { background: var(--bg); } .nvPk[aria-pressed="true"] i { border-color: var(--wall); } .nvPk[aria-pressed="true"] i::after { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--wall); }
+  .nvPk b { font-size: 16px; } .nvPk .m { font-size: 13px; color: var(--muted); margin-left: 8px; white-space: nowrap; } .nvPk small { display: block; font-size: 13px; color: var(--muted); line-height: 1.45; }
+  .nvPick .chips { flex-wrap: nowrap; overflow-x: auto; padding: 0 8px; } .nvPick .chips button { flex: none; min-height: 44px; }
+  .nvPick .ft { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); } .nvPick .ft button { min-height: 56px; } .nvPick .ft .btn:disabled { opacity: .4; }
+  .nvBar button:focus-visible, .nvRow:focus-visible, .nvMode:focus-visible, .nvPk:focus-visible, .nvFour button:focus-visible, .nvHold:focus-visible, .nvTop button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+}
+@media (max-width: 370px) { body.nv.pm #libTabs button[data-tab] { font-size: 13px; padding: 0 3px; } .nvNp .nvNow { grid-template-columns: minmax(0, 1fr) 98px !important; } }
+@media (prefers-reduced-motion: no-preference) { .nvPick:not([hidden]) > div { animation: nvUp .18s ease-out; } @keyframes nvUp { from { transform: translateY(30%); } } }
+
 .scope { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 12px 10px; }
 canvas { display: block; width: 100%; height: 150px; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); margin-top: 6px; }
@@ -468,6 +546,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
 .seg3.seg-n button { padding: 0 2px; }
 </style>
 
+<div class="nvTop" id="nvTop"><button type="button" id="nvBack">← 戻る</button><button type="button" class="nvFind"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M11 5a6 6 0 1 0 0 12a6 6 0 0 0 0-12zM15.500 15.500L20 20"/></svg>さがす</button></div>
 <div class="app">
   <header>
     <div class="hTop"><button type="button" class="hdMenu" id="hdMenu" aria-label="メニュー" aria-haspopup="dialog"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16"/></svg></button><h1>ExoSpace Mobile</h1><button type="button" class="hdFind" id="hdFind" aria-label="設定をさがす" aria-haspopup="dialog"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20"/></svg><span><span class="hdLong">設定を</span>さがす</span></button></div>
@@ -565,6 +644,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     <div class="tabs" id="libTabs" role="group" aria-label="ライブラリの見方">
       <button type="button" class="pmOnly" id="pmAdd" aria-label="曲を追加・デモ音">＋</button><button type="button" data-tab="songs" aria-pressed="true">曲</button><button type="button" data-tab="albums" aria-pressed="false">アルバム</button><button type="button" data-tab="artists" aria-pressed="false">アーティスト</button><button type="button" data-tab="folders" aria-pressed="false">フォルダー</button><button type="button" data-tab="lists" aria-pressed="false">プレイリスト</button><button type="button" class="libBack" id="libBack" hidden><span aria-hidden="true">←</span> 戻る</button>
     </div>
+    <div class="nvTools" id="nvTools"><button type="button" id="nvQ" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M11 5a6 6 0 1 0 0 12a6 6 0 0 0 0-12zM15.500 15.500L20 20"/></svg>曲をさがす</button><select id="nvSort" aria-label="並び順"></select><button type="button" id="nvAdd"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14"/></svg>追加</button></div>
     <div id="libHead"></div>
     <input type="search" id="libQ" class="srch" placeholder="曲名・アーティスト・アルバム・フォルダーで探す" aria-label="ライブラリを検索" autocomplete="off">
     <div class="row" id="libSongOpts"><select id="libFolder" aria-label="フォルダーで絞り込み"></select><select id="libSort" aria-label="並び順">
@@ -593,6 +673,8 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
           <button class="btn play" id="npPlay" type="button" aria-label="再生" data-ico="play"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 5.5v13l11-6.5z"/></svg></button>
           <button class="btn round" id="npNext" type="button" aria-label="次の曲"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></button>
         </div>
+        <div class="nvNp"><div class="nvNow"><button type="button" class="nvMode"></button><button type="button" class="nvHold"></button></div>
+          <div class="nvFour"><button type="button" id="nvShuf"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M4 7h3.500l8 10H20M4 17h3.500l2.300-2.900M13.300 9.400L15.500 7H20M17.500 4.500L20 7l-2.500 2.500M17.500 14.500L20 17l-2.500 2.500"/></svg><span></span></button><button type="button" id="nvRep"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M5 11V9.500A2.500 2.500 0 0 1 7.500 7H19M16.500 4.500L19 7l-2.500 2.500M19 13v1.500a2.500 2.500 0 0 1-2.500 2.500H5M7.500 14.500L5 17l2.500 2.500"/></svg><span></span></button><button type="button" id="nvSleep"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M20 14.500A8 8 0 1 1 9.500 4a6.500 6.500 0 0 0 10.500 10.500z"/></svg><span></span></button><button type="button" id="nvNext"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M4 6h12M4 11h12M4 16h7M15 14l5 3-5 3z"/></svg><span>次の曲</span></button></div></div>
         <div class="row"><button class="btn ib" id="npShuf" type="button"></button><button class="btn ib" id="npRep" type="button"></button><button class="btn ib" id="npSleep" type="button" aria-label="スリープタイマー"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M20 14.5A8 8 0 1 1 9.5 4a6.500 6.500 0 0 0 10.500 10.500z"/></svg><span id="npSleepT">タイマー</span></button><button class="btn ib" id="npCfg" type="button" aria-expanded="false" aria-controls="npCfgBox">⚙ 再生設定を開く<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6"/></svg></button></div>
         <div id="npCfgBox" hidden></div>
         <div class="npMode">
@@ -695,7 +777,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     <div class="hint">選んだ色に合わせて、文字・枠線・カードの色も自動で見やすく変わります。この端末に保存されます。</div>
   </section>
 
-  <section class="group" aria-label="モード">
+  <section class="group" aria-label="モード" id="modeSec">
     <h2>空間モード</h2>
     <div class="chips" id="modeQuick" role="group" aria-label="目的からモードを選ぶ">
       <button type="button" class="isRec" data-mode="pro14v2" aria-pressed="false"><span><em class="rec">おすすめ</em>ふだん<small>Pro 14 v2</small></span></button>
@@ -830,7 +912,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     </details>
   </section>
 
-  <section aria-label="処理" class="group">
+  <section aria-label="処理" class="group" id="cmpSec">
     <h2>聴き比べ</h2>
     <div class="sw">
       <div class="t"><b>空間処理を必ず通す</b><span>入れておくと、原音に切り替えられません。聴き比べたいときは切ってください。</span></div>
@@ -1067,7 +1149,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
     </details>
   </section>
 
-  <section class="group" aria-label="詳細">
+  <section class="group" aria-label="詳細" id="advSec">
     <details>
       <summary>詳細設定</summary>
       <div style="display:grid; gap:6px; padding-top:8px">
@@ -1121,6 +1203,17 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   <p class="foot" id="foot">音が途切れるとき: 『音の設定』の下のほうにある『出力』で『音の途切れにくさ』を上げるか、軽いモード (クロスフィードのみ・Pro 11 v4・Pro 14 v2) へ。 <button type="button" class="applink" id="toOutBuf">『音の途切れにくさ』を開く</button><br>画面を消すと止まるとき: ▶ 再生中画面の『⚙ 再生設定を開く』から『画面を消すと止まる場合はオン』。</p>
   <p class="foot copy" id="copy">© 麺屋おあしす / ExoSpace. All Rights Reserved. 個人での視聴利用に限り無料でお使いいただけます。コード・画面・音響処理の無断複製、改変、再配布、商用利用を禁じます。</p>
 </div>
+
+<!-- the simpler screens (phones): what is new in them; the rest is the same parts, shown one at a time -->
+<div class="nvPage" id="nvSound"><div class="nvH"><h1>音</h1><button type="button" class="nvFind"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M11 5a6 6 0 1 0 0 12a6 6 0 0 0 0-12zM15.500 15.500L20 20"/></svg>設定をさがす</button></div>
+  <div class="nvNow"><div class="nvG" id="nvG" role="group" aria-label="空間モード"></div><div class="nvG2"><button type="button" class="nvHold"></button><button type="button" class="btn" id="nvMore">ほかのモード</button></div></div><div class="nvRows" id="nvRowsA"></div><p class="nvStat" id="nvStat"></p></div>
+<div class="nvPage" id="nvSetP"><div class="nvH"><h1>設定</h1><button type="button" class="nvFind"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M11 5a6 6 0 1 0 0 12a6 6 0 0 0 0-12zM15.500 15.500L20 20"/></svg>設定をさがす</button></div><div class="nvRows" id="nvRowsB"></div></div>
+<nav class="nvBar" id="nvBar" aria-label="画面の切り替え"><div>
+  <button type="button" data-nv="songs"><span><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M9 18a2.500 2.500 0 1 1-5 0a2.500 2.500 0 0 1 5 0zM20 16a2.500 2.500 0 1 1-5 0a2.500 2.500 0 0 1 5 0zM9 18V6l11-2v12"/></svg></span>曲</button>
+  <button type="button" data-nv="sound"><span><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/></svg></span>音</button>
+  <button type="button" data-nv="set"><span><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.800v4.400M9 14.800v4.400"/></svg></span>設定</button></div></nav>
+<div class="nvPick" id="nvPick" hidden role="dialog" aria-modal="true" aria-label="空間モード"><div><div class="hd"><span>空間モード</span><button type="button" id="nvPickX">これで聴く</button></div><div class="ls" id="nvPickL"></div>
+  <div class="ft"><button type="button" class="nvHold"></button><button type="button" class="btn" id="nvPickU">はじめに戻す</button></div></div></div>
 
 <nav class="rail" id="rail" aria-label="メニュー"></nav>
 <div class="menu" id="menu" hidden><div class="menuIn" id="menuIn" role="dialog" aria-modal="true" aria-label="メニュー"></div></div>
@@ -14481,7 +14574,7 @@ function libBack() {
   libOpen = libStack.pop() || null; const p = libPos.pop(); libPos.length = Math.min(libPos.length, libOpen ? libStack.length + 1 : 0);
   if (p) shown = p.shown; renderLib(); if (p && PM_MQ.matches) window.scrollTo(0, p.y);
 }
-function openView(type, key, sub) { $('libDet').open = true; if (libOpen) libStack.push(libOpen); libPos.push({ y: scrollY, shown }); libOpen = { type, key, sub: sub || '' }; shown = 200; $('libQ').value = ''; renderLib(); libToTop(); }
+function openView(type, key, sub) { $('libDet').open = true; if (libOpen) libStack.push(libOpen); libPos.push({ y: scrollY, shown }); libOpen = { type, key, sub: sub || '' }; shown = 200; $('libQ').value = ''; renderLib(); libToTop(); if (nvOn()) nvPush({ lib: nvDepth() }); }
 // what was opened, from its 「← 戻る」 at the top. PC (two columns): the left column is scrolled at once to 「← 戻る」 (the import buttons
 // and tabs above it go out of view; a smooth scroll could stop half way while the list grows); the phone: the page scrolls as before
 function libToTop() {
@@ -14598,7 +14691,7 @@ $('libHead').addEventListener('click', async (ev) => {
 $('libDet').open = !S.libClosed;
 $('libDet').addEventListener('toggle', () => { if (document.body.classList.contains('pm') || !!S.libClosed === !$('libDet').open) return; S.libClosed = !$('libDet').open; save(); });
 $('libTabs').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-tab]'); if (!b) return; libTab = b.dataset.tab; libOpen = null; libStack = []; libPos = []; shown = 200; renderLib(); });
-$('libBack').onclick = libBack;
+$('libBack').onclick = () => { if (nvOn() && history.state && history.state.lib) history.back(); else libBack(); };
 $('libMore').onclick = () => { shown += 200; renderLib(); };
 for (const id of ['libQ', 'libFolder', 'libSort']) $(id).addEventListener(id === 'libQ' ? 'input' : 'change', () => { shown = 200; renderLib(); });
 $('addDir').onclick = () => $('dirIn').click();
@@ -14977,16 +15070,16 @@ function npOpen() {
 function npClose(fromHistory) {
   if ($('np').hidden) return;
   npCfgShow(false); $('np').hidden = true; document.documentElement.style.overflow = ''; toTopSync();
-  if (!fromHistory && history.state && history.state.np) { try { history.back(); } catch (e) { /* ignore */ } }
+  if (!fromHistory && history.state && history.state.np) { nvPend = nvOn(); try { history.back(); } catch (e) { /* ignore */ } }
   (PM_MQ.matches ? $('miniOpen') : $('plHead')).focus();
 }
-window.addEventListener('popstate', () => { if (!$('np').hidden) npClose(true); });
+window.addEventListener('popstate', () => { if (!$('np').hidden && !(nvOn() && ((history.state && history.state.np) || !$('sheet').hidden))) npClose(true); });   // (nv: what was open over it closes first)
 document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !$('np').hidden && $('sheet').hidden) npClose(); });
 $('plHead').onclick = npOpen; $('npClose').onclick = () => npClose();
 $('npPlay').onclick = () => toggle(); $('npPrev').onclick = () => $('prev').onclick(); $('npNext').onclick = () => $('next').onclick();
 $('npShuf').onclick = () => { $('shuf').onclick(); npSync(); npQueue(); };
 // ⚙ 再生設定: the same section (one set of switches), lent to this screen while it is open, then put back where it was
-let npCfgHome = null;
+let npCfgHome = null, nvPend = false;
 const NP_CHEV = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6"/></svg>';   // ﹀ (turned over when open)
 function npCfgShow(open) {
   const box = $('npCfgBox'), sec = $('playCfgSec');
@@ -15008,6 +15101,7 @@ setInterval(npSync, 250);
 { const box = $('appAlerts'), sync = () => { const v = [...box.children].some((c) => !c.hidden); if (box.hidden === v) box.hidden = !v; };
   const mo = new MutationObserver(sync); for (const c of box.children) mo.observe(c, { attributes: true, attributeFilter: ['hidden'] }); sync(); }
 const PM_MQ = window.matchMedia('(max-width: 999px)');
+function nvOn() { return !!S.nv && PM_MQ.matches; }   // the simpler screens (phones): 曲・音・設定 at the bottom
 if (S.playerMode === undefined) { S.playerMode = !CAN_SHARE; save(); }   // a phone starts as a player
 function pmOn() { return !!S.playerMode && PM_MQ.matches; }
 function pmApply() {
@@ -15031,8 +15125,8 @@ function miniSync() {
   const sub = $('miniSub'); sub.classList.toggle('warn', !!w);
   sub.textContent = w ? '⚠ ' + (w.id === 'err' ? w.textContent : w.id === 'overload' ? '処理が重すぎます (画面の上に詳しく出ています)' : '再生速度がずれています (画面の上で直せます)') : $('trackSub').textContent;
 }
-const pmTab = (t) => { S.playerMode = t === 'player'; S.pmFx = t === 'fx'; S.pmPre = t === 'pre'; delete S.pmPlay; save(); pmApply(); window.scrollTo(0, 0); };
-$('toOutBuf').onclick = () => { if (PM_MQ.matches) pmTab('set'); setTimeout(() => { $('outSec').scrollIntoView({ block: 'center' }); $('outBuf').focus({ preventScroll: true }); }, 60); };   // 下の説明から、その設定へ直接
+const pmTab = (t) => { if (nvOn()) { nvGo(...({ player: ['songs'], set: ['sound'], fx: ['one', 'fxSec'], pre: ['one', 'presetSec'] })[t]); return; } S.playerMode = t === 'player'; S.pmFx = t === 'fx'; S.pmPre = t === 'pre'; delete S.pmPlay; save(); pmApply(); window.scrollTo(0, 0); };
+$('toOutBuf').onclick = () => { if (nvOn()) nvGo('one', 'outSec'); else if (PM_MQ.matches) pmTab('set'); setTimeout(() => { $('outSec').scrollIntoView({ block: 'center' }); $('outBuf').focus({ preventScroll: true }); }, 60); };   // 下の説明から、その設定へ直接
 $('pmPlayer').onclick = () => pmTab('player'); $('pmSettings').onclick = () => pmTab('set');
 $('pmFx').onclick = () => pmTab('fx'); $('pmPre').onclick = () => pmTab('pre');
 // swipes: the bar at the bottom and the cover (a start at the very edge of the screen is left to the phone's own 「戻る」)
@@ -15226,6 +15320,7 @@ const FIND_QA = [
 const findKey = (t) => String(t || '').normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 96)).replace(/[\s・、。,.()「」『』\-–—/:：?？!！]/g, '');
 const findTxt = (e) => (e ? e.textContent.replace(/\s+/g, ' ').trim() : '');
 const FIND_TABS = [['#libSec', 'プレイヤー', 'player'], ['#fxSec', 'エフェクト', 'fx'], ['#presetSec', 'プリセット・背景', 'pre'], ['#colorSec', 'プリセット・背景', 'pre'], ['#playCfgSec', '再生中の画面', 'np'], ['section', '音の設定', 'set']];
+const nvPlaceOf = (e, t) => (!nvOn() ? t : e.closest('#libSec') ? '曲' : e.closest('#playCfgSec, #expSec, #colorSec') ? '設定' : '音');   // the names of the places in the simpler screens
 const findTab = (e) => FIND_TABS.find((t) => e.closest(t[0])) || null;
 let findList = [], findWait = null;
 function findBuild() {
@@ -15233,7 +15328,7 @@ function findBuild() {
   const add = (el, title, desc, words) => {
     title = title.replace(/\s+/g, ' ').trim(); if (!title || !el) return null;
     const sec = el.closest('section') || el, h = findTxt(sec.querySelector('h2, details > summary')), key = (sec.id || h) + '|' + title; if (seen.has(key)) return seen.get(key);
-    const tb = findTab(el), it = { el, title, desc: desc || '', place: [PM_MQ.matches && tb ? tb[1] : '', h !== title && !(PM_MQ.matches && tb && tb[1] === h) ? h : ''].filter(Boolean).join(' › '), words: words || '', w: 0 };
+    const tb = findTab(el), it = { el, title, desc: desc || '', place: [PM_MQ.matches && tb ? nvPlaceOf(el, tb[1]) : '', h !== title && !(PM_MQ.matches && tb && tb[1] === h) ? h : ''].filter(Boolean).join(' › '), words: words || '', w: 0 };
     seen.set(key, it); out.push(it); return it;
   };
   const near = (e) => { for (let n = e.nextElementSibling, k = 0; n && k < 2; n = n.nextElementSibling, k++) { if (n.matches('.hint, .msg')) return findTxt(n); if (n.matches('.ctl, .sw, details, .sub2, h2')) break; } return ''; };
@@ -15369,14 +15464,14 @@ async function findGo(it, mode) {
     if (it.slider) { const k = findKey(it.title); el = [...$('spaceSec').querySelectorAll('.ctl, .sw')].find((x) => findKey(findTxt(x.querySelector('label, .t b'))) === k) || $('spaceSec'); }
   }
   const tb = findTab(el);
-  if (PM_MQ.matches && tb) { if (tb[2] === 'np') { npOpen(); npCfgShow(true); } else { npClose(); pmTab(tb[2]); } }
+  if (nvOn()) el = await nvFor(el); else if (PM_MQ.matches && tb) { if (tb[2] === 'np') { npOpen(); npCfgShow(true); } else { npClose(); pmTab(tb[2]); } }
   if (el.closest('#libSec') && !$('libDet').open) $('libDet').open = true;
   for (let d = el.matches('details') ? el : el.parentElement && el.parentElement.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true;
   { const d = el.matches('section') && el.querySelector(':scope > details'); if (d) d.open = true; }
   await new Promise((r) => setTimeout(r, 80));
   const nav = PM_MQ.matches ? null : $('jumpNav'); el.style.scrollMarginTop = nav ? nav.offsetHeight + 14 + 'px' : '10px';   // clear of the bar that stays on top
   const big = el.offsetHeight > innerHeight * 0.6; el.scrollIntoView({ block: big ? 'start' : 'center' });
-  setTimeout(() => { if (tb && tb[2] === 'np') el.scrollIntoView({ block: big ? 'start' : 'center' }); }, 450);   // (npCfgShow scrolls by itself, smoothly)
+  setTimeout(() => { if (tb && tb[2] === 'np' && !nvOn()) el.scrollIntoView({ block: big ? 'start' : 'center' }); }, 450);   // (npCfgShow scrolls by itself, smoothly)
   const c = el.matches('button, a') ? el : el.querySelector('select, input:not([type=file]), .tog, button, summary'); if (c) c.focus({ preventScroll: true });
   for (const x of document.querySelectorAll('.foundHere')) x.classList.remove('foundHere');
   el.classList.add('foundHere'); clearTimeout(foundT); foundT = setTimeout(() => el.classList.remove('foundHere'), 3500);
@@ -15407,6 +15502,7 @@ const MENU = [
   ['M12 4a8 8 0 1 0 0 16c1.5 0 2-1 1.6-2.2-.5-1.4.4-2.8 1.9-2.8H18a2 2 0 0 0 2-2.2C19.600 7.800 16.200 4 12 4zM8 11h.01M11 8h.01M15 8.500h.01', '背景・表示の色', null, () => findGo({ el: $('colorSec') }), '背景'],
   ['M8 4v13M4.500 7.500 8 4l3.500 3.500M16 20V7M12.500 16.500 16 20l3.500-3.500', '設定の保存・引っ越し', null, () => findGo({ el: $('cfgSave') }), '設定保存'],
   null,
+  ['M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM6 16h12M10 18.500h4', '新しい画面にする (試験中)', null, () => nvSet(true)],
   ['M5 12h13M13 7l5 5-5 5', 'ExoSpace ASMR へ', null, () => { location.href = $('asmrLink').href; }],
 ];
 function menuOpen() {
@@ -15442,10 +15538,10 @@ for (const it of [['M4 7h16M4 12h16M4 17h16', 'メニュー', null, menuOpen, '�
   const n = document.createElement('span'); n.textContent = it[4]; b.append(n); b.onclick = () => it[3](); $('rail').append(b); railBtns.push([b, it[5], it[6]]);
 }
 function railUi() {
-  document.body.classList.toggle('rail-on', !!S.menuRail); if (!S.menuRail) return;
+  document.body.classList.toggle('rail-on', !!S.menuRail && !nvOn()); if (!S.menuRail || nvOn()) return;
   for (const [b, lit, cls] of railBtns) { b.classList.toggle('lit', !!(lit && lit())); b.classList.toggle('now', !!cls && document.body.classList.contains(cls)); }
 }
-document.body.classList.toggle('rail-on', !!S.menuRail);   // (the dots need the effects' part of this script, which comes later)
+document.body.classList.toggle('rail-on', !!S.menuRail && !nvOn());   // (the dots need the effects' part of this script, which comes later)
 setTimeout(railUi, 0); setInterval(railUi, 400);
 $('menu').addEventListener('click', (ev) => { if (ev.target === $('menu')) menuClose(); });
 document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !$('menu').hidden) menuClose(); });
@@ -16578,7 +16674,7 @@ $('pcFile').onchange = async (ev) => {
 // Kept under LS + '-presets', so the settings file takes them along. The HRTF file and the head size are the listener's
 // own and stay shared; what belongs to this screen or this device (layout, PC devices, upsampling) is never switched.
 const LS_PRESETS = LS + '-presets';
-const PRESET_SKIP = new Set(['menuRail', 'sleepWhole', 'nextGroup', 'swipe', 'anc_on', 'anc_db', 'anc_hz', 'loud_on', 'loud_db', 'playerMode', 'pmFx', 'pmPre', 'gapless', 'aheadOn', 'expFmt', 'shufNoRepeat', 'prevRestartSec', 'resumePos', 'bgPlay', 'themeBg', 'allOff', 'libClosed', 'easyClosed', 'lockFx', 'bypass', 'upsample', 'outBuf', 'pc_in', 'pc_out', 'protoOk', 'room_rt',
+const PRESET_SKIP = new Set(['nv', 'menuRail', 'sleepWhole', 'nextGroup', 'swipe', 'anc_on', 'anc_db', 'anc_hz', 'loud_on', 'loud_db', 'playerMode', 'pmFx', 'pmPre', 'gapless', 'aheadOn', 'expFmt', 'shufNoRepeat', 'prevRestartSec', 'resumePos', 'bgPlay', 'themeBg', 'allOff', 'libClosed', 'easyClosed', 'lockFx', 'bypass', 'upsample', 'outBuf', 'pc_in', 'pc_out', 'protoOk', 'room_rt',
   'cer15', 'roomPc4', 'hrName', 'head_a', 'headOn', '_hrEars']);
 let presets = { active: '', items: [] };
 try { const p = JSON.parse(localStorage.getItem(LS_PRESETS) || 'null'); if (p && Array.isArray(p.items)) presets = { active: p.active || '', items: p.items.filter((x) => x && x.id && x.s) }; } catch (e) { /* none */ }
@@ -16662,6 +16758,169 @@ requestAnimationFrame(drawScope);
   try { await restorePlayState(); } catch (e) { /* ignore */ }
   pmDemoUi();
 })();
+// ---- the simpler screens (phones): 曲・音・設定 at the bottom, one thing at a time. The parts are the same ones as before; only
+//      where they are shown changes, so turning it off (設定 → 前の画面に戻す) gives the earlier screens back ----------------------
+const NV_MODES = [
+  ['pro14v2', 'ふだん', '奥行きがあり、全体のバランスがよい。軽い', 1], ['air8', '広がり・包まれる', '空間をいちばん感じやすい。声は少し遠くなる', 1],
+  ['room2', '頭の外に出す', '横からの細かい反射で、頭の外に出る感じを狙う'], ['room', '本物の部屋', '反射も響きもいちばん多い'],
+  ['pro20', 'ボーカルを前に', '声は中央、響きは横と後ろへ分ける'], ['air9', '広がり・くっきり', '元の音はそのまま、横の広がりを足す'],
+  ['hiend', '試聴室の見通し', '良いスピーカーを試聴室で聴く感じを狙う'], ['pro22', '自然な音色', '元の音はそのまま、部屋の響きだけ控えめに足す'],
+  ['pro23', '曲に合わせて自動', '曲の響きの量を測って、足す量を変える'], ['cfonly', '軽く・音そのまま', '空間を足さない。いちばん軽い'],
+];
+const nvName = (k) => (k === 'pro20' ? 'Pro 20・重い' : (MODES[k] || { name: k }).name.replace(/ 恒常場/, '').replace(/\s*\(試験中\)/, '・試験中')), nvWord = (k) => { const m = NV_MODES.find((x) => x[0] === k); return m && m[1]; };
+const NV_ONE = { spaceSec: ['spaceSec', 'scopeSec'] }, NV_SET = ['playCfgSec', 'expSec', 'colorSec'];
+const nvEq = () => $('eqOn').getAttribute('aria-pressed') === 'true';
+const NV_ROWS = [
+  ['nvRowsA', [
+    ['', [
+      ['マイプリセット', '決めた音を名前で保存', () => { const p = presets.items.find((x) => x.id === presets.active); return p ? [p.name, 1] : [presets.items.length ? '選んでいません' : 'まだありません']; }, 'presetSec'],
+      ['EQ・HRTF', '音の高低のバランスと、耳の形', () => (nvEq() ? ['オン', 1] : ['オフ']), 'postSec'],
+      ['エフェクト', '真空管・EX・昼夜・季節', () => { const f = S.allOff ? [] : fxActive().map((a) => ({ 真空: '真空管' })[a[0]] || a[0]); return f.length ? [f.join('・'), 1] : ['オフ']; }, 'fxSec'],
+    ]],
+    ['細かく合わせる', [
+      ['部屋と響きの量', '', () => [], 'spaceSec', () => !$('spaceSec').hidden], ['クロスフィード', '', () => (!(MODES[S.mode] || {}).bauer ? ['このモードでは使いません'] : S.bauerOn ? ['オン', 1] : ['オフ']), 'bauerSec'],
+      ['頭の大きさ', '', () => ($('headOn').getAttribute('aria-pressed') === 'true' ? ['オン', 1] : ['オフ']), 'headSec'], ['音量・途切れにくさ', '', () => [], 'outSec'],
+      ['モードの選び方・重さ', '', () => [], 'modeSec'], ['原音に固定して聴く', '', () => [], 'cmpSec'], ['詳細設定', '', () => [], 'advSec'],
+    ]],
+    ['ほかの音に掛ける', [['タブの音 (YouTube など)', '', () => [], 'capSec', () => !$('capSec').hidden], ['パソコン全体の音', '', () => [], 'pcSec', () => !$('pcSec').hidden]]],
+  ]],
+  ['nvRowsB', [
+    ['再生', [['スリープタイマー', '', () => (sleepOn() ? [sleepText(), 1] : ['オフ']), () => sleepSheet()], ['再生のしかた', 'ギャップレス、指で曲送り、続きから', () => [], 'playCfgSec'], ['曲の書き出し', '空間の音を付けてファイルに保存', () => [], 'expSec']]],
+    ['曲', [['曲を追加', '', () => [lib.length + ' 曲'], () => { if (lib.length) $('pmAdd').onclick(); else nvGo('songs'); }], ['ライブラリの管理', '参照しているフォルダー、曲の削除', () => [], () => findGo({ el: $('libClear').closest('details') })]]],
+    ['画面とデータ', [['背景・表示の色', '', () => [(window.exoTheme.P[S.themeBg] || [S.themeBg && S.themeBg !== 'auto' ? '好きな色' : '自動'])[0]], 'colorSec'], ['設定の保存・引っ越し', '', () => [], () => findGo({ el: $('cfgSave') })],
+      ['ホーム画面に追加', '', () => [], () => $('homeAdd').onclick(), () => !$('homeAdd').hidden], ['ExoSpace ASMR へ', '', () => [], () => { location.href = $('asmrLink').href; }, () => !$('asmrLink').hidden], ['前の画面に戻す', '上にタブが4つある画面', () => [], () => nvSet(false)]]],
+  ]],
+];
+const nvVals = [];                                 // [the row, its value's place, the value, shown or not]
+for (const [id, groups] of NV_ROWS) for (const [h, rows] of groups) {
+  const hd = document.createElement('h2'); hd.textContent = h; hd.hidden = !h; $(id).append(hd); const mine = [];
+  for (const [t, sub, val, to, when] of rows) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'nvRow'; b.innerHTML = '<span></span><span class="v"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>';
+    b.firstChild.textContent = t; if (sub) { const x = document.createElement('small'); x.textContent = sub; b.firstChild.append(x); }
+    b.onclick = typeof to === 'string' ? () => nvGo('one', to) : to; $(id).append(b); mine.push(b); nvVals.push([b, b.children[1], val, when, hd, mine, h]);
+  }
+}
+let nvPage = 'songs', nvId = '', nvAfter = null, nvLate = null, nvWas = '';
+const nvDepth = () => (libOpen ? libStack.length + 1 : 0);
+function nvPush(st) { if (nvPend) { nvLate = st; setTimeout(() => { if (nvLate === st) { nvPend = false; nvLate = null; nvPush(st); } }, 500); return; } try { history.pushState(st, '', location.href); } catch (e) { /* ignore */ } }   // (after a step back that is still on its way)
+function nvUi() {                                  // what is set now, on the rows and the 空間モード buttons
+  if (!nvOn()) return;
+  if (nvPage === 'sound' || nvPage === 'set') for (const [b, v, val, when, hd, mine, h] of nvVals) {
+    b.hidden = !!when && !when(); const [t, lit] = val(); if (v.textContent !== (t || '')) v.textContent = t || ''; v.classList.toggle('lit', !!lit); hd.hidden = !h || mine.every((x) => x.hidden);
+  }
+  const dry = S.allOff ? '一括オフ中' : S.bypass ? '原音' : '', w = nvWord(S.mode), key = [dry, S.mode].join();
+  for (const b of document.querySelectorAll('.nvMode')) if (b.dataset.k !== key) {
+    b.dataset.k = key; b.innerHTML = '<span><small></small><b></b></span><em>変える</em>'; b.querySelector('small').textContent = '空間モード' + (w ? '・' + nvName(S.mode) : ''); b.querySelector('b').textContent = dry || w || nvName(S.mode);
+  }
+  for (const b of $('nvG').children) { const on = String(b.dataset.mode === S.mode); if (b.getAttribute('aria-pressed') !== on) b.setAttribute('aria-pressed', on); }
+  { const t = w ? 'ほかのモード' : nvName(S.mode); if ($('nvMore').textContent !== t) $('nvMore').textContent = t; $('nvMore').classList.toggle('lit', !w); }
+  $('nvStat').textContent = $('status').textContent;
+  if (!$('np').hidden) {
+    const part = (t) => String(t).split(':').pop().trim(), sh = part($('npShuf').textContent), rp = part($('npRep').textContent), put = (id, t, on) => { const b = $(id), x = b.querySelector('span'); if (x.textContent !== t) x.textContent = t; b.setAttribute('aria-pressed', String(on)); };
+    put('nvShuf', 'シャッフル' + (sh === '切' ? '' : ' ' + sh), sh !== '切'); put('nvRep', rp === '切' ? 'くり返し' : 'くり返し ' + rp, rp !== '切'); put('nvSleep', sleepOn() ? sleepText() : 'タイマー', sleepOn());
+  }
+}
+function nvShow() {                                // puts the page nvPage / nvId on the screen
+  const on = nvOn(), b = document.body; b.classList.toggle('nv', on);
+  for (const p of ['songs', 'sound', 'set', 'one']) b.classList.toggle('nv-' + p, on && nvPage === p);
+  const ids = !on ? [] : nvPage === 'songs' ? ['libSec'] : nvPage === 'one' ? NV_ONE[nvId] || [nvId] : [];
+  for (const x of document.querySelectorAll('.app > section')) x.classList.toggle('nvShow', ids.includes(x.id));
+  if (!on) return;
+  S.playerMode = nvPage === 'songs'; S.pmFx = S.pmPre = false; pmApply(); railUi();
+  const tab = nvPage === 'one' ? (NV_SET.includes(nvId) ? 'set' : 'sound') : nvPage;
+  for (const x of $('nvBar').querySelectorAll('button')) if (x.dataset.nv === tab) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current');
+  $('nvBack').textContent = '← ' + (tab === 'set' ? '設定' : '音') + 'に戻る';
+  if (nvPage === 'one') { const d = $(nvId).querySelector(':scope > details'); if (d) d.open = true; if (nvId === 'playCfgSec') playCfgUi(); window.dispatchEvent(new Event('resize')); for (const x of ids) nvClamp($(x)); }
+  else if (nvPage === 'songs') document.querySelectorAll('.nvClamp').forEach((e) => { e.classList.remove('nvClamp'); if (e.nextElementSibling && e.nextElementSibling.classList.contains('nvMoreT')) e.nextElementSibling.remove(); });
+  nvUi(); toTopSync();
+}
+// long explanations: two lines, the rest on a tap (warnings and messages are never cut)
+function nvClamp(sec) {
+  for (const e of sec.querySelectorAll('.sw .t > span, .hint')) {
+    if (e.dataset.nvOpen || !e.offsetParent || e.matches('[role=status]') || e.querySelector('button, a, input, select, b[id], li, summary') || e.closest('ul, ol, label')) continue;
+    e.classList.add('nvClamp'); const over = e.scrollHeight > e.clientHeight + 4, n = e.nextElementSibling, has = n && n.classList.contains('nvMoreT');
+    if (!over) { if (!has) e.classList.remove('nvClamp'); continue; } if (has) continue;
+    const m = document.createElement('span'); m.className = 'nvMoreT'; m.tabIndex = 0; m.setAttribute('role', 'button'); m.textContent = '続きを読む';
+    const go = () => { e.classList.remove('nvClamp'); e.dataset.nvOpen = 1; m.remove(); }; m.onclick = go; m.onkeydown = (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); go(); } }; e.after(m);
+  }
+}
+const nvY = {};                                    // how far each page was scrolled
+function nvTurn(p, id) { nvY[nvPage + nvId] = scrollY; const back = p !== 'one'; nvPage = p; nvId = p === 'one' ? id : ''; nvShow(); window.scrollTo(0, back ? nvY[p] || 0 : 0); }
+function nvGo(p, id) {
+  const from = nvPage; if (p === from && (p !== 'one' || id === nvId)) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  nvTurn(p, id);
+  const root = { nv: p === 'one' ? (NV_SET.includes(id) ? 'set' : 'sound') : p }, st = p === 'one' ? { nv: p, id } : root;
+  try {
+    if (p === 'songs') history.go(from === 'one' ? -2 : -1);
+    else if (from === 'songs') { nvPush(root); if (p === 'one') nvPush(st); }
+    else if (p === 'one' && from !== 'one') nvPush(st);
+    else if (from === 'one' && p !== 'one') { nvAfter = root; history.back(); } else history.replaceState(st, '', location.href);
+  } catch (e) { /* ignore */ }
+}
+window.addEventListener('popstate', (ev) => {      // the phone's back button: the page that history says
+  nvPend = false; if (!nvOn()) return; const st = history.state || {};
+  if (nvLate) { const l = nvLate; nvLate = null; nvPush(l); ev.stopImmediatePropagation(); return; }
+  if (!$('sheet').hidden) { closeSheet(); if (!st.np) { ev.stopImmediatePropagation(); try { history.forward(); } catch (e) { /* ignore */ } return; } }
+  if (!$('nvPick').hidden) nvPickHide();
+  if (st.np) { if (!$('np').hidden) ev.stopImmediatePropagation(); return; }
+  if (nvAfter) { try { history.replaceState(nvAfter, '', location.href); } catch (e) { /* ignore */ } nvAfter = null; return; }
+  const p = st.nv || 'songs'; if (p !== nvPage || (p === 'one' && st.id !== nvId)) nvTurn(p, st.id);
+  if (p === 'songs') while (nvDepth() > (st.lib || 0)) libBack();
+}, true);
+$('nvBar').addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (!b) return; if (b.dataset.nv === 'songs' && nvPage === 'songs' && nvDepth()) { const n = nvDepth(); try { history.go(-n); } catch (e) { /* ignore */ } return; } nvGo(b.dataset.nv); });   // (曲 again inside a folder: back to the top of it)
+$('nvBack').onclick = () => { if (history.state && history.state.nv === 'one') history.back(); else nvGo(NV_SET.includes(nvId) ? 'set' : 'sound'); };
+for (const b of document.querySelectorAll('.nvFind')) b.onclick = () => findOpen();
+$('libTabs').addEventListener('click', (ev) => { if (nvOn() && ev.target.closest('button[data-tab]') && history.state && history.state.lib) history.go(-history.state.lib); });
+async function nvFor(el) {                         // さがす: shows the place of a setting
+  if (el.id === 'pmAdd') el = $('nvAdd');
+  if (el.id === 'homeAdd') { nvGo('set'); nvUi(); return nvVals.find((x) => x[0].textContent.startsWith('ホーム画面に追加'))[0]; }
+  if (el.closest('#np') && !el.closest('#npCfgBox')) { npOpen(); return el; }
+  if (!$('np').hidden) { const w = new Promise((ok) => { const f = () => { clearTimeout(t); ok(); }, t = setTimeout(f, 400); window.addEventListener('popstate', f, { once: true }); }); npClose(); await w; }
+  const sec = el.closest('.app > section'); if (!sec) return el;
+  if (sec.id === 'libSec') { nvGo('songs'); if (el.closest('#libQ, #libSongOpts')) { document.body.classList.add('nv-q'); nvQUi(); } } else nvGo('one', sec.id === 'scopeSec' ? 'spaceSec' : sec.id);
+  return el;
+}
+// 曲: one line of tools
+const nvQUi = () => { const on = document.body.classList.contains('nv-q'); $('nvQ').setAttribute('aria-pressed', String(on)); };
+$('nvQ').onclick = () => { const on = document.body.classList.toggle('nv-q'); nvQUi(); if (on) $('libQ').focus(); else { let ch = false; if ($('libQ').value) { $('libQ').value = ''; ch = true; } if (ch) $('libQ').dispatchEvent(new Event('input')); if ($('libFolder').selectedIndex > 0) { $('libFolder').selectedIndex = 0; $('libFolder').dispatchEvent(new Event('change')); } } };
+$('nvAdd').onclick = () => $('pmAdd').onclick(); $('nvSort').innerHTML = $('libSort').innerHTML;
+$('nvSort').onchange = () => { $('libSort').value = $('nvSort').value; $('libSort').dispatchEvent(new Event('change')); };
+setInterval(() => { if (!nvOn() || nvPage !== 'songs') return; if (document.activeElement !== $('nvSort')) $('nvSort').value = $('libSort').value; $('nvSort').hidden = $('libSongOpts').hidden; $('nvSort').style.display = $('libSongOpts').hidden ? 'none' : ''; }, 300);
+// 再生中
+$('nvShuf').onclick = () => { $('npShuf').onclick(); nvUi(); }; $('nvRep').onclick = () => { $('npRep').onclick(); nvUi(); }; $('nvSleep').onclick = () => sleepSheet();
+$('nvNext').onclick = () => $('np').querySelector('.npQueue').scrollIntoView({ behavior: 'smooth', block: 'start' });
+// 押している間だけ原音: works with 「空間処理を必ず通す」 on as well, since letting go always brings the space back
+for (const b of document.querySelectorAll('.nvHold')) {
+  let was = null; const txt = () => { const t = was !== null ? (S.bypass ? 'いま 原音' : 'いま ExoSpace') : S.bypass ? '押している間 ExoSpace' : '押している間 原音'; if (b.dataset.t !== t) { b.dataset.t = t; b.innerHTML = t.split(' ').map((x) => `<span style="display:inline-block">${x}</span>`).join(' '); } };
+  const down = (ev) => { if (was !== null) return; if (ev.pointerId !== undefined) { try { b.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ } } was = !!S.bypass; S.bypass = !was; b.classList.add('on'); pushParams(); txt(); };
+  const up = () => { if (was === null) return; S.bypass = was; was = null; b.classList.remove('on'); pushParams(); txt(); };
+  b.addEventListener('pointerdown', down); for (const k of ['pointerup', 'pointercancel', 'lostpointercapture', 'blur']) b.addEventListener(k, up); b.addEventListener('contextmenu', (ev) => ev.preventDefault());
+  b.addEventListener('keydown', (ev) => { if (ev.key === ' ' || ev.key === 'Enter') { ev.preventDefault(); down(ev); } }); b.addEventListener('keyup', up); document.addEventListener('visibilitychange', () => { if (document.hidden) up(); }); txt(); setInterval(() => { if (was === null && nvOn()) txt(); }, 1000);
+}
+// 空間モード: stays open, the sound changes at once; 「はじめに戻す」 = as it was when this opened
+function nvPickUi() { for (const b of $('nvPickL').querySelectorAll('.nvPk')) b.setAttribute('aria-pressed', String(b.dataset.mode === S.mode)); $('nvPickU').disabled = S.mode === nvWas; nvUi(); }
+const nvMode = (k) => { $('mode').value = k; $('mode').onchange(); npSync(); nvPickUi(); };
+function nvPickOpen() {
+  const box = $('nvPickL'); box.innerHTML = ''; nvWas = S.mode;
+  const row = (k, word, desc) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'nvPk'; b.dataset.mode = k; b.innerHTML = '<i></i><span><b></b><span class="m"></span><small></small></span>'; b.querySelector('b').textContent = word; b.querySelector('.m').textContent = word === nvName(k) ? '' : nvName(k); b.querySelector('small').textContent = desc; b.onclick = () => nvMode(k); return b; };
+  const head = (t) => { const h = document.createElement('h3'); h.textContent = t; return h; };
+  if (S.allOff) { const n = document.createElement('div'); n.className = 'msg'; n.style.padding = '4px 8px'; n.textContent = '一括オフ中なので、選んでも音は変わりません。 '; const b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.textContent = '一括オフをやめる'; b.onclick = () => { $('allOn').onclick(); n.remove(); nvUi(); }; n.append(b); box.append(n); }
+  if (presets.items.length) { const c = document.createElement('div'); c.className = 'chips'; for (const p of presets.items) { const b = document.createElement('button'); b.type = 'button'; b.textContent = p.name; b.setAttribute('aria-pressed', String(p.id === presets.active)); b.onclick = () => { applyPreset(p); for (const x of c.children) x.setAttribute('aria-pressed', String(x === b)); nvPickUi(); }; c.append(b); } box.append(head('マイプリセット'), c); }
+  box.append(head('迷ったら'), ...NV_MODES.filter((m) => m[3] && MODES[m[0]]).map((m) => row(...m)), head('目的から選ぶ'), ...NV_MODES.filter((m) => !m[3] && MODES[m[0]]).map((m) => row(...m)));
+  const rest = [...$('mode').options].map((o) => o.value).filter((k) => !nvWord(k)), d = document.createElement('details'), sm = document.createElement('summary'); sm.textContent = `ほかのモード (${rest.length})`; d.append(sm, ...rest.map((k) => row(k, nvName(k), MODES[k].note.split('。')[0]))); d.open = rest.includes(S.mode); box.append(d);
+  $('nvPick').hidden = false; box.scrollTop = 0; document.documentElement.style.overflow = 'hidden'; nvPickUi(); nvPush({ pick: 1 }); $('nvPickX').focus({ preventScroll: true });
+}
+function nvPickHide() { $('nvPick').hidden = true; document.documentElement.style.overflow = $('np').hidden ? '' : 'hidden'; }
+const nvPickClose = () => { if (history.state && history.state.pick) history.back(); else nvPickHide(); };
+$('nvPickX').onclick = nvPickClose; $('nvPickU').onclick = () => nvMode(nvWas); $('nvPick').addEventListener('click', (ev) => { if (ev.target === $('nvPick')) nvPickClose(); });
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !$('nvPick').hidden) { ev.stopImmediatePropagation(); nvPickClose(); } }, true);
+for (const b of document.querySelectorAll('.nvMode')) b.onclick = nvPickOpen; $('nvMore').onclick = nvPickOpen;
+for (const [k, w, , rec] of NV_MODES) { if (!MODES[k]) continue; const b = document.createElement('button'); b.type = 'button'; b.dataset.mode = k; b.textContent = w; const m = document.createElement('small'); m.innerHTML = rec ? '<em>おすすめ</em> ' : ''; m.append(nvName(k)); b.append(m); b.onclick = () => { nvMode(k); }; $('nvG').append(b); }
+function nvSet(on) { if (!on && nvOn()) { nvPage = 'songs'; nvShow(); } S.nv = !!on; nvPage = 'songs'; nvId = ''; nvShow(); if (!on) { S.playerMode = true; } try { history.replaceState(null, '', location.href); } catch (e) { /* ignore */ } nvShow(); pmApply(); railUi(); save(); window.scrollTo(0, 0); }
+PM_MQ.addEventListener && PM_MQ.addEventListener('change', () => { nvShow(); pmApply(); });
+if (nvOn()) { try { if (history.state) history.replaceState(null, '', location.href); } catch (e) { /* ignore */ } }
+document.addEventListener('toggle', (ev) => { if (nvOn() && nvPage === 'one' && ev.target.open && ev.target.closest('.nvShow')) nvClamp(ev.target); }, true);
+nvShow(); setInterval(nvUi, 400);
 window.__exoLib = () => lib; window.__exoPutMetas = (ms) => DB.putMetas(ms); window.__exoClearArt = () => DB.tx(['art'], 'readwrite', (t) => { t.objectStore('art').clear(); });   // (for the tests)
 window.__exo = { params: () => buildParams().prm, speedSample, rebuild: () => rebuildAudio(), get spRepairs() { return spRepairs; }, get S() { return S; }, get node() { return node; }, get ctx() { return ctx; }, DSP, audio, get mode() { return mode; }, get lib() { return lib; }, get queue() { return queue; }, roomStat, roomApplied, firStat };
 </script>
