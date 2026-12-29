@@ -593,6 +593,23 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   body.pc .lib .tr .tt { font-size: 15px; } body.pc .lib .tr .ts { font-size: 14px; } body.pc #colL .lib .tr .tt, body.pc #colL .lib .tr .ts { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   body.pc .lib .tr button.del, body.pc .lib .tr button.star { width: 36px; min-height: 36px; border-radius: 8px; } body.pc .lib .tr button.star .ico { width: 19px; height: 19px; } body.pc .lib .tr button.mv { min-height: 36px; }
   body.pc .agrid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 20px 16px; padding: 16px 0; } body.pc .acard { cursor: pointer; } body.pc .acard b { font-size: 15px; } body.pc .acard span { font-size: 13px; }
+  /* 曲・アーティスト・フォルダー (PC): covers on every row, round artists, folders as a stack of covers */
+  body.pc .pic { position: relative; display: block; flex: none; } body.pc .pic .in { position: relative; display: grid; width: 100%; aspect-ratio: 1; overflow: hidden; border-radius: 8px; background: var(--line); }
+  body.pc .pic .in img { display: block; width: 100%; height: 100%; object-fit: cover; } body.pc .pic.m4 .in { grid-template: 1fr 1fr / 1fr 1fr; }
+  body.pc .pic.none .in { place-items: center; background: hsl(var(--h) 24% 42%); color: #fff; font-weight: 700; } body.pc .pic.round .in { border-radius: 50%; } body.pc .pic.round.none .in { font-size: clamp(30px, 3.2vw, 48px); }
+  body.pc .pic.stack { margin-top: 7px; } body.pc .pic.stack::before { content: ""; position: absolute; left: 8%; right: 8%; top: -7px; height: 14px; border-radius: 8px 8px 0 0; background: color-mix(in srgb, var(--ink) 18%, transparent); }
+  body.pc .pic.stack.none .in { background: color-mix(in srgb, var(--ink) 8%, var(--bg)); } body.pc .pic.stack.none .in::after { content: ""; width: 36%; aspect-ratio: 1; background: var(--muted); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 6.5A1.5 1.5 0 0 1 4.5 5h4.6l2 2.2h8.4A1.5 1.5 0 0 1 21 8.7v9.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 6.5A1.5 1.5 0 0 1 4.5 5h4.6l2 2.2h8.4A1.5 1.5 0 0 1 21 8.7v9.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z'/%3E%3C/svg%3E") center / contain no-repeat; }
+  body.pc .acard .pic + b { margin-top: 9px; } body.pc .acard:hover .pic .in, body.pc .acard:hover img.art { filter: brightness(1.07); } body.pc .arCard { text-align: center; } body.pc .arCard .pic { padding: 0 5%; }
+  body.pc #colL .lib .tr.hasTh button.go { grid-template-columns: 40px minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; min-height: 56px; padding-block: 6px; }
+  body.pc .pic.th { width: 40px; } body.pc .pic.th .in { border-radius: 5px; } body.pc .pic.th.none .in { background: color-mix(in srgb, var(--ink) 8%, var(--bg)); color: var(--muted); font-size: 15px; font-weight: 400; }
+  body.pc .lib .tr.hasTh:hover .pic.th .in::after, body.pc .lib .tr.now .pic.th .in::after { content: "▶"; position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, .5); color: #fff; font-size: 13px; }
+  body.pc .lib .tr.now .pic.th .in::after { background: color-mix(in srgb, var(--wall) 78%, #000); }
+  body.pc #colL .lib .tr .tt .ar { display: block; margin-top: 1px; font-size: 13px; font-weight: 400; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  body.pc .lib .lcols { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; margin-top: 8px; border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 700; color: var(--muted); } body.pc .lib .lcols .g { display: grid; grid-template-columns: 40px minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; padding: 4px 8px 7px; } body.pc .lib .lcols .a { width: 72px; }
+  body.pc .lib .fh.fhp { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; padding: 24px 8px 8px; } body.pc .lib .fh.fhp b { font-size: 17px; color: var(--ink); } body.pc .lib .fh.fhp span { font-size: 13px; font-weight: 500; } body.pc .lib .lcols + .fh.fhp { padding-top: 14px; }
+  body.pc #colL .lhead .top { grid-template-columns: 136px minmax(0, 1fr); gap: 22px; align-items: end; margin-top: 4px; } body.pc #colL .lhead .top.noart { grid-template-columns: minmax(0, 1fr); } body.pc #colL .lhead .top .pic { width: 136px; } body.pc #colL .lhead .top .pic.stack { margin-top: 11px; }
+  body.pc #colL .lhead .top b { font-size: 28px; line-height: 1.25; margin-bottom: 4px; } body.pc #colL .lhead .top span { font-size: 14px; } body.pc #libHead .row { gap: 8px; margin-top: 6px; } body.pc #libHead .row .btn { flex: 0 0 auto; padding-inline: 16px; }
+  body.pc .fgrid { padding-top: 22px; }
   body.pc:not(.pcCap) #colL > #capSec, body.pc:not(.pcCap) #colL > #pcSec, body.pc.pcCap #libSec { display: none; }
   /* 境目 */
   body.pc .app.two > #colSplit { grid-area: 3 / 3 / 5 / 4; position: static; height: auto; } body.pc .app.two > #colSplit::before { width: 1px; height: 100% !important; border-radius: 0; transition: none; } body.pc .app.two > #colSplit:is(:hover, :focus-visible, .drag)::before { width: 3px; }
@@ -14699,6 +14716,10 @@ function trackRow(m, i, opt) {                     // one song: tap to play from
   if (opt && opt.no && m.track) { const n = document.createElement('span'); n.className = 'no'; n.textContent = (m.disc > 1 ? m.disc + '-' : '') + m.track; tt.append(n); }
   tt.append(titleOf(m));
   const ts = document.createElement('span'); ts.className = 'ts'; ts.textContent = opt && opt.sub ? opt.sub(m) : subOf(m);
+  if (pcOn() && !(opt && opt.no)) {                // PC: the cover, the title over the artist, the album in its own column
+    row.classList.add('hasTh'); go.append(pcPic(m.art ? [m.art] : [], 'th', '♪'));
+    if (!(opt && opt.sub)) { if (m.artist) { const a = document.createElement('small'); a.className = 'ar'; a.textContent = m.artist; tt.append(a); } ts.textContent = m.album || (m.folder || '').split('/').pop(); }
+  }
   const rs = m.ref ? Ref.state(m) : '';   // (参照: not readable now; 'access' is not marked: the first ▶ asks once and the whole folder plays)
   if (rs && REF_ST[rs]) { row.classList.add('unav'); const st = document.createElement('span'); st.className = 'st'; st.textContent = REF_ST[rs] + ' · '; ts.prepend(st); }
   go.append(tt, ts);
@@ -14743,16 +14764,19 @@ function renderLib() {
         for (const a of al) ch.append(chip(a.key, a.name, [a.year, a.tracks.length + ' 曲'].filter(Boolean).join(' · '), a.art || ''));
         head.append(ch);
       }
+      if (pcOn() && !one) pcHeadPic(head, artsOf(al.flatMap((a) => a.tracks), 1), 'round', o.key);
     }
     else if (o.type === 'folder') {
       const fk = folderKids(o.key, all);
       head.innerHTML = headHtml(o.key.split('/').pop() || o.key, o.key.split('/').join(' / ') + ' · ' + all.length + ' 曲' + (fk.kids.length ? ' (中のフォルダー ' + fk.kids.length + ' も含む)' : ''), null, [['play', '▶ すべて再生'], ['shuf', 'シャッフル'], ['qnext', '⤴ 次に再生'], ['tofl', 'フォルダーリストに入れる'], ['addlist', 'プレイリストに追加'], ['delall', 'フォルダーの曲を消す']]);
+      if (pcOn()) pcHeadPic(head, artsOf(all, 4), 'stack', o.key);
       if (!q && fk.kids.length) {                  // the folders inside first, then the songs of this folder itself (tapping a song plays on through the rest)
         fillArt(head);
-        for (const [k, t, g] of fk.kids) frag.append(openRow('folder', k, t, folderSub(k, g)));
+        if (pcOn()) { const gr = document.createElement('div'); gr.className = 'agrid fgrid'; for (const [k, t, g] of fk.kids) gr.append(folderCard(k, t, g)); frag.append(gr); }
+        else for (const [k, t, g] of fk.kids) frag.append(openRow('folder', k, t, folderSub(k, g)));
         if (fk.direct.length) { const h = document.createElement('div'); h.className = 'fh'; h.textContent = 'このフォルダーの曲'; frag.append(h); }
-        const ix = new Map(v.map((m, i) => [m.id, i]));
-        for (const m of fk.direct) frag.append(trackRow(m, ix.get(m.id), {}));
+        const ix = new Map(v.map((m, i) => [m.id, i])), one = pcOn() && fk.direct.length > 1 && fk.direct.every((m) => m.album && m.album === fk.direct[0].album);
+        for (const m of fk.direct) frag.append(trackRow(m, ix.get(m.id), one ? { no: true, sub: (x) => x.artist && x.artist !== artistOf(x) ? x.artist : '' } : {}));
         box.append(frag); fillArt(box); return;
       }
     }
@@ -14783,17 +14807,19 @@ function renderLib() {
       }
     }
     if (!v.length) { box.append(frag); if (!all.length) box.insertAdjacentHTML('beforeend', '<div class="hint" style="padding:10px 2px">まだ曲がありません。曲の「⋯」→「プレイリストに追加」で入れてください。</div>'); else box.insertAdjacentHTML('beforeend', '<div class="hint" style="padding:10px 2px">見つかりませんでした。</div>'); return; }
-    v.forEach((m, i) => frag.append(trackRow(m, i, { no: o.type === 'album' || o.type === 'artist', move: o.type === 'list' && !q, sub: o.type === 'album' || o.type === 'artist' ? (m) => m.artist && m.artist !== artistOf(m) ? m.artist : '' : null })));
+    const alb = o.type === 'album' || o.type === 'artist' || (o.type === 'folder' && pcOn() && v.length > 1 && v.every((m) => m.album && m.album === v[0].album));   // (PC: a folder that is one album reads like the album)
+    v.forEach((m, i) => frag.append(trackRow(m, i, { no: alb, move: o.type === 'list' && !q, sub: alb ? (m) => m.artist && m.artist !== artistOf(m) ? m.artist : '' : null })));
     box.append(frag); fillArt(box); return;
   }
   if (libTab === 'songs') {
     const v = visibleTracks(); shownList = v; if (!v.length) return none('見つかりませんでした。');
-    let lastF = null; const so = $('libSort').value;
+    let lastF = null; const so = $('libSort').value, pc = pcOn();
+    if (pc) { const h = document.createElement('div'); h.className = 'lcols'; h.setAttribute('aria-hidden', 'true'); h.innerHTML = '<span class="g"><span></span><span>タイトル</span><span>アルバム</span></span><span class="a"></span>'; frag.appendChild(h); }
     v.slice(0, shown).forEach((m, i) => {
-      if (so === 'folder' && m.folder !== lastF) { lastF = m.folder; const h = document.createElement('div'); h.className = 'fh'; h.textContent = m.folder; frag.appendChild(h); }
+      if (so === 'folder' && m.folder !== lastF) { lastF = m.folder; const h = document.createElement('div'); h.className = 'fh'; if (pc) { const p = m.folder.split('/'), b = document.createElement('b'), w = document.createElement('span'); b.textContent = p.pop(); w.textContent = p.join(' / '); h.classList.add('fhp'); h.append(b, w); } else h.textContent = m.folder; frag.appendChild(h); }
       frag.appendChild(trackRow(m, i));
     });
-    box.appendChild(frag); $('libMore').hidden = v.length <= shown; $('libMore').textContent = `もっと表示 (残り ${v.length - shown} 曲)`;
+    box.appendChild(frag); if (pc) fillArt(box); $('libMore').hidden = v.length <= shown; $('libMore').textContent = `もっと表示 (残り ${v.length - shown} 曲)`;
   } else if (libTab === 'albums') {
     const al = albumsOf(lib.filter((m) => qOk(m, q))); if (!al.length) return none('見つかりませんでした。');
     const g = document.createElement('div'); g.className = 'agrid';
@@ -14801,8 +14827,12 @@ function renderLib() {
     frag.append(g); box.append(frag); fillArt(box);
     $('libMore').hidden = al.length <= shown; $('libMore').textContent = `もっと表示 (残り ${al.length - shown} アルバム)`;
   } else if (libTab === 'artists') {
-    const map = new Map(); for (const m of lib) { if (!qOk(m, q)) continue; const k = artistOf(m); const e = map.get(k) || { n: 0, al: new Set() }; e.n++; e.al.add(artKeyOf(m)); map.set(k, e); }
+    const map = new Map(); for (const m of lib) { if (!qOk(m, q)) continue; const k = artistOf(m); const e = map.get(k) || { n: 0, al: new Set(), arts: [] }; e.n++; e.al.add(artKeyOf(m)); if (m.art && !e.arts.length) e.arts.push(m.art); map.set(k, e); }
     const ar = [...map.entries()].sort((x, y) => nat.compare(x[0], y[0])); if (!ar.length) return none('見つかりませんでした。');
+    if (pcOn()) {                                  // PC: a round picture for each (the cover of one of their albums)
+      const g = document.createElement('div'); g.className = 'agrid argrid'; for (const [k, e] of ar.slice(0, shown)) g.append(artistCard(k, e)); frag.append(g); box.append(frag); fillArt(box);
+      $('libMore').hidden = ar.length <= shown; $('libMore').textContent = `もっと表示 (残り ${ar.length - shown} 人)`; return;
+    }
     for (const [k, e] of ar) frag.append(openRow('artist', k, k, `${e.al.size} アルバム · ${e.n} 曲`));
     box.append(frag);
   } else if (libTab === 'folders') {
@@ -14813,13 +14843,14 @@ function renderLib() {
     } else {                                       // the folders, in their own order (tap one to go inside)
       const top = folderTop(), { kids, direct } = folderKids(top, lib);
       if (top) { const h = document.createElement('div'); h.className = 'fh'; h.textContent = top.split('/').join(' / '); frag.append(h); }
-      for (const [k, t, g] of kids) frag.append(openRow('folder', k, t, folderSub(k, g)));
+      if (pcOn() && kids.length) { const gr = document.createElement('div'); gr.className = 'agrid fgrid'; for (const [k, t, g] of kids) gr.append(folderCard(k, t, g)); frag.append(gr); }
+      else for (const [k, t, g] of kids) frag.append(openRow('folder', k, t, folderSub(k, g)));
       if (direct.length) {                         // (songs that sit right in that folder: listed here, under the folders)
         if (kids.length) { const h = document.createElement('div'); h.className = 'fh'; h.textContent = 'このフォルダーの曲'; frag.append(h); }
         direct.sort(byFolderName); shownList = direct; direct.forEach((m, i) => frag.append(trackRow(m, i, {})));
       }
     }
-    box.append(frag);
+    box.append(frag); if (pcOn()) fillArt(box);
   } else {                                         // プレイリスト: お気に入り, then the user's lists
     head.innerHTML = '<div class="row" style="margin:6px 0"><button class="btn small" type="button" data-act="newflist">＋ 新しいフォルダーリスト</button><button class="btn small" type="button" data-act="newlist">＋ 新しいプレイリスト</button></div>';
     const all2 = playlists.slice().sort((a, b) => nat.compare(a.name, b.name)).filter((pl) => !q || pl.name.toLowerCase().includes(q)), fls = all2.filter((pl) => pl.kind === 'folders'), pls = all2.filter((pl) => pl.kind !== 'folders');
@@ -14836,6 +14867,28 @@ function albumCard(a, sub) {
   const im = document.createElement('img'); im.className = 'art'; im.alt = ''; im.loading = 'lazy'; if (a.art) im.dataset.art = a.art;
   const b = document.createElement('b'); b.textContent = a.name; const sp = document.createElement('span'); sp.textContent = sub;
   c.append(im, b, sp); return c;
+}
+// PC: a picture for an artist, a folder or a song: one cover, 2 x 2 covers, or (none) a letter / a mark on a quiet colour
+const artsOf = (g, n) => { const a = []; for (const m of g) if (m.art && !a.includes(m.art)) { a.push(m.art); if (a.length >= n) break; } return a; };
+function pcPic(keys, cls, mark) {
+  const d = document.createElement('span'), inn = document.createElement('span'); d.className = 'pic ' + cls; d.setAttribute('aria-hidden', 'true'); inn.className = 'in'; d.append(inn);
+  const use = keys.length >= 4 ? keys.slice(0, 4) : keys.slice(0, 1); if (use.length === 4) d.classList.add('m4');
+  if (!use.length) { let h = 0; for (const ch of String(mark)) h = (h * 31 + ch.codePointAt(0)) % 360; d.classList.add('none'); d.style.setProperty('--h', h); inn.textContent = cls === 'th' ? '♪' : cls === 'round' ? ([...String(mark).replace(/^[(（\s]+/, '')][0] || '?') : ''; }
+  for (const k of use) { const im = document.createElement('img'); im.alt = ''; im.loading = 'lazy'; im.dataset.art = k; inn.append(im); }
+  return d;
+}
+function artistCard(k, e) {
+  const c = document.createElement('button'); c.type = 'button'; c.className = 'acard arCard'; c.dataset.open = 'artist'; c.dataset.key = k;
+  const b = document.createElement('b'); b.textContent = k; const sp = document.createElement('span'); sp.textContent = `${e.al.size} アルバム · ${e.n} 曲`;
+  c.append(pcPic(e.arts, 'round', k), b, sp); return c;
+}
+function folderCard(k, t, g) {
+  const c = document.createElement('button'); c.type = 'button'; c.className = 'acard fCard'; c.dataset.open = 'folder'; c.dataset.key = k; c.title = k.split('/').join(' / ');
+  const b = document.createElement('b'); b.textContent = t; const sp = document.createElement('span'); sp.textContent = folderSub(k, g);
+  c.append(pcPic(artsOf(g, 4), 'stack', t), b, sp); return c;
+}
+function pcHeadPic(head, keys, cls, mark) {        // PC: a picture beside an opened artist / folder too
+  const top = head.querySelector('.top.noart'); if (!top) return; top.classList.remove('noart'); top.prepend(pcPic(keys, cls, mark));
 }
 function folderSub(k, g) { const n = new Set(g.map((m) => m.folder === k ? '' : m.folder.slice(k.length + 1).split('/')[0]).filter(Boolean)).size; return g.length + ' 曲' + (n ? ' · フォルダー ' + n : ''); }   // (songs below it · folders right inside it)
 function openRow(type, key, title, sub) {
