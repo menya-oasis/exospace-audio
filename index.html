@@ -11622,7 +11622,7 @@ const DEFAULTS = {
   er_db: -22, late_db: -24, rt_low: 1.2, rt_high: 0.6, vert: 0.3,
   geom: 'ovoid_torus', dist: 1.2, itd_ms: 0.9, coh_lf: 0.7, coh_hf: 0.15,
   p_envelop: 75, p_live: 50, p_intimate: 50, ceiling_m: 2.7, ear_m: 1.2, elev: 1,
-  mode: 'pro11v4', mat_dir_on: true, mat_dir_strength: 1.0, ch_enabled: true, p_front: 75, p_height: 50, fdn_enabled: true,
+  mode: 'pro14v2', mat_dir_on: true, mat_dir_strength: 1.0, ch_enabled: true, p_front: 75, p_height: 50, fdn_enabled: true,
   pro17_dither_on: false,
   bauer_method: 'exo',
   anc_on: false, loud_on: false, loud_db: 10, eqOn: false, eqPre: true, eqName: '', hrOn: false, hrSync: true, hrName: '', hr_mode: 'keep',
@@ -11936,7 +11936,7 @@ const MODES = {
     main: ['p10v3_er_db', 'p10v3_late_db'],
     ctl: ['p10v3_er_db', 'p10v3_late_db', 'p10v3_head', 'pro10_fdn_send', 'field_trans', 'field_vol', 'adaptive_transient_sensitivity'] },
   pro11v4: { name: 'Pro 11 v4', bauer: true, p11: true,
-    note: '部屋の形から計算した8つの壁反射と、床・天井の反射、残響。いつもの音です。', ctl: [] },
+    note: '部屋の形から計算した8つの壁反射と、床・天井の反射、残響。', ctl: [] },
   pro12v2: { name: 'Pro 12 v2', bauer: true, dir: true, fdn: true,
     note: '1つの帯域で作る初期反射と、残響時間から決める残響。',
     main: ['fdn_mix', 'pro12v2_rt_low', 'pro12v2_rt_high'],
@@ -15891,7 +15891,7 @@ const MODE_GROUPS = [['よく使う', ['pro14v2', 'pro13', 'pro11v4', 'air8', 'r
 function fillModes() {
   const m = $('mode'); m.innerHTML = '';
   const seen = new Set(), add = (box, k) => { const v = MODES[k]; if (!v || seen.has(k)) return; seen.add(k);
-    const o = document.createElement('option'); o.value = k; o.textContent = v.name + (k === 'pro11v4' ? ' (いつもの)' : '') + (LOADS[k] && LOADS[k][0] >= 3 ? ' ・' + LOAD_NAMES[LOADS[k][0]] : ''); box.appendChild(o); };
+    const o = document.createElement('option'); o.value = k; o.textContent = v.name + (LOADS[k] && LOADS[k][0] >= 3 ? ' ・' + LOAD_NAMES[LOADS[k][0]] : ''); box.appendChild(o); };
   const groups = MODE_GROUPS.concat([['ほか', Object.keys(MODES)]]);
   for (const [label, keys] of groups) { const g = document.createElement('optgroup'); g.label = label; for (const k of keys) add(g, k); if (g.childElementCount) m.appendChild(g); }
   { const box = $('modeLoadAll'); box.textContent = '';   // every mode, lightest first
