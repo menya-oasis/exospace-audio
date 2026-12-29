@@ -542,6 +542,9 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
 .seg3 button[aria-pressed=true] { background: var(--on); color: var(--on-ink); }
 .seg3.seg-n { grid-auto-flow: column; grid-auto-columns: 1fr; grid-template-columns: none; }
 .seg3.seg-n button { padding: 0 2px; }
+/* 放り込む: over the whole window while files are held above it */
+.dropVeil { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 82%, transparent); pointer-events: none; } .dropVeil div { padding: 34px 48px; border: 3px dashed var(--wall); border-radius: 18px; background: var(--surface); text-align: center; } .dropVeil b { display: block; font-size: 22px; } .dropVeil span { color: var(--muted); }
+.findSong { width: 100%; margin: 0 0 12px; text-align: left; justify-content: flex-start; font-weight: 700; }
 /* ---- パソコンの画面 (1000px 以上、S.pcUi): 左 = 曲の探し方 / 真ん中 = 曲 / 右 = 音の設定 / 下 = いつも見える再生バー。色は今までの変数のまま ---- */
 .pcNew { display: none; }
 @media (min-width: 1000px) {
@@ -550,8 +553,8 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   body.pc .app.two { flex: 1 1 0; min-height: 0; width: 100%; max-width: none; margin: 0; gap: 0; align-items: stretch;
     grid-template-columns: var(--pcSide) minmax(340px, 1fr) 13px minmax(400px, var(--pcR, clamp(400px, 34vw, 620px)));
     grid-template-rows: auto auto auto minmax(0, 1fr) auto; overflow: hidden; overflow: clip; }
-  body.pc .app.two > header { grid-area: 1 / 1 / 2 / -1; display: grid; grid-template-columns: var(--pcSide) minmax(240px, 460px) 1fr; gap: 0; align-items: center; min-height: 56px; padding: 0 20px 0 0; border-bottom: 1px solid var(--line); }
-  body.pc header .hTop { display: block; padding-left: 20px; } body.pc header .findBar { order: 0; width: 100%; } body.pc header .hdr-r { order: 1; justify-self: end; align-items: center; }
+  body.pc .app.two > header { grid-area: 1 / 1 / 2 / -1; display: grid; grid-template-columns: var(--pcSide) minmax(340px, 1fr) 13px minmax(400px, var(--pcR, clamp(400px, 34vw, 620px))); gap: 0; align-items: center; min-height: 56px; padding: 0; border-bottom: 1px solid var(--line); }
+  body.pc header .hTop { display: block; padding-left: 20px; } body.pc header .findBar { grid-area: 1 / 4 / 2 / 5; width: auto; margin: 0 20px 0 12px; } body.pc header .hTop { grid-area: 1 / 1 / 2 / 2; } body.pc header .hdr-r { grid-area: 1 / 1 / 2 / 3; justify-self: end; align-items: center; flex-wrap: nowrap; white-space: nowrap; } body.pc .status.idle { display: none; }
   body.pc .findBar kbd { margin-left: auto; font: 500 12px/1 var(--font-num); border: 1px solid var(--line); border-radius: 5px; padding: 4px 6px; flex: none; }
   body.pc .status { font-size: 13px; } body.pc .applink { font-size: 13px; padding: 5px 12px; }
   body.pc .app.two > .alerts { grid-area: 2 / 1 / 3 / -1; padding: 10px 20px; border-bottom: 1px solid var(--line); }
@@ -564,17 +567,25 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   body.pc #pcNav #libTabs .pmOnly, body.pc #pcNav #libTabs .libBack { display: none; }
   body.pc #pcNav button:hover { background: color-mix(in srgb, var(--ink) 9%, transparent); }
   body.pc #pcNav button[aria-current="true"], body.pc:not(.pcCap) #pcNav:not(.inList) #libTabs button[aria-pressed="true"] { background: var(--ink); color: var(--bg); font-weight: 700; }
+  body.pc #pcNav #pcCapH { margin-top: 14px; }
   body.pc #pcNav .end { margin-top: auto; padding-top: 14px; display: grid; gap: 1px; } body.pc #pcNav .end button { font-size: 14px; color: var(--muted); min-height: 32px; padding-block: 4px; }
   /* 真ん中 */
   body.pc .app.two > #colL { grid-area: 3 / 2 / 5 / 3; position: static; max-height: none; min-height: 0; border-radius: 0; overflow-y: auto; }
   body.pc #libSec, body.pc #colL > .group { border: 0; border-radius: 0; background: none; padding: 0 20px 24px; } body.pc #colL > :is(#capSec, #pcSec) { padding-top: 16px; max-width: 760px; }
   body.pc #libSec > details > summary, body.pc .nvTools { display: none; }
-  body.pc #libSec:not(.is-empty) #libImport, body.pc #libSec:not(.is-empty) #libDet > .hint { display: none; } body.pc #libSec.is-empty #libImport { margin: 12px 0; }
+  body.pc #libSec:not(.is-empty) #libImport, body.pc #libSec:not(.is-empty) #libDet > .hint { display: none; } body.pc #libSec.is-empty :is(#libImport, #libDet > .hint, #libList) { display: none; }
+  #pcHello { display: none; } body.pc #libSec.is-empty #pcHello { display: block; max-width: 620px; padding: 34px 0 26px; } body.pc #pcHello h2 { font-size: 24px; letter-spacing: 0; color: var(--ink); margin: 0 0 8px; } #pcHello p { margin: 0 0 16px; font-size: 15px; line-height: 1.7; }
+  #pcHello .big { display: block; width: 100%; padding: 16px 20px; border: 0; border-radius: 12px; background: var(--ink); color: var(--bg); font: inherit; text-align: left; cursor: pointer; } #pcHello .big b { display: block; font-size: 18px; } #pcHello .big span { font-size: 14px; } #pcHello .big:hover { background: color-mix(in srgb, var(--ink) 86%, var(--wall)); } #pcHello .row { margin: 10px 0 18px; } #pcHello .row .btn { flex: 1 1 auto; }
+  #pcHello .sub button { border: 0; background: none; padding: 4px 2px; font: inherit; color: var(--wall); text-decoration: underline; cursor: pointer; }
   body.pc #pcTools { position: sticky; top: 0; z-index: 4; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 0 10px; background: var(--bg); border-bottom: 1px solid var(--line); }
   body.pc #pcTools #libQ { flex: 1 1 150px; width: auto; min-width: 0; margin: 0; min-height: 40px; } body.pc #libSec.is-empty #pcTools { display: none; }
   body.pc #pcTools #libSongOpts { flex: 0 1 auto; flex-wrap: nowrap; min-width: 0; } body.pc #pcTools select { width: clamp(134px, 11vw, 200px); min-width: 0; min-height: 40px; padding-block: 4px; font-size: 14px; }
+  body.pc #pcTools #libFolder:not(.on) { display: none; }   /* (フォルダー is on the left as well: here only while one is chosen) */
   body.pc #pcAdd { min-height: 40px; padding: 6px 14px; font-weight: 700; white-space: nowrap; }
   body.pc #colL .lhead { margin: 14px 0 8px; } body.pc #colL .lhead b { font-size: 20px; } body.pc #colL .lhead span { font-size: 14px; } body.pc #colL .btn.back { min-height: 36px; padding-block: 3px; border-width: 1px; font-size: 14px; } body.pc #colL .btn.back span { font-size: 17px; }
+  body.pc #libHead [data-act=play] { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 700; } body.pc #libHead [data-act^=del] { margin-left: auto; border-color: transparent; background: none; color: var(--muted); }
+  body.pc #pcHere { position: sticky; bottom: 14px; z-index: 5; display: block; margin: 0 auto; padding: 9px 18px; border: 0; border-radius: 99px; background: var(--ink); color: var(--bg); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; box-shadow: 0 2px 10px rgb(0 0 0 / .25); } body.pc #pcHere[hidden] { display: none; }
+  #pcToast { position: fixed; left: 50%; bottom: 158px; transform: translateX(-50%); z-index: 80; padding: 11px 20px; border-radius: 10px; background: var(--ink); color: var(--bg); font-size: 15px; font-weight: 700; } #pcToast[hidden] { display: none; }
   body.pc .lib { margin: 0; border-top: 0; } body.pc .lib .fh { top: 0; background: none; position: static; font-size: 13px; padding: 14px 8px 5px; }
   body.pc .lib .tr { border: 0; border-radius: 8px; } body.pc .lib .tr:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
   body.pc .lib .tr.now { background: color-mix(in srgb, var(--wall) 16%, transparent); }
@@ -589,6 +600,13 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   body.pc #pcTabs { grid-area: 3 / 4 / 4 / 5; display: flex; flex-wrap: wrap; gap: 2px; padding: 10px 8px 0 6px; border-bottom: 1px solid var(--line); }
   body.pc #pcTabs button { flex: 0 1 auto; min-height: 40px; padding: 6px 11px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--muted); font: inherit; font-size: 15px; font-weight: 700; white-space: nowrap; cursor: pointer; }
   body.pc #pcTabs button:hover { color: var(--ink); } body.pc #pcTabs button[aria-current="true"] { color: var(--ink); border-bottom-color: var(--wall); } body.pc #pcTabs button.lit::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 5px; border-radius: 50%; background: var(--wall); vertical-align: middle; }
+  body.pc #pcIdx { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 0 2px; padding: 4px 0 6px; } body.pc #pcIdx[hidden] { display: none; } body.pc #pcTabs #pcIdx button { min-height: 30px; padding: 3px 8px; border: 0; border-radius: 6px; font-size: 13.5px; font-weight: 500; color: var(--wall); } body.pc #pcTabs #pcIdx button:hover { background: color-mix(in srgb, var(--ink) 9%, transparent); }
+  body.pc a.btn { color: inherit; text-decoration: none; justify-content: center; text-align: center; }
+  body.pc .fxSub.pcDup { display: none; } body.pc #fxSec .fxSub.pcDup + .sw { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 12px; }
+  body.pc .pcHide, body.pc .sw:has(> .pcNo) { display: none !important; } body.pc .pcClamp { display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .pcMoreT { display: block; min-height: 26px; margin: 0; padding: 2px 0; border: 0; background: none; color: var(--wall); font: inherit; font-size: 13.5px; cursor: pointer; } .pcMoreT:hover { text-decoration: underline; } .pcMoreT[hidden] { display: none; }
+  body.pc #postSec.pcShow { display: flex; flex-direction: column; } body.pc #postSec > .o1 { order: 1; } body.pc #postSec > .o2 { order: 2; } body.pc #postSec > .o3 { order: 3; } body.pc #postSec > canvas { width: 100%; }
+  body.pc #pcNowM { margin: 0 0 12px; padding: 10px 14px; border-left: 0; border-radius: 8px; background: var(--surface); font-size: 14px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; align-items: baseline; } #pcNowM span, #pcNowM small { color: var(--muted); font-size: 13.5px; } #pcNowM b { font-size: 17px; } #pcNowM small { grid-column: 2; } #pcNowM small:empty { display: none; }
   body.pc .app.two > #colR { grid-area: 4 / 4 / 5 / 5; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 0; padding: 4px 20px 24px 12px; overscroll-behavior: contain; }
   body.pc #colR > * { display: none; flex: none; } body.pc #colR > .pcShow { display: block; }
   body.pc #colR > :is(section, div).pcShow { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; padding: 18px 0; } body.pc #colR > .pcShow:last-child { border-bottom: 0; }
@@ -597,16 +615,18 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   body.pc #libDet { margin: 0; } body.pc #colR select { max-width: 100%; }
   body.pc :is(#colR, #colL) .hint, body.pc .sw .t span, body.pc .foot { font-size: 14px; line-height: 1.65; } body.pc .msg { font-size: 14px; } body.pc .chips button { font-size: 14px; cursor: pointer; } body.pc .chips button small, body.pc .chips button .rec { font-size: 12.5px; }
   body.pc .ctl output { font-size: 14px; } body.pc .btn { min-height: 40px; cursor: pointer; } body.pc .sw > .btn { white-space: nowrap; flex: none; } body.pc .btn:hover, body.pc .chips button:hover { border-color: var(--ink); }
-  body.pc #modeQuick .isRaw { grid-column: 1 / -1; } body.pc #modeQuick .isRaw > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; } body.pc #modeQuick .isRaw em { order: 3; margin-left: auto; }
-  body.pc #tipSec .tipIt { font-size: 15px; } body.pc .tog::after { transition: none; }
+  body.pc #modeQuick { grid-template-columns: repeat(3, minmax(0, 1fr)); } body.pc #modeQuick .isRec { border-color: var(--line); } body.pc #modeQuick .isRaw { grid-column: span 2; } body.pc #modeQuick .isRaw[aria-pressed="false"] { background: none; border-color: var(--wall); } body.pc #modeQuick button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); } body.pc #modeQuick button[aria-pressed="true"] :is(small, .rec) { color: inherit; } body.pc #modeQuick .isRaw > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; } body.pc #modeQuick .isRaw em { order: 3; margin-left: auto; }
+  body.pc #tipSec .tipIt { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; padding: 12px 0; font-size: 15px; } body.pc #tipSec .tipIt + .tipIt { border-top: 1px solid var(--line); } body.pc .tipIt .st { display: block; font-size: 14px; color: var(--muted); } body.pc .tipIt :is(p, .btn) { grid-column: 1 / -1; justify-self: start; margin: 4px 0; font-size: 14px; line-height: 1.65; } body.pc .tog::after { transition: none; }
   /* 下 */
-  body.pc .app.two > section.player { grid-area: 5 / 1 / 6 / -1; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 10px 20px; gap: 2px 28px; align-items: center;
-    grid-template: "h t r" auto "h s n" auto / minmax(200px, 1fr) minmax(300px, 640px) minmax(280px, 1fr); }
+  body.pc .app.two > section.player { grid-area: 5 / 1 / 6 / -1; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 8px 20px; gap: 0 28px; align-items: center;
+    grid-template: "h t n" auto "h s v" auto / minmax(200px, 1fr) minmax(280px, 640px) minmax(290px, 1fr); }
   body.pc .player .plHead { grid-area: h; } body.pc .player .plHead .open { display: none; } body.pc .player .title, body.pc .player .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } body.pc .player .title { font-size: 16px; } body.pc .player .sub { font-size: 13px; }
   body.pc .player .plHead { grid-template-columns: 60px minmax(0, 1fr); } body.pc .player .plHead .art { width: 60px; height: 60px; }
-  body.pc .player .transport { grid-area: t; } body.pc .player .btn.play { width: 48px; height: 48px; min-height: 0; } body.pc .player .btn.round { width: 40px; height: 40px; min-height: 0; }
+  body.pc .player .transport { grid-area: t; } body.pc .player .btn.play { width: 44px; height: 44px; min-height: 0; } body.pc .player .btn.round { width: 38px; height: 38px; min-height: 0; }
   body.pc .player .seek { grid-area: s; font-size: 13px; } body.pc .player .seek input { height: 24px; cursor: pointer; }
-  body.pc .player .row { grid-area: r; justify-content: flex-end; flex-wrap: nowrap; } body.pc .player .row .btn, body.pc #pcNow .btn { min-height: 34px; padding: 3px 11px; font-size: 13.5px; white-space: nowrap; }
+  body.pc .player .row { grid-area: v; justify-self: end; flex-wrap: nowrap; } body.pc .player .row .btn, body.pc #pcNow .btn { min-height: 34px; padding: 3px 11px; font-size: 13.5px; white-space: nowrap; }
+  body.pc .player .row { gap: 4px; margin: 0 170px 0 0; } body.pc .player .row .btn { flex: 0 0 auto; border-color: transparent; background: none; padding: 3px 8px; } body.pc .player .row .btn:hover { border-color: var(--line); } body.pc .player .row .btn span { display: none; } body.pc .player .row .btn[aria-pressed="true"] { background: color-mix(in srgb, var(--wall) 18%, transparent); } body.pc .player .row .btn .ico { width: 20px; height: 20px; }
+  body.pc #pcVolBox { grid-area: v; display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; justify-self: end; width: 162px; } body.pc #pcMute { width: 34px; height: 34px; padding: 0; border: 0; border-radius: 8px; background: none; color: inherit; cursor: pointer; display: grid; place-items: center; } body.pc #pcMute:hover { background: color-mix(in srgb, var(--ink) 9%, transparent); } #pcMute .x, #pcMute.off .w { display: none; } #pcMute.off .x { display: inline; } #pcMute.off { color: var(--floor); } body.pc #pcVol { width: 100%; height: 24px; margin: 0; cursor: pointer; }
   body.pc .player .row .btn[aria-pressed="true"] { border-color: var(--wall); color: var(--wall); font-weight: 700; }
   body.pc #pcNow { grid-area: n; display: flex; justify-content: flex-end; gap: 8px; min-width: 0; } body.pc #pcNow #pcMode { min-width: 0; overflow: hidden; text-overflow: ellipsis; } body.pc #pcNow #pcMode b { font-weight: 700; }
   body.pc #pcRaw[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 700; }
@@ -615,7 +635,9 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   .pcKeyT { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 18px; font-size: 15px; margin: 4px 0 8px; align-items: center; } .pcKeyT kbd { justify-self: start; font: 500 13px/1 var(--font-num); border: 1px solid var(--line); border-radius: 5px; padding: 6px 8px; background: var(--bg); }
 }
 @media (min-width: 1000px) and (max-width: 1365px) { body.pc #pcTabs { gap: 0; } body.pc #pcTabs button { padding-inline: 5.5px; font-size: 14px; } }
-@media (min-width: 1000px) and (max-width: 1300px) { body.pc #pcTools #libFolder { display: none; } }   /* (フォルダー is on the left as well) */
+@media (min-width: 1000px) and (max-width: 1099px) { body.pc .hdr-r { gap: 6px; } body.pc .status { font-size: 12px; } body.pc .applink { padding: 4px 8px; font-size: 12px; } }
+@media (min-width: 1650px) { body.pc .player .row .btn[aria-pressed="true"] span { display: inline; } }
+@media (min-width: 1000px) and (max-height: 725px) { body.pc #pcNav { padding-block: 7px; } body.pc #pcNav button { min-height: 30px; padding-block: 3px; } body.pc #pcNav h2 { margin-top: 8px; } body.pc #pcNav #pcCapH { margin-top: 8px; } body.pc #pcNav .end { padding-top: 8px; } body.pc #pcNav .end button { min-height: 27px; } }
 @media (min-width: 1000px) and (max-width: 1160px) { body.pc { --pcSide: 164px; } body.pc #pcTools #libQ { flex-basis: 120px; } body.pc #pcTools select { width: 108px; } }
 /* ---- かんたん画面 (S.easyUi、スマホ): 曲・聴く・音 の3つだけ。色は曲のジャケットから ---- */
 body.cx.nv { padding: 0 max(18px, env(safe-area-inset-right, 0px)) calc(100px + env(safe-area-inset-bottom, 0px)) max(18px, env(safe-area-inset-left, 0px)); transition: background .6s; font-size: 15px; }
@@ -861,7 +883,7 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
       <button class="tog" id="nextGroupOn" aria-pressed="false" aria-label="フォルダー・アルバムの続きも再生"></button>
     </div>
     <div class="sw">
-      <div class="t"><b>指を横に動かして曲を送る (スマホ)</b><span>下の再生バーか、再生中の画面のジャケットで、左へ動かすと次の曲、右へ動かすと「前の曲」ボタンと同じ動きです。再生バーを上へ動かすと再生中の画面が開き、ジャケットを下へ動かすと閉じます。まちがえて動くときは切ってください。</span></div>
+      <div class="t pcNo"><b>指を横に動かして曲を送る (スマホ)</b><span>下の再生バーか、再生中の画面のジャケットで、左へ動かすと次の曲、右へ動かすと「前の曲」ボタンと同じ動きです。再生バーを上へ動かすと再生中の画面が開き、ジャケットを下へ動かすと閉じます。まちがえて動くときは切ってください。</span></div>
       <button class="tog" id="swipeOn" aria-pressed="false" aria-label="指を横に動かして曲を送る (スマホ)"></button>
     </div>
     <div class="sw">
@@ -899,6 +921,10 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
     <div class="sw">
       <div class="t"><b>画面を消すと止まる場合はオン (試験中)</b><span id="bgTxt"></span></div>
       <button class="tog" id="bgOn" aria-pressed="false" aria-label="画面を消しても止まらない再生"></button>
+    </div>
+    <div class="sw" id="volRow" hidden>
+      <div class="t"><b>音量を下げています (<span id="volRowV" style="display:inline;font:inherit;color:inherit"></span>)</b><span>パソコンの画面の音量つまみで下げた分が、この画面でも効いています。</span></div>
+      <button class="btn small" id="volRow100" type="button">100% に戻す</button>
     </div>
   </section>
 
@@ -13630,8 +13656,29 @@ function startMainThread() {
     loudMain.process(b.getChannelData(0), b.getChannelData(1), n);
     limMain.process(b.getChannelData(0), b.getChannelData(1), b.getChannelData(0), b.getChannelData(1), n);
   };
-  inGain.connect(fallback); fallback.connect(ctx.destination);
+  inGain.connect(fallback); outTo(fallback);
   mode = 'メインスレッド';
+}
+// 音量 (パソコンの画面): the last step, after the limiter. On a phone (no slider there) nothing is put in between
+let volG = null, volMute = false, outNode = null;
+const volPct = () => (S.vol === undefined ? 100 : S.vol), volGain = () => (volMute ? 0 : (volPct() / 100) ** 2);
+function outTo(n) {
+  outNode = n; volG = null; if (!PC_MQ.matches && volGain() === 1) { n.connect(ctx.destination); return; }
+  volG = ctx.createGain(); volG.gain.value = volGain(); n.connect(volG); volG.connect(ctx.destination);
+}
+function volSet(v, mute) {                         // v: 0–100
+  volMute = !!mute; S.vol = Math.max(0, Math.min(100, Math.round(v))); save();
+  if (outNode && ctx && ctx.state !== 'closed') {
+    if (!volG) { try { outNode.disconnect(ctx.destination); } catch (e) { /* ignore */ } outTo(outNode); }
+    else { const t = ctx.currentTime, g = volG.gain; g.cancelScheduledValues(t); g.setTargetAtTime(volGain(), t, 0.012); g.setValueAtTime(volGain(), t + 0.12); }
+  }
+  volUi();
+}
+function volUi() {
+  $('volRow').hidden = pcOn() || (volPct() === 100 && !volMute); $('volRowV').textContent = volMute ? '消音中' : volPct() + '%'; if (!$('pcVol')) return;
+  const v = volPct(), db = v ? (40 * Math.log10(v / 100)).toFixed(0) : '−∞', b = $('pcMute'), off = volMute || v === 0;
+  $('pcVol').value = v; $('pcVol').style.setProperty('--f', (volMute ? 0 : v) + '%'); $('pcVol').title = volMute ? '消音中' : v === 100 ? '音量 100% (音をそのまま出します)' : `音量 ${v}% (${db.replace('-', '−')} dB)`;
+  $('pcVol').setAttribute('aria-valuetext', volMute ? '消音中' : v + '%'); b.setAttribute('aria-pressed', String(volMute)); b.title = volMute ? '音を戻す (キー M)' : '音を消す (キー M)'; b.classList.toggle('off', off);
 }
 let devRate = 0;   // the device's own rate when the page runs at 48 kHz instead (shown in the status line)
 let UPN = 1;       // upsampling: the context runs at the DAC's rate, the engine at 1/UPN of it (44.1 / 48 kHz)
@@ -13683,7 +13730,7 @@ async function initAudio(sink, live) {
     else url = URL.createObjectURL(new Blob([$('dsp').textContent + '\n' + WORKLET_TAIL], { type: 'application/javascript' }));
     await ctx.audioWorklet.addModule(url);
     node = new AudioWorkletNode(ctx, 'exo-proc', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { up: UPN } });
-    inGain.connect(node); node.connect(ctx.destination);
+    inGain.connect(node); outTo(node);
     node.port.onmessage = (ev) => engineSays(ev.data);
     aheadStart();
     mode = 'AudioWorklet';
@@ -13855,7 +13902,7 @@ let outBufFor = null;
 function updateStatus() {
   if (ctx !== outBufFor) { outBufFor = ctx; outBufUi(); }   // (the amount the browser really gave, once per output)
   const live = !audio.paused || !!capStream, fs = ctx ? ctx.sampleRate : null, ld = liveLoad != null && live ? liveLoad : loadPct;
-  $('status').textContent = ctx ? `${(fs / 1000).toFixed(1)} kHz${UPN > 1 ? ` (${(fs / UPN / 1000).toFixed(1)} kHz で処理 → ${UPN}倍アップサンプリング)` : ''}${devRate ? ` (機器 ${(devRate / 1000).toFixed(1)} kHz)` : ''} · ${mode}${audio.direct ? ' · 曲を直接処理' : ''}${ahead && aheadSt && audio.direct ? ` · 先に ${aheadSt.sec.toFixed(1)} 秒ぶん・途切れ ${aheadSt.under} 回` : ''}` + (ld != null ? ` · 負荷 約${ld.toFixed(0)}%` : '') + (limDb < -0.05 && live ? ` · 音割れ防止 ${limDb.toFixed(1)} dB` : '') : '未起動';
+  $('status').textContent = ctx ? `${(fs / 1000).toFixed(1)} kHz${UPN > 1 ? ` (${(fs / UPN / 1000).toFixed(1)} kHz で処理 → ${UPN}倍アップサンプリング)` : ''}${devRate ? ` (機器 ${(devRate / 1000).toFixed(1)} kHz)` : ''}${pcOn() && mode === 'AudioWorklet' ? '' : ' · ' + mode}${audio.direct ? ' · 曲を直接処理' : ''}${ahead && aheadSt && audio.direct ? ` · 先に ${aheadSt.sec.toFixed(1)} 秒ぶん・途切れ ${aheadSt.under} 回` : ''}` + (ld != null ? ` · 負荷 約${ld.toFixed(0)}%` : '') + (limDb < -0.05 && live ? ` · 音割れ防止 ${limDb.toFixed(1)} dB` : '') : '未起動';
   if (ctx && S.allOff) $('status').textContent += ' · 一括オフ中';
   // sustained overload: the audio breaks up into noise on this device; say so and what to do
   if (liveLoad != null && live && liveLoad > 85) { if (!overSince) overSince = Date.now(); } else overSince = 0;
@@ -13989,6 +14036,7 @@ const PC_RATES = (PC_HASH.get('rates') || '').split(',').map(Number).filter((r) 
   const tab = matchMedia('(display-mode: browser)'), ua = navigator.userAgent, btn = $('homeAdd'), how = $('homeHow');
   const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1), android = /Android/.test(ua), mac = !ios && /Macintosh/.test(ua);
   const inApp = /\bLine\/|FBAN|FBAV|Instagram|MicroMessenger|; wv\)/.test(ua) || (ios && !/Safari\//.test(ua));     // ほかのアプリの中の画面には、追加の機能がない
+  if (!ios && !android) btn.textContent = 'アプリとして入れる';
   let ask = null, done = false;
   const show = () => { btn.hidden = done || !tab.matches || navigator.standalone === true || window.top !== window || !/^https?:$/.test(location.protocol) || PC_HASH.has('pc') || PC_HASH.has('dac'); if (btn.hidden && !done) how.hidden = true; };
   const text = () => inApp ? 'この画面からは追加できません。' + (ios ? 'Safari' : 'Chrome') + ' でこのページを開き直してから、もう一度押してください。'
@@ -14802,7 +14850,7 @@ function libBack() {
   libOpen = libStack.pop() || null; const p = libPos.pop(); libPos.length = Math.min(libPos.length, libOpen ? libStack.length + 1 : 0);
   if (p) shown = p.shown; renderLib(); if (p && PM_MQ.matches) window.scrollTo(0, p.y); else if (p && pcOn()) $('colL').scrollTop = p.y;
 }
-function openView(type, key, sub) { $('libDet').open = true; if (libOpen) libStack.push(libOpen); libPos.push({ y: pcOn() ? $('colL').scrollTop : scrollY, shown }); libOpen = { type, key, sub: sub || '' }; shown = 200; $('libQ').value = ''; renderLib(); libToTop(); if (nvOn()) nvPush({ lib: nvDepth() }); }
+function openView(type, key, sub) { $('libDet').open = true; if (libOpen) libStack.push(libOpen); libPos.push({ y: pcOn() ? $('colL').scrollTop : scrollY, shown }); libOpen = { type, key, sub: sub || '' }; shown = 200; $('libQ').value = ''; renderLib(); libToTop(); if (nvOn()) nvPush({ lib: nvDepth() }); else if (pcOn()) pcPush(); }
 // what was opened, from its 「← 戻る」 at the top. PC (two columns): the left column is scrolled at once to 「← 戻る」 (the import buttons
 // and tabs above it go out of view; a smooth scroll could stop half way while the list grows); the phone: at once too (no visible movement)
 function libToTop() {
@@ -14900,7 +14948,7 @@ $('libList').addEventListener('click', async (ev) => {
 });
 $('libHead').addEventListener('click', async (ev) => {
   const bk = ev.target.closest('[data-back]'), ac = ev.target.closest('[data-act]'), sb0 = ev.target.closest('[data-sub]'); if (!bk && !ac && !sb0) return;
-  if (bk) { libBack(); return; }
+  if (bk) { if (pcOn()) pcBack(); else libBack(); return; }
   const sb = ev.target.closest('[data-sub]');
   if (sb && libOpen && libOpen.type === 'artist') { libOpen.sub = sb.dataset.sub; renderLib(); return; }
   const a = ac.dataset.act, all = tracksOfOpen(), o = libOpen;
@@ -14919,7 +14967,7 @@ $('libHead').addEventListener('click', async (ev) => {
 // the library folds away (remembered): a long list need not sit between the player and the settings
 $('libDet').open = !S.libClosed;
 $('libDet').addEventListener('toggle', () => { if (document.body.classList.contains('pm') || !!S.libClosed === !$('libDet').open) return; S.libClosed = !$('libDet').open; save(); });
-$('libTabs').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-tab]'); if (!b) return; libTab = b.dataset.tab; libOpen = null; libStack = []; libPos = []; shown = 200; renderLib(); });
+$('libTabs').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-tab]'); if (!b) return; libTab = b.dataset.tab; libOpen = null; libStack = []; libPos = []; shown = 200; renderLib(); pcAtTop(); });
 $('libBack').onclick = () => { if (nvOn() && history.state && history.state.lib) history.back(); else libBack(); };
 $('libMore').onclick = () => { shown += 200; renderLib(); };
 for (const id of ['libQ', 'libFolder', 'libSort']) $(id).addEventListener(id === 'libQ' ? 'input' : 'change', () => { shown = 200; renderLib(); });
@@ -15562,7 +15610,7 @@ const nvPlaceOf = (e, t) => (!nvOn() ? t : nvPlace(e));   // the names of the pl
 const findTab = (e) => FIND_TABS.find((t) => e.closest(t[0])) || null;
 let findList = [], findWait = null;
 function findBuild() {
-  const out = [], seen = new Map(), notShown = (e) => { for (let x = e; x && x !== document.body; x = x.parentElement) if (x.hidden && x.id !== 'npCfgBox' && x.id !== 'np') return x; return null; };
+  const out = [], seen = new Map(), notShown = (e) => { for (let x = e; x && x !== document.body; x = x.parentElement) if ((x.hidden && x.id !== 'npCfgBox' && x.id !== 'np') || (pcOn() && x.matches('.sw') && x.querySelector('.pcNo'))) return x; return null; };
   const add = (el, title, desc, words) => {
     title = title.replace(/\s+/g, ' ').trim(); if (!title || !el) return null;
     const sec = el.closest('section') || el, h = findTxt(sec.querySelector('h2, details > summary')), key = (sec.id || h) + '|' + title; if (seen.has(key)) return seen.get(key);
@@ -15665,7 +15713,8 @@ function findShow() {
     });
   };
   if (!q) { lab('よくある質問 (押すと答えが出ます)'); home(); return; }
-  const r = findRun(q);
+  const r = findRun(q), sg = pcOn() ? lib.filter((m) => qOk(m, q.toLowerCase())).length : 0;
+  if (sg) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn findSong'; b.textContent = `♪ 「${q}」を曲の一覧でさがす (${sg} 曲)`; b.onclick = async () => { await findClose(); pcCapShow(false); if (libOpen) { libOpen = null; libStack = []; libPos = []; } libTab = 'songs'; $('libQ').value = q; shown = 200; renderLib(); pcAtTop(); $('colL').scrollTop = 0; $('libQ').focus(); }; box.append(b); }
   if (!r.length) { lab(`「${q}」に合う設定は見つかりませんでした。短い言葉にするか、下から選んでください。`); home(); return; }
   lab(`${r.length}${r.length === 40 ? ' 件以上' : ' 件'}`);
   for (const it of r) {
@@ -16201,7 +16250,7 @@ $('segDry').onclick = () => { if (S.lockFx) return; S.bypass = true; syncUi(); p
 $('segFx').onclick = () => { S.bypass = false; syncUi(); pushParams(); };
 $('geom').onchange = () => { S.geom = $('geom').value; fillGeom(); S.dist = parseFloat($('dist').value); syncUi(); save(); pushParams(); };
 $('dist').onchange = () => { S.dist = parseFloat($('dist').value); syncUi(); save(); pushParams(); };
-$('reset').onclick = () => { const geom = S.geom, md = S.mode; S = JSON.parse(JSON.stringify(DEFAULTS)); S.mode = md; if (TABLE.geoms[geom]) S.geom = geom; syncUi(); renderEx(); renderFx(); allOffUi(); updateStatus(); save(); pushParams(); };
+$('reset').onclick = () => { const geom = S.geom, md = S.mode, vol = S.vol; S = JSON.parse(JSON.stringify(DEFAULTS)); S.mode = md; if (vol !== undefined) S.vol = vol; if (TABLE.geoms[geom]) S.geom = geom; syncUi(); renderEx(); renderFx(); allOffUi(); updateStatus(); save(); pushParams(); };
 
 // ---- taps.json from the PC -----------------------------------------------------------------------------------------
 function tapsNote() {
@@ -16930,7 +16979,7 @@ $('pcFile').onchange = async (ev) => {
 // Kept under LS + '-presets', so the settings file takes them along. The HRTF file and the head size are the listener's
 // own and stay shared; what belongs to this screen or this device (layout, PC devices, upsampling) is never switched.
 const LS_PRESETS = LS + '-presets';
-const PRESET_SKIP = new Set(['nv', 'pcUi', 'easyUi', 'menuRail', 'sleepWhole', 'nextGroup', 'swipe', 'anc_on', 'anc_db', 'anc_hz', 'loud_on', 'loud_db', 'playerMode', 'pmFx', 'pmPre', 'gapless', 'aheadOn', 'expFmt', 'shufNoRepeat', 'prevRestartSec', 'resumePos', 'bgPlay', 'themeBg', 'allOff', 'libClosed', 'easyClosed', 'lockFx', 'bypass', 'upsample', 'outBuf', 'pc_in', 'pc_out', 'protoOk', 'room_rt',
+const PRESET_SKIP = new Set(['nv', 'vol', 'pcUi', 'easyUi', 'menuRail', 'sleepWhole', 'nextGroup', 'swipe', 'anc_on', 'anc_db', 'anc_hz', 'loud_on', 'loud_db', 'playerMode', 'pmFx', 'pmPre', 'gapless', 'aheadOn', 'expFmt', 'shufNoRepeat', 'prevRestartSec', 'resumePos', 'bgPlay', 'themeBg', 'allOff', 'libClosed', 'easyClosed', 'lockFx', 'bypass', 'upsample', 'outBuf', 'pc_in', 'pc_out', 'protoOk', 'room_rt',
   'cer15', 'roomPc4', 'hrName', 'head_a', 'headOn', '_hrEars']);
 let presets = { active: '', items: [] };
 try { const p = JSON.parse(localStorage.getItem(LS_PRESETS) || 'null'); if (p && Array.isArray(p.items)) presets = { active: p.active || '', items: p.items.filter((x) => x && x.id && x.s) }; } catch (e) { /* none */ }
@@ -17168,68 +17217,153 @@ nvShow(); setInterval(nvUi, 400);
 const PC_MQ = window.matchMedia('(min-width: 1000px)');
 const PC_TABS = [['space', '空間', ['modeSec', 'spaceSec', 'tipSec', 'cmpSec', 'bauerSec', 'scopeSec']], ['fx', 'エフェクト', ['fxSec']], ['eq', 'EQ・HRTF・出力', ['postSec', 'headSec', 'outSec', 'foot']], ['pre', 'プリセット', ['presetSec']], ['set', '設定', ['playCfgSec', 'colorSec', 'expSec', 'advSec', 'foot', 'copy']]];
 let pcTab = 'space', pcOff = null; const pcY = {};
+let pcDeps = [], pcIdxK = '';                      // 右: settings that do nothing while their switch is off (or no file is read) stay folded
+const PC_IDX = { modeSec: 'モード', spaceSec: '調整', tipSec: '耳・ヘッドホン', bauerSec: 'クロスフィード', postSec: 'EQ', hrHead: 'HRTF', headSec: '頭の大きさ', outSec: '出力', playCfgSec: '再生', colorSec: '背景の色', expSec: '書き出し', advSec: '詳細設定' };
+function pcIdx() {                                 // the short row under the headings: straight to a part (only where the page is long)
+  const box = $('pcIdx'), r = $('colR'); if (!box) return;
+  const it = [...r.querySelectorAll(':scope > .pcShow')].sort((a, b) => a.offsetTop - b.offsetTop).flatMap((x) => (x.id === 'postSec' ? [x, $('hrHead')] : [x])).filter((x) => PC_IDX[x.id]), long = it.length > 1 && r.scrollHeight > r.clientHeight * 1.15;
+  const k = long ? it.map((x) => x.id).join() : ''; if (k === pcIdxK) return; pcIdxK = k; box.hidden = !long;
+  box.replaceChildren(...(long ? it : []).map((x) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = PC_IDX[x.id]; b.onclick = () => { r.scrollTop += x.getBoundingClientRect().top - r.getBoundingClientRect().top - 10; }; return b; }));
+}
+function pcFold() {
+  let ch = false; for (const d of pcDeps) { const on = d.on(), show = on || d.open; if (d.was === show && d.wasOn === on) continue; ch = ch || d.was !== show; d.was = show; d.wasOn = on; for (const e of d.els) e.classList.toggle('pcHide', !show); if (d.btn) { d.btn.hidden = on; d.btn.textContent = d.open ? '細かい設定をしまう' : '細かい設定を見る'; } }
+  if (ch) window.dispatchEvent(new Event('resize')); return ch;   // (the drawings take the width they have now)
+}
+function pcTrim() {                                // long explanations: two lines, the rest on request
+  for (const e of $('colR').querySelectorAll('.pcShow .hint, .pcShow .sw .t > span')) {
+    if (!e.offsetParent || e.closest('.chk, details, #foot') || e.querySelector('.hint, button, input')) continue; const t = e.textContent; if (e._pcT === t) continue;
+    if (e._pcB) { e._pcB.remove(); e._pcB = null; } e.classList.remove('pcClamp'); e._pcT = t; if (e.offsetHeight < parseFloat(getComputedStyle(e).lineHeight) * 3.6) continue;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'pcMoreT'; b.textContent = '続きを読む'; e.classList.add('pcClamp'); e._pcB = b; e.after(b); b.onclick = () => { b.textContent = e.classList.toggle('pcClamp') ? '続きを読む' : '短くする'; };
+  }
+}
+function pcTidy() { if (!pcOn()) return; pcFold(); pcTrim(); pcIdx(); }
 function pcShowTab(id, keep) {                     // 右: one group of settings at a time, where it was left
   const r = $('colR'); if (!keep) pcY[pcTab] = r.scrollTop; pcTab = id; const t = PC_TABS.find((x) => x[0] === id);
   for (const x of r.children) x.classList.toggle('pcShow', t[2].includes(x.id));
-  for (const b of $('pcTabs').children) b.setAttribute('aria-current', String(b.dataset.t === id));
-  if (id === 'set') playCfgUi(); r.scrollTop = pcY[id] || 0; window.dispatchEvent(new Event('resize')); pcUi();   // (the drawings take the width they have now)
+  for (const b of $('pcTabs').querySelectorAll('[data-t]')) b.setAttribute('aria-current', String(b.dataset.t === id));
+  if (id === 'set') playCfgUi(); pcTidy(); r.scrollTop = pcY[id] || 0; window.dispatchEvent(new Event('resize')); pcUi();   // (the drawings take the width they have now)
 }
-function pcCapShow(on) { document.body.classList.toggle('pcCap', on); $('colL').scrollTop = 0; pcSide(); }
+function pcCapShow(on) { if (document.body.classList.contains('pcCap') === !!on) return; document.body.classList.toggle('pcCap', on); $('colL').scrollTop = 0; pcSide(); }
 function pcSide() {                                // 左: which one is open now, and the user's own lists
   if (!pcOn()) return; const cap = document.body.classList.contains('pcCap'), o = libOpen, own = playlists.slice().sort((a, b) => nat.compare(a.name, b.name));
   const it = [['fav', 'fav', '★ お気に入り'], ['recent', 'recent', '最近再生した曲'], ['often', 'often', 'よく再生する曲'], ...own.map((p) => ['list', p.id, p.name])], root = libStack[0] || o;
   const isOn = (x) => !cap && !!root && root.type === x[0] && root.key === x[1]; $('pcNav').classList.toggle('inList', it.some(isOn));
   $('pcLists').replaceChildren(...it.map((x) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = b.title = x[2]; b.setAttribute('aria-current', String(isOn(x)));
-    b.onclick = () => { document.body.classList.remove('pcCap'); libTab = 'lists'; libOpen = null; libStack = []; libPos = []; openView(x[0], x[1]); }; return b; }));
-  $('pcCapB').hidden = $('capSec').hidden && $('pcSec').hidden; $('pcCapB').setAttribute('aria-current', String(cap));
+    b.onclick = () => { document.body.classList.remove('pcCap'); libTab = 'lists'; libOpen = null; libStack = []; libPos = []; pcAtTop(); openView(x[0], x[1]); }; return b; }));
+  $('pcCapH').hidden = $('pcCapB').hidden = $('capSec').hidden && $('pcSec').hidden; $('pcCapB').setAttribute('aria-current', String(cap));
 }
 function pcUi() {                                  // 下と右の見出し: what is set now
   if (!pcOn()) return; const raw = modeNow() === 'raw', w = S.allOff ? '一括オフ中' : (MODES[S.mode] || { name: S.mode }).name.replace(/\s*\(試験中\)/, ''), b = $('pcMode');
   if (b.dataset.k !== w) { b.dataset.k = w; b.innerHTML = '空間: <b></b>'; b.querySelector('b').textContent = w; b.title = '空間モードを選ぶ'; }
   $('pcRaw').setAttribute('aria-pressed', String(raw)); const lit = { fx: !S.allOff && fxActive().length > 0, eq: $('eqOn').getAttribute('aria-pressed') === 'true' || !!(HR && S.hrOn), pre: !!S.allOff };
-  for (const t of $('pcTabs').children) t.classList.toggle('lit', !!lit[t.dataset.t]); tipUi();
+  for (const t of $('pcTabs').querySelectorAll('[data-t]')) t.classList.toggle('lit', !!lit[t.dataset.t]); tipUi();
+  { const wd = S.allOff ? '' : nvWord(S.mode), ex = raw || S.allOff ? [] : fxActive().map((x) => (x[0] === '真空' ? '真空管' : x[0])), nm = raw ? '原音' : S.allOff ? '一括オフ中 (空間なし)' : w; if (!raw && lit.eq) ex.unshift([$('eqOn').getAttribute('aria-pressed') === 'true' && 'EQ', HR && S.hrOn && 'HRTF'].filter(Boolean).join('・'));
+    const t = nm + '|' + (raw ? '' : wd || '') + '|' + ex.join('・'), e = $('pcNowM'); if (e.dataset.k !== t) { e.dataset.k = t; e.innerHTML = '<span>いま鳴らす音</span><b></b><small></small>'; e.children[1].textContent = nm; e.children[2].textContent = [raw ? '加工なし' : wd, ex.length ? '＋ ' + ex.join('・') : ''].filter(Boolean).join('　'); if (pcOn()) pcTrim(); } }
+  $('shuf').title = `シャッフル: ${shuffleOn ? '入' : '切'}`; $('rep').title = `くり返し: ${['切', '全曲', '1曲'][repeatMode]} (押すたびに 切 → 全曲 → 1曲)`; $('libFolder').classList.toggle('on', !!$('libFolder').value); $('status').classList.toggle('idle', $('status').textContent === '未起動');
+  if (pcFold()) { pcTrim(); pcIdx(); } pcHereUi();
+}
+function pcHereUi() {                              // 「再生中の曲へ」: only while the playing song is in this list but out of sight
+  const b = $('pcHere'), q = queue[cur], L = $('colL'); if (!b) return; let show = false;
+  if (q && q.id !== undefined && !$('libSec').hidden && !document.body.classList.contains('pcCap')) { const i = shownList.findIndex((m) => m.id === q.id); if (i >= 0) { const e = $('libList').querySelector('.tr.now'); if (!e) show = i >= shown; else { const a = e.getBoundingClientRect(), c = L.getBoundingClientRect(); show = a.bottom < c.top + 70 || a.top > c.bottom - 8; } } }
+  b.hidden = !show;
+}
+function pcHereGo() {
+  const q = queue[cur], i = q ? shownList.findIndex((m) => m.id === q.id) : -1; if (i < 0) return; if (i >= shown) { shown = Math.ceil((i + 50) / 200) * 200; renderLib(); }
+  const e = $('libList').querySelector('.tr.now'), L = $('colL'); if (e) L.scrollTop += e.getBoundingClientRect().top - L.getBoundingClientRect().top - L.clientHeight / 2 + 20; pcHereUi();
+}
+let pcToastT = 0;
+function pcToast(t) { const e = $('pcToast'); if (!e) return; e.textContent = t; e.hidden = false; clearTimeout(pcToastT); pcToastT = setTimeout(() => { e.hidden = true; }, 4000); }
+// 戻る (ブラウザーの「戻る」・マウスの戻るボタン・Alt + ←): an opened album closes; at the top the app stays once, with a word
+let pcFwd = false; const pcDeep = () => (libOpen ? libStack.length + 2 : 1), pcHist = (f, n) => { try { history[f]({ pc: n }, '', location.href); } catch (e) { /* ignore */ } };
+function pcArm() { if (pcOn() && !history.state) pcHist('pushState', 1); }
+function pcPush() { pcArm(); pcHist('pushState', pcDeep()); }
+function pcAtTop() { if (pcOn() && history.state && history.state.pc > 1) pcHist('replaceState', 1); }
+function pcBack() { if (libOpen && history.state && history.state.pc === pcDeep()) history.back(); else libBack(); }
+for (const t of ['pointerdown', 'keydown']) window.addEventListener(t, pcArm, true);
+window.addEventListener('popstate', () => {
+  if (!pcOn()) return; if (pcFwd) { pcFwd = false; return; } const st = history.state;
+  if (!$('sheet').hidden && (!st || st.pc)) { closeSheet(); pcFwd = true; try { history.forward(); } catch (e) { pcFwd = false; } return; }
+  if (!st) { if (document.body.classList.contains('pcCap') && lib.length) pcCapShow(false); else pcToast('もう一度「戻る」を押すと、ExoSpace を閉じます'); }
+  else if (st.pc) while (libOpen && pcDeep() > st.pc) libBack();
+});
+// 放り込む: files or folders dropped anywhere on the window (without this the browser would leave the app and open the file)
+{ let own = false, veil = null; const files = (ev) => !own && ev.dataTransfer && [...ev.dataTransfer.types].includes('Files');
+  const show = (on) => { if (on && !veil) { veil = document.createElement('div'); veil.className = 'dropVeil'; veil.innerHTML = '<div><b>ここに放すと曲が入ります</b><span>音楽ファイル・フォルダー</span></div>'; document.body.append(veil); } else if (!on && veil) { veil.remove(); veil = null; } };
+  document.addEventListener('dragstart', () => { own = true; }); document.addEventListener('dragend', () => { own = false; });
+  window.addEventListener('dragover', (ev) => { if (!files(ev)) return; ev.preventDefault(); ev.dataTransfer.dropEffect = 'copy'; show(true); });
+  window.addEventListener('dragleave', (ev) => { if (!ev.relatedTarget) show(false); });
+  window.addEventListener('drop', (ev) => { if (!files(ev)) return; ev.preventDefault(); show(false); dropIn(ev.dataTransfer).catch((e) => libMsg('読み込めませんでした (' + e.message + ')')); }); }
+async function dropIn(dt) {
+  const it = [...dt.items].filter((x) => x.kind === 'file'), en = it.map((x) => (x.webkitGetAsEntry ? x.webkitGetAsEntry() : null)), fl = it.map((x) => x.getAsFile());   // (all of it is asked for before the first wait: afterwards the list is empty)
+  const hs = await Promise.all(it.map((x, i) => (en[i] && en[i].isDirectory && Ref.canHandle && x.getAsFileSystemHandle ? x.getAsFileSystemHandle().catch(() => null) : null)));
+  if (pcOn()) { pcCapShow(false); $('colL').scrollTop = 0; } if (importing) { libMsg('いま曲を取り込んでいます。終わってから、もう一度放り込んでください。'); return; }
+  const dirs = en.map((e, i) => (e && e.isDirectory ? [e, hs[i]] : null)).filter(Boolean), one = fl.filter((f, i) => f && !(en[i] && en[i].isDirectory));
+  if (one.length) await importFiles(one, false); if (!dirs.length) return;
+  const read = async () => { const out = [], walk = async (d) => { const rd = d.createReader(); for (;;) { const es = await new Promise((ok, no) => rd.readEntries(ok, no)); if (!es.length) break; for (const e of es) { if (e.isDirectory) await walk(e); else if (AUDIO_RE.test(e.name)) { const f = await new Promise((ok, no) => e.file(ok, no)); Object.defineProperty(f, 'webkitRelativePath', { value: e.fullPath.replace(/^\//, '') }); out.push(f); } } } }; for (const [d] of dirs) await walk(d); return out; };
+  const copy = async () => { libMsg('フォルダーの中を見ています…'); await importFiles(await read(), true); };
+  const ref = async () => { for (const [, h] of dirs) { const r = await refRootFor(h); Ref.perm.set(r.id, 'granted'); await refScan(r, h); } };
+  if (!dirs.every((d) => d[1])) { await copy(); return; }
+  sheet(`フォルダー「${dirs.map((d) => d[0].name).join('」「')}」の入れ方`, '', [['元の場所のまま読む (容量をほとんど使わない)', ref], ['ブラウザーの中にコピーする (元のファイルを動かしても鳴る)', copy]]);
 }
 function pcFor(el) {                               // さがす: opens the place of a setting
   if (el.id === 'pmAdd' || (el.closest('#libImport') && !$('libSec').classList.contains('is-empty'))) el = $('pcAdd');
   if (el.closest('#np') && !el.closest('#npCfgBox')) { npOpen(); return el; } if (!$('np').hidden) npClose();
   if (el.closest('#capSec, #pcSec')) pcCapShow(true); else if (el.closest('#libSec')) pcCapShow(false);
+  if (el.matches('.pcDup')) el = el.nextElementSibling;
+  for (const d of pcDeps) if (!d.open && d.els.some((e) => e.contains(el))) { d.open = true; pcFold(); }
   const x = el.closest('#colR > *'), t = x && PC_TABS.find((q) => q[2].includes(x.id)); if (t && t[0] !== pcTab) pcShowTab(t[0]); return el;
 }
 function pcKeys() {
   const d = document.createElement('div'); d.className = 'pcKeyT';
-  for (const [k, t] of [['Space', '再生・一時停止'], ['← →', '5 秒戻る・進む'], ['Shift + ← →', '前の曲・次の曲'], ['O', '原音と ExoSpace を切り替える'], ['1 〜 5', '右の見出し (空間・エフェクト…)'], ['Ctrl + F', '曲をさがす'], ['Ctrl + K', '設定をさがす'], ['Esc', '閉じる']]) { const a = document.createElement('kbd'), b = document.createElement('span'); a.textContent = k; b.textContent = t; d.append(a, b); }
+  for (const [k, t] of [['Space', '再生・一時停止'], ['← →', '5 秒戻る・進む'], ['Shift + ← →', '前の曲・次の曲'], ['Shift + ↑ ↓', '音量'], ['M', '音を消す・戻す'], ['O', '原音と ExoSpace を切り替える'], ['1 〜 5', '右の見出し (空間・エフェクト…)'], ['Ctrl + F', '曲をさがす'], ['Ctrl + K', '設定をさがす'], ['Alt + ←', '前に見ていた一覧へ戻る'], ['Esc', '閉じる']]) { const a = document.createElement('kbd'), b = document.createElement('span'); a.textContent = k; b.textContent = t; d.append(a, b); }
   sheet('キー操作', '文字を入力しているあいだは働きません。Mac では Ctrl の代わりに ⌘ を使います。', [d]);
 }
 function pcBuild() {
   const app = document.querySelector('.app'), homes = [], mk = (tag, id, html) => { const e = document.createElement(tag); if (id) e.id = id; if (html) e.innerHTML = html; return e; };
   const move = (el, put) => { const c = document.createComment(''); el.before(c); homes.push([el, c]); put(el); };
   document.body.classList.add('pc'); $('libDet').open = true;
-  const nav = mk('nav', 'pcNav', '<h2>ライブラリ</h2><h2>よく聴く・リスト</h2><div id="pcLists"></div><button type="button" id="pcCapB" style="margin-top:14px">タブ・PCの音</button><div class="end"><button type="button">再生中の画面</button><button type="button">キー操作</button><button type="button">前の画面に戻す</button></div>');
+  const nav = mk('nav', 'pcNav', '<h2>ライブラリ</h2><h2>よく聴く・リスト</h2><div id="pcLists"></div><h2 id="pcCapH">YouTube・ほかの音</h2><button type="button" id="pcCapB">タブ・PCの音</button><div class="end"><button type="button">再生中の画面</button><button type="button">キー操作</button><button type="button">前の画面に戻す</button></div>');
   nav.setAttribute('aria-label', '曲の探し方'); move($('libTabs'), (e) => nav.firstChild.after(e));
   const [e1, e2, e3] = nav.querySelectorAll('.end button'); e1.onclick = npOpen; e2.onclick = pcKeys; e3.onclick = () => pcSet(false);
-  const tabs = mk('nav', 'pcTabs'); tabs.setAttribute('aria-label', '音の設定'); PC_TABS.forEach((t, i) => { const b = mk('button'); b.type = 'button'; b.dataset.t = t[0]; b.textContent = t[1]; b.title = 'キー ' + (i + 1); b.onclick = () => pcShowTab(t[0]); tabs.append(b); });
+  const tabs = mk('nav', 'pcTabs'); tabs.setAttribute('aria-label', '音の設定'); PC_TABS.forEach((t, i) => { const b = mk('button'); b.type = 'button'; b.dataset.t = t[0]; b.textContent = t[1]; b.title = 'キー ' + (i + 1); b.onclick = () => pcShowTab(t[0]); tabs.append(b); }); { const x = mk('div', 'pcIdx'); x.hidden = true; x.setAttribute('role', 'group'); x.setAttribute('aria-label', 'この見出しの中'); tabs.append(x); }
   const tools = mk('div', 'pcTools'), add = mk('button', 'pcAdd'); add.type = 'button'; add.className = 'btn'; add.textContent = '＋ 曲を追加'; add.onclick = () => $('pmAdd').onclick();
   $('libDet').querySelector('summary').after(tools); move($('libQ'), (e) => tools.append(e)); move($('libSongOpts'), (e) => tools.append(e)); tools.append(add);
   move($('capSec'), (e) => $('colL').append(e)); move($('pcSec'), (e) => $('colL').append(e));
-  const pl = document.querySelector('section.player'), now = mk('div', 'pcNow', '<button type="button" class="btn" id="pcMode"></button><button type="button" class="btn" id="pcRaw" aria-pressed="false" title="原音と聴き比べる (キー O)">原音</button>');
-  move(pl, (e) => app.append(e)); pl.append(now); app.append(nav, tabs);
+  const pl = document.querySelector('section.player'), now = mk('div', 'pcNow', '<button type="button" class="btn" id="pcMode"></button><button type="button" class="btn" id="pcRaw" aria-pressed="false" title="原音と聴き比べる (キー O)">原音</button>'), vol = mk('div', 'pcVolBox', `<button type="button" id="pcMute" aria-pressed="false" aria-label="音を消す"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4 9.5v5h3.5L12 19V5L7.5 9.5z"/><path class="w" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/><path class="x" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M16 9.500l5 5M21 9.500l-5 5"/></svg></button><input type="range" id="pcVol" min="0" max="100" step="1" aria-label="音量">`);
+  // はじめて開いたとき (曲がまだない): what to do first, one button larger than the others
+  const can = Ref.canHandle, hello = mk('div', 'pcHello', `<h2>聴きたい曲を入れてください</h2><p>音楽ファイルやフォルダーを、この画面に<b>そのまま放り込む</b>と入ります。下のボタンからも選べます。</p><button type="button" class="big"><b>フォルダーを選ぶ</b><span>${can ? '元の場所のまま読みます。容量はほとんど使いません' : '曲をブラウザーの中にコピーします'}</span></button><div class="row"><button type="button" class="btn">${can ? 'コピーして入れる' : '元の場所のまま読む'}</button><button type="button" class="btn">曲を1つずつ選ぶ</button><button type="button" class="btn">デモ音で試す</button></div><p class="sub" id="pcHelloCap">YouTube などの音も鳴らせます。<button type="button">タブ・PCの音を開く</button></p>`), hb = hello.querySelectorAll('button');
+  hb[0].onclick = () => (can ? $('refDir') : $('addDir')).click(); hb[1].onclick = () => (can ? $('addDir') : $('refDir')).click(); hb[2].onclick = () => $('addFiles').click(); hb[3].onclick = () => $('demo').click(); hb[4].onclick = () => pcCapShow(true); $('libImport').before(hello);
+  const nowM = mk('div', 'pcNowM'); nowM.setAttribute('role', 'status'); $('modeQuick').before(nowM); const ml = $('mode').closest('.ctl').querySelector('label'), ml0 = ml.textContent; ml.textContent = 'ほかのモードも選ぶ';
+  const r3 = mk('button'); r3.type = 'button'; r3.dataset.mode = 'room3'; r3.innerHTML = '<span>横に広げる<small>ROOM 3・試験中</small></span>'; r3.onclick = () => modePick('room3'); r3.setAttribute('aria-pressed', String(modeNow() === 'room3')); $('modeQuick').querySelector('[data-mode=room2]').after(r3);
+  const here = mk('button', 'pcHere'); here.type = 'button'; here.hidden = true; here.textContent = '♪ 再生中の曲へ'; here.onclick = pcHereGo; const toast = mk('div', 'pcToast'); toast.setAttribute('role', 'status'); toast.hidden = true;
+  { // 切ってあるあいだは畳む: the parts of each effect, and what needs a file
+    const until = (e, stop) => { const o = []; for (let n = e.nextElementSibling; n && !(stop && n.matches(stop)); n = n.nextElementSibling) o.push(n); return o; }, on = (id) => () => $(id).getAttribute('aria-pressed') === 'true', up = (id, q = '.ctl') => $(id).closest(q);
+    pcDeps = ['tuOn', 'exOn', 'snOn', 'isoOn'].map((id) => { const sw = $(id).closest('.sw'), els = until(sw, '.fxSub'), btn = mk('button'); btn.type = 'button'; btn.className = 'pcMoreT pcOpenD'; const d = { on: on(id), els, btn, open: false }; sw.after(btn); { const h = sw.previousElementSibling; if (h && h.matches('.fxSub') && h.textContent.startsWith(sw.querySelector('b').textContent)) h.classList.add('pcDup'); } btn.onclick = () => { d.open = !d.open; pcTidy(); }; return d; });
+    pcDeps.push({ on: () => !!EQ || on('eqOn')(), open: false, els: [up('eqEngine'), $('eqCv'), $('eqFlt'), $('eqClear'), up('eqPre', '.chk'), $('postSec').querySelector('.chk')] }, { on: () => !!HR, open: false, els: [$('hrClear'), up('hrSave', '.row'), $('hrXferMsg'), $('hrCv'), $('hrCv').nextElementSibling, $('hrAmtBox'), up('hrMode'), $('hrModeHint'), up('hrSync', '.chk')] });
+    for (const e of [$('postSec').querySelector('h2'), ...until($('postSec').querySelector('h2'))]) e.classList.add('pcOrd', e === $('postSec').querySelector('.chk') ? 'o2' : (e.id === 'hrHead' || $('hrHead').compareDocumentPosition(e) & 4) ? 'o3' : 'o1');
+  }
+  move(pl, (e) => app.append(e)); pl.append(now, vol); app.append(nav, tabs, toast); $('colL').append(here);
+  $('pcVol').oninput = () => volSet(+$('pcVol').value); $('pcMute').onclick = () => volSet(volPct() || 50, !volMute && volPct() > 0); vol.addEventListener('wheel', (ev) => { ev.preventDefault(); volSet(volPct() + (ev.deltaY < 0 ? 4 : -4)); }, { passive: false });
+  const tidy = () => setTimeout(pcTidy, 0), colR = $('colR'); colR.addEventListener('click', tidy); window.addEventListener('resize', pcIdx);
   $('pcMode').onclick = () => { pcY.space = 0; pcShowTab('space'); $('colR').scrollTop = 0; }; $('pcRaw').onclick = pcRawTurn; $('pcCapB').onclick = () => pcCapShow(true);
   const back = () => pcCapShow(false), h1 = app.querySelector('h1'), h0 = h1.textContent, kb = mk('kbd'); $('libTabs').addEventListener('click', back); h1.textContent = 'ExoSpace'; kb.textContent = /Mac/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'; $('findBar').append(kb);
   window.exoCols.restore(); pcShowTab(pcTab, true); renderLib(); if (PC_LAUNCH || EXT) pcCapShow(true); const tm = setInterval(pcUi, 400);
   return () => {                                   // back to where everything was (a part already moved by the narrow layout stays there)
     clearInterval(tm); $('libTabs').removeEventListener('click', back); for (const [el, c] of homes.reverse()) { if (c.isConnected) c.replaceWith(el); else c.remove(); }
-    for (const e of [nav, tabs, tools, now, kb]) e.remove(); h1.textContent = h0; for (const x of document.querySelectorAll('.pcShow')) x.classList.remove('pcShow'); document.body.classList.remove('pc', 'pcCap'); app.style.removeProperty('--pcR');
+    for (const e of [nav, tabs, tools, now, vol, hello, nowM, r3, here, toast, kb, ...document.querySelectorAll('.pcMoreT')]) e.remove(); h1.textContent = h0; ml.textContent = ml0; colR.removeEventListener('click', tidy); window.removeEventListener('resize', pcIdx); pcDeps = []; pcIdxK = '';
+    for (const e of document.querySelectorAll('.pcHide, .pcClamp, .pcOrd, .pcDup')) { e.classList.remove('pcDup', 'pcHide', 'pcClamp', 'pcOrd', 'o1', 'o2', 'o3'); } for (const e of app.querySelectorAll('.hint, .sw .t > span')) { delete e._pcT; delete e._pcB; } for (const id of ['shuf']) $(id).removeAttribute('title'); $('rep').title = '押すたびに 切 → 全曲 → 1曲 と切り替わります'; for (const x of document.querySelectorAll('.pcShow')) x.classList.remove('pcShow'); document.body.classList.remove('pc', 'pcCap'); app.style.removeProperty('--pcR');
     if (app.classList.contains('two')) { window.exoCols.relay(); window.exoCols.restore(); } renderLib(); window.dispatchEvent(new Event('resize')); window.dispatchEvent(new Event('exo-layout'));
   };
 }
 function pcRawTurn() { if (modeNow() === 'raw') { S.bypass = false; syncUi(); pushParams(); } else modePick('raw'); pcUi(); }
-function pcLay() { const on = S.pcUi !== false && PC_MQ.matches; if (on && !pcOff) pcOff = pcBuild(); else if (!on && pcOff) { const f = pcOff; pcOff = null; f(); } pcOldUi(); }
+function pcLay() { const on = S.pcUi !== false && PC_MQ.matches; if (on && !pcOff) pcOff = pcBuild(); else if (!on && pcOff) { const f = pcOff; pcOff = null; f(); } pcOldUi(); volUi(); }
 function pcSet(on) { S.pcUi = !!on; save(); pcLay(); window.scrollTo(0, 0); }
 function pcOldUi() {                               // on the earlier screen: the way to the new one, beside the search
   let b = $('pcNewB'); if (!b) { b = document.createElement('button'); b.type = 'button'; b.id = 'pcNewB'; b.className = 'applink'; b.textContent = '新しい画面にする'; b.onclick = () => pcSet(true); document.querySelector('.hdr-r').prepend(b); }
   b.hidden = !(S.pcUi === false && PC_MQ.matches);
 }
 PC_MQ.addEventListener ? PC_MQ.addEventListener('change', pcLay) : PC_MQ.addListener(pcLay);
+$('volRow100').onclick = () => volSet(100);
 { let ate = false, byTab = false;                                 // キー操作: not while typing, not over a panel, and not in place of a button reached with Tab
   document.addEventListener('pointerdown', () => { byTab = false; }, true); document.addEventListener('keydown', (ev) => { if (ev.key === 'Tab') byTab = true; }, true);
   document.addEventListener('keyup', (ev) => { if (ev.key === ' ' && ate) { ate = false; ev.preventDefault(); } }, true);
@@ -17241,6 +17375,8 @@ PC_MQ.addEventListener ? PC_MQ.addEventListener('change', pcLay) : PC_MQ.addList
     if (mod || ev.altKey || is('textarea, select, input:not([type=range]):not([type=checkbox])')) return;
     if (k === ' ') { if (byTab && is('button, summary, a, input')) return; ev.preventDefault(); ate = true; if (!ev.repeat) toggle(); }
     else if ((k === 'arrowright' || k === 'arrowleft') && !is('input, [role=separator]')) { const d = k === 'arrowright' ? 1 : -1; ev.preventDefault(); if (ev.shiftKey) { if (!ev.repeat) $(d > 0 ? 'next' : 'prev').onclick(); } else if (audio.duration) audio.currentTime = Math.max(0, Math.min(audio.duration - 0.2, audio.currentTime + 5 * d)); }
+    else if ((k === 'arrowup' || k === 'arrowdown') && ev.shiftKey) { ev.preventDefault(); volSet(volPct() + (k === 'arrowup' ? 5 : -5)); }
+    else if (k === 'm' && !ev.repeat) $('pcMute').click();
     else if (k === 'o' && !ev.repeat) pcRawTurn();
     else if (!np && /^[1-5]$/.test(k)) pcShowTab(PC_TABS[k - 1][0]);
   }); }
