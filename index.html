@@ -600,12 +600,13 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   body.pc .pic.stack { margin-top: 7px; } body.pc .pic.stack::before { content: ""; position: absolute; left: 8%; right: 8%; top: -7px; height: 14px; border-radius: 8px 8px 0 0; background: color-mix(in srgb, var(--ink) 18%, transparent); }
   body.pc .pic.stack.none .in { background: color-mix(in srgb, var(--ink) 8%, var(--bg)); } body.pc .pic.stack.none .in::after { content: ""; width: 36%; aspect-ratio: 1; background: var(--muted); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 6.5A1.5 1.5 0 0 1 4.5 5h4.6l2 2.2h8.4A1.5 1.5 0 0 1 21 8.7v9.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 6.5A1.5 1.5 0 0 1 4.5 5h4.6l2 2.2h8.4A1.5 1.5 0 0 1 21 8.7v9.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z'/%3E%3C/svg%3E") center / contain no-repeat; }
   body.pc .acard .pic + b { margin-top: 9px; } body.pc .acard:hover .pic .in, body.pc .acard:hover img.art { filter: brightness(1.07); } body.pc .arCard { text-align: center; } body.pc .arCard .pic { padding: 0 5%; }
-  body.pc #colL .lib .tr.hasTh button.go { grid-template-columns: 40px minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; min-height: 56px; padding-block: 6px; }
-  body.pc .pic.th { width: 40px; } body.pc .pic.th .in { border-radius: 5px; } body.pc .pic.th.none .in { background: color-mix(in srgb, var(--ink) 8%, var(--bg)); color: var(--muted); font-size: 15px; font-weight: 400; }
+  body.pc #colL .lib .tr.hasTh button.go, body.pc .lib .lcols .g { grid-template-columns: 34px minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+  body.pc #colL .lib .tr.hasTh button.go { min-height: 46px; padding-block: 5px; } body.pc #colL .lib .tr.hasTh .ar { font-size: 14px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  @media (max-width: 1279px) { body.pc #colL .lib .tr.hasTh button.go, body.pc .lib .lcols .g { grid-template-columns: 34px minmax(0, 1.3fr) minmax(0, 1fr); } body.pc #colL .lib .tr.hasTh .ts, body.pc .lib .lcols .al { display: none; } }
+  body.pc .pic.th { width: 34px; } body.pc .pic.th .in { border-radius: 5px; } body.pc .pic.th.none .in { background: color-mix(in srgb, var(--ink) 8%, var(--bg)); color: var(--muted); font-size: 15px; font-weight: 400; }
   body.pc .lib .tr.hasTh:hover .pic.th .in::after, body.pc .lib .tr.now .pic.th .in::after { content: "▶"; position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, .5); color: #fff; font-size: 13px; }
   body.pc .lib .tr.now .pic.th .in::after { background: color-mix(in srgb, var(--wall) 78%, #000); }
-  body.pc #colL .lib .tr .tt .ar { display: block; margin-top: 1px; font-size: 13px; font-weight: 400; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  body.pc .lib .lcols { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; margin-top: 8px; border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 700; color: var(--muted); } body.pc .lib .lcols .g { display: grid; grid-template-columns: 40px minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; padding: 4px 8px 7px; } body.pc .lib .lcols .a { width: 72px; }
+  body.pc .lib .lcols { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; margin-top: 8px; border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 700; color: var(--muted); } body.pc .lib .lcols .g { display: grid; padding: 4px 8px 7px; } body.pc .lib .lcols .a { width: 72px; }
   body.pc .lib .fh.fhp { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; padding: 24px 8px 8px; } body.pc .lib .fh.fhp b { font-size: 17px; color: var(--ink); } body.pc .lib .fh.fhp span { font-size: 13px; font-weight: 500; } body.pc .lib .lcols + .fh.fhp { padding-top: 14px; }
   body.pc #colL .lhead .top { grid-template-columns: 136px minmax(0, 1fr); gap: 22px; align-items: end; margin-top: 4px; } body.pc #colL .lhead .top.noart { grid-template-columns: minmax(0, 1fr); } body.pc #colL .lhead .top .pic { width: 136px; } body.pc #colL .lhead .top .pic.stack { margin-top: 11px; }
   body.pc #colL .lhead .top b { font-size: 28px; line-height: 1.25; margin-bottom: 4px; } body.pc #colL .lhead .top span { font-size: 14px; } body.pc #libHead .row { gap: 8px; margin-top: 6px; } body.pc #libHead .row .btn { flex: 0 0 auto; padding-inline: 16px; }
@@ -14716,13 +14717,14 @@ function trackRow(m, i, opt) {                     // one song: tap to play from
   if (opt && opt.no && m.track) { const n = document.createElement('span'); n.className = 'no'; n.textContent = (m.disc > 1 ? m.disc + '-' : '') + m.track; tt.append(n); }
   tt.append(titleOf(m));
   const ts = document.createElement('span'); ts.className = 'ts'; ts.textContent = opt && opt.sub ? opt.sub(m) : subOf(m);
-  if (pcOn() && !(opt && opt.no)) {                // PC: the cover, the title over the artist, the album in its own column
-    row.classList.add('hasTh'); go.append(pcPic(m.art ? [m.art] : [], 'th', '♪'));
-    if (!(opt && opt.sub)) { if (m.artist) { const a = document.createElement('small'); a.className = 'ar'; a.textContent = m.artist; tt.append(a); } ts.textContent = m.album || (m.folder || '').split('/').pop(); }
+  let arEl = null;
+  if (pcOn() && !(opt && opt.no)) {                // PC: one line, as a table: cover · title · artist · album
+    row.classList.add('hasTh'); go.append(pcPic(m.art ? [m.art] : [], 'th', '♪')); arEl = document.createElement('span'); arEl.className = 'ar';
+    if (!(opt && opt.sub)) { arEl.textContent = m.artist || ''; ts.textContent = m.album || (m.folder || '').split('/').pop(); }
   }
   const rs = m.ref ? Ref.state(m) : '';   // (参照: not readable now; 'access' is not marked: the first ▶ asks once and the whole folder plays)
   if (rs && REF_ST[rs]) { row.classList.add('unav'); const st = document.createElement('span'); st.className = 'st'; st.textContent = REF_ST[rs] + ' · '; ts.prepend(st); }
-  go.append(tt, ts);
+  go.append(tt, ts); if (arEl) tt.after(arEl);
   const acts = document.createElement('span'); acts.className = 'acts';
   if (opt && opt.move) for (const [d, t] of [[-1, '↑'], [1, '↓']]) { const b = document.createElement('button'); b.className = 'mv'; b.dataset.mv = d; b.dataset.i = i; b.textContent = t; b.setAttribute('aria-label', titleOf(m) + (d < 0 ? ' を上へ' : ' を下へ')); acts.append(b); }
   const mo = document.createElement('button'); mo.className = 'del'; mo.dataset.menu = m.id; mo.dataset.i = i; mo.textContent = '⋯'; mo.setAttribute('aria-label', titleOf(m) + ' のメニュー');
@@ -14814,7 +14816,7 @@ function renderLib() {
   if (libTab === 'songs') {
     const v = visibleTracks(); shownList = v; if (!v.length) return none('見つかりませんでした。');
     let lastF = null; const so = $('libSort').value, pc = pcOn();
-    if (pc) { const h = document.createElement('div'); h.className = 'lcols'; h.setAttribute('aria-hidden', 'true'); h.innerHTML = '<span class="g"><span></span><span>タイトル</span><span>アルバム</span></span><span class="a"></span>'; frag.appendChild(h); }
+    if (pc) { const h = document.createElement('div'); h.className = 'lcols'; h.setAttribute('aria-hidden', 'true'); h.innerHTML = '<span class="g"><span></span><span>タイトル</span><span>アーティスト</span><span class="al">アルバム</span></span><span class="a"></span>'; frag.appendChild(h); }
     v.slice(0, shown).forEach((m, i) => {
       if (so === 'folder' && m.folder !== lastF) { lastF = m.folder; const h = document.createElement('div'); h.className = 'fh'; if (pc) { const p = m.folder.split('/'), b = document.createElement('b'), w = document.createElement('span'); b.textContent = p.pop(); w.textContent = p.join(' / '); h.classList.add('fhp'); h.append(b, w); } else h.textContent = m.folder; frag.appendChild(h); }
       frag.appendChild(trackRow(m, i));
