@@ -637,7 +637,8 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
 @media (min-width: 1000px) and (max-width: 1365px) { body.pc #pcTabs { gap: 0; } body.pc #pcTabs button { padding-inline: 5.5px; font-size: 14px; } }
 @media (min-width: 1000px) and (max-width: 1099px) { body.pc .hdr-r { gap: 6px; } body.pc .status { font-size: 12px; } body.pc .applink { padding: 4px 8px; font-size: 12px; } }
 @media (min-width: 1650px) { body.pc .player .row .btn[aria-pressed="true"] span { display: inline; } }
-@media (min-width: 1000px) and (max-height: 725px) { body.pc #pcNav { padding-block: 7px; } body.pc #pcNav button { min-height: 30px; padding-block: 3px; } body.pc #pcNav h2 { margin-top: 8px; } body.pc #pcNav #pcCapH { margin-top: 8px; } body.pc #pcNav .end { padding-top: 8px; } body.pc #pcNav .end button { min-height: 27px; } }
+@media (min-width: 1000px) and (max-height: 725px) { body.pc #pcNav { padding-block: 7px; } body.pc #pcNav button { min-height: 30px; padding-block: 3px; } body.pc #pcNav h2 { margin-top: 6px; } body.pc #pcNav #pcCapH { margin-top: 6px; } body.pc #pcNav .end { padding-top: 4px; } body.pc #pcNav .end button { min-height: 24px; padding-block: 1px; } }
+@media (min-width: 1000px) and (min-height: 726px) and (max-height: 800px) { body.pc #pcNav { padding-block: 10px; } body.pc #pcNav button { min-height: 32px; padding-block: 4px; } body.pc #pcNav .end button { min-height: 28px; padding-block: 2px; } }
 @media (min-width: 1000px) and (max-width: 1160px) { body.pc { --pcSide: 164px; } body.pc #pcTools #libQ { flex-basis: 120px; } body.pc #pcTools select { width: 108px; } }
 /* ---- かんたん画面 (S.easyUi、スマホ): 曲・聴く・音 の3つだけ。色は曲のジャケットから ---- */
 body.cx.nv { padding: 0 max(18px, env(safe-area-inset-right, 0px)) calc(100px + env(safe-area-inset-bottom, 0px)) max(18px, env(safe-area-inset-left, 0px)); transition: background .6s; font-size: 15px; }
@@ -15996,7 +15997,7 @@ function renderMode() {
     : ' ｜ この端末ではPC版の設定をまだ読み込んでいません (部屋の大きさ・壁・距離・EQ が初期値なので、PC版とは違う音です)。詳細設定 →「PC版の設定ファイルを選ぶ」で読み込めます。設定は端末・ブラウザごとに別々です。';
   $('spaceH').textContent = '空間 ' + M.name;
   $('scopeSec').hidden = !M.p11; $('p11ctl').hidden = !M.p11; $('p11more').hidden = !M.p11;
-  $('bauerSec').hidden = !!M.replace;
+  $('bauerSec').hidden = !!M.replace; if (pcOn()) setTimeout(pcIdx, 0);
   requestAnimationFrame(() => window.dispatchEvent(new Event('exo-layout')));
   $('spaceSec').hidden = !!M.hideSpace;
   $('dirBox').hidden = !M.dir; $('dirMore').hidden = !M.dir;
@@ -17221,7 +17222,7 @@ let pcDeps = [], pcIdxK = '';                      // 右: settings that do noth
 const PC_IDX = { modeSec: 'モード', spaceSec: '調整', tipSec: '耳・ヘッドホン', bauerSec: 'クロスフィード', postSec: 'EQ', hrHead: 'HRTF', headSec: '頭の大きさ', outSec: '出力', playCfgSec: '再生', colorSec: '背景の色', expSec: '書き出し', advSec: '詳細設定' };
 function pcIdx() {                                 // the short row under the headings: straight to a part (only where the page is long)
   const box = $('pcIdx'), r = $('colR'); if (!box) return;
-  const it = [...r.querySelectorAll(':scope > .pcShow')].sort((a, b) => a.offsetTop - b.offsetTop).flatMap((x) => (x.id === 'postSec' ? [x, $('hrHead')] : [x])).filter((x) => PC_IDX[x.id]), long = it.length > 1 && r.scrollHeight > r.clientHeight * 1.15;
+  const it = [...r.querySelectorAll(':scope > .pcShow')].sort((a, b) => a.offsetTop - b.offsetTop).flatMap((x) => (x.id === 'postSec' ? [x, $('hrHead')] : [x])).filter((x) => PC_IDX[x.id] && x.offsetParent && !x.closest('[hidden]')), long = it.length > 1 && r.scrollHeight > r.clientHeight * 1.15;
   const k = long ? it.map((x) => x.id).join() : ''; if (k === pcIdxK) return; pcIdxK = k; box.hidden = !long;
   box.replaceChildren(...(long ? it : []).map((x) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = PC_IDX[x.id]; b.onclick = () => { r.scrollTop += x.getBoundingClientRect().top - r.getBoundingClientRect().top - 10; }; return b; }));
 }
@@ -17322,9 +17323,9 @@ function pcBuild() {
   const app = document.querySelector('.app'), homes = [], mk = (tag, id, html) => { const e = document.createElement(tag); if (id) e.id = id; if (html) e.innerHTML = html; return e; };
   const move = (el, put) => { const c = document.createComment(''); el.before(c); homes.push([el, c]); put(el); };
   document.body.classList.add('pc'); $('libDet').open = true;
-  const nav = mk('nav', 'pcNav', '<h2>ライブラリ</h2><h2>よく聴く・リスト</h2><div id="pcLists"></div><h2 id="pcCapH">YouTube・ほかの音</h2><button type="button" id="pcCapB">タブ・PCの音</button><div class="end"><button type="button">再生中の画面</button><button type="button">キー操作</button><button type="button">前の画面に戻す</button></div>');
+  const nav = mk('nav', 'pcNav', '<h2>ライブラリ</h2><h2>よく聴く・リスト</h2><div id="pcLists"></div><h2 id="pcCapH">YouTube・ほかの音</h2><button type="button" id="pcCapB">タブ・PCの音</button><div class="end"><button type="button">背景</button><button type="button">再生中の画面</button><button type="button">キー操作</button><button type="button">前の画面に戻す</button></div>');
   nav.setAttribute('aria-label', '曲の探し方'); move($('libTabs'), (e) => nav.firstChild.after(e));
-  const [e1, e2, e3] = nav.querySelectorAll('.end button'); e1.onclick = npOpen; e2.onclick = pcKeys; e3.onclick = () => pcSet(false);
+  const [e0, e1, e2, e3] = nav.querySelectorAll('.end button'); e0.title = '背景の色を変える (右の「設定」)'; e0.onclick = () => { pcShowTab('set'); const r = $('colR'); r.scrollTop += $('colorSec').getBoundingClientRect().top - r.getBoundingClientRect().top - 10; }; e1.onclick = npOpen; e2.onclick = pcKeys; e3.onclick = () => pcSet(false);
   const tabs = mk('nav', 'pcTabs'); tabs.setAttribute('aria-label', '音の設定'); PC_TABS.forEach((t, i) => { const b = mk('button'); b.type = 'button'; b.dataset.t = t[0]; b.textContent = t[1]; b.title = 'キー ' + (i + 1); b.onclick = () => pcShowTab(t[0]); tabs.append(b); }); { const x = mk('div', 'pcIdx'); x.hidden = true; x.setAttribute('role', 'group'); x.setAttribute('aria-label', 'この見出しの中'); tabs.append(x); }
   const tools = mk('div', 'pcTools'), add = mk('button', 'pcAdd'); add.type = 'button'; add.className = 'btn'; add.textContent = '＋ 曲を追加'; add.onclick = () => $('pmAdd').onclick();
   $('libDet').querySelector('summary').after(tools); move($('libQ'), (e) => tools.append(e)); move($('libSongOpts'), (e) => tools.append(e)); tools.append(add);
