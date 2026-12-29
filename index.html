@@ -14406,11 +14406,12 @@ async function updateStore() {
 // the songs are matched by their place in it). track meta: ref = root id, rpath = the path inside that folder; missing while
 // the file is not where it was.
 const Ref = {
-  roots: new Map(), files: new Map(), perm: new Map(),   // files: track id -> File (this session); perm: root id -> 'granted' | 'prompt' | 'denied'
+  roots: new Map(), files: new Map(), perm: new Map(), kept: new Set(),   // kept: already allowed when the app opened (the browser keeps it: 「毎回許可」)
+    // files: track id -> File (this session); perm: root id -> 'granted' | 'prompt' | 'denied'
   canHandle: typeof window.showDirectoryPicker === 'function',
   async load() {
     try { for (const r of await DB.getAllRoots()) this.roots.set(r.id, r); } catch (e) { /* ignore */ }
-    for (const r of this.roots.values()) if (r.handle) { let p = 'prompt'; try { p = await r.handle.queryPermission({ mode: 'read' }); } catch (e) { /* ignore */ } this.perm.set(r.id, p); }
+    for (const r of this.roots.values()) if (r.handle) { let p = 'prompt'; try { p = await r.handle.queryPermission({ mode: 'read' }); } catch (e) { /* ignore */ } this.perm.set(r.id, p); if (p === 'granted') this.kept.add(r.id); }
   },
   state(m) {                                      // '' (ready) | 'missing' | 'access' | 'repick'
     if (!m.ref || this.files.has(m.id)) return '';
@@ -14420,8 +14421,8 @@ const Ref = {
     return this.perm.get(r.id) === 'granted' ? '' : 'access';
   },
   async grant(r) {                                // (from a tap)
-    let p = 'prompt'; try { p = await r.handle.requestPermission({ mode: 'read' }); } catch (e) { /* ignore */ }
-    this.perm.set(r.id, p); return p === 'granted';
+    showErr(REF_EVERY); let p = 'prompt'; try { p = await r.handle.requestPermission({ mode: 'read' }); } catch (e) { /* ignore */ }
+    showErr(''); this.perm.set(r.id, p); return p === 'granted';
   },
   async blob(m, ask) {                            // ask: only a read for playing (from the tap) may open the permission dialog; reading ahead / tags never does
     const f = this.files.get(m.id); if (f) return f;
@@ -14430,7 +14431,7 @@ const Ref = {
     if (this.perm.get(r.id) !== 'granted') {      // after a restart: asked once, from the ▶ tap (a browser asks only right after a tap)
       let p = 'prompt'; try { p = await r.handle.queryPermission({ mode: 'read' }); } catch (e) { /* ignore */ }
       let asked = false;
-      if (p !== 'granted' && ask && navigator.userActivation && navigator.userActivation.isActive) { asked = true; try { p = await r.handle.requestPermission({ mode: 'read' }); } catch (e) { /* ignore */ } }
+      if (p !== 'granted' && ask && navigator.userActivation && navigator.userActivation.isActive) { asked = true; showErr(REF_EVERY); try { p = await r.handle.requestPermission({ mode: 'read' }); } catch (e) { /* ignore */ } if (p === 'granted') showErr(''); }
       const was = this.perm.get(r.id); this.perm.set(r.id, p); if (was !== p) refChanged();
       if (p !== 'granted') { const e = refErr('access', r); e.asked = asked; throw e; }
     }
@@ -14447,10 +14448,11 @@ const Ref = {
     }
   },
 };
+const REF_EVERY = '確認画面で「毎回許可」(「アクセスを毎回許可」) を選ぶと、次に開いたときは聞かれません。';
 function refErr(kind, r) { const e = new Error(kind); e.ref = kind; e.root = r; return e; }
 function refErrText(e) {
   const n = e.root ? `「${e.root.name}」` : '';
-  if (e.ref === 'access') return `フォルダー${n}を開けませんでした。もう一度 ▶ を押して、確認画面で「許可する」を選んでください。`;
+  if (e.ref === 'access') return `フォルダー${n}を開けませんでした。もう一度 ▶ を押して、確認画面で「毎回許可」か「許可する」を選んでください。`;
   if (e.ref === 'repick') return `この曲を再生するには、フォルダー${n}をもう一度選んでください (ライブラリの「フォルダーを選ぶ」)。`;
   return 'この曲のファイルが見つかりません。移動・名前の変更・削除をしたときは、ライブラリの管理で「再スキャン」を押してください。';
 }
@@ -14468,8 +14470,9 @@ function refUi() {                                 // the bar above the list (wh
     if (st === 'access') { /* (no banner: the first ▶ of a song in it asks once) */ }
     else if (st === 'repick') bar.append(mk('', nm + ' を再生するには、フォルダーをもう一度選んでください。', [['フォルダーを選ぶ', 'repick']]));
     else if (miss) bar.append(mk('', nm + ` で、ファイルが見つからない曲が ${miss} 曲あります。`, [[r.handle ? '再スキャン' : 'フォルダーを選んで再スキャン', r.handle ? 'scan' : 'repick']]));
-    lst.append(mk('', '参照中のフォルダー' + nm + (miss ? ` · ファイルなし ${miss} 曲` : '') + '<br><span class="hint" style="margin:0">元のファイルを直接読むので、この端末の容量はほとんど使いません。曲を足したり移動したりしたときは「再スキャン」を押してください。</span>',
-      [[r.handle ? '再スキャン' : 'フォルダーを選んで再スキャン', r.handle ? 'scan' : 'repick'], ['この端末にコピー', 'tocopy'], ['ライブラリから外す', 'drop', 'danger']]));
+    const pm = !r.handle ? '' : Ref.kept.has(r.id) ? '許可: 毎回許可になっています。開き直しても聞かれません。' : Ref.perm.get(r.id) === 'granted' ? '許可: 開いているあいだだけです。次に開くと、また聞かれます。そのとき' + REF_EVERY.replace('確認画面で', '確認画面で') : '許可: まだです。曲の ▶ か「許可する」を押すと、確認画面が出ます。' + REF_EVERY;
+    lst.append(mk('', '参照中のフォルダー' + nm + (miss ? ` · ファイルなし ${miss} 曲` : '') + (pm ? '<br><span class="hint" style="margin:0">' + esc(pm) + '</span>' : '') + '<br><span class="hint" style="margin:0">元のファイルを直接読むので、この端末の容量はほとんど使いません。曲を足したり移動したりしたときは「再スキャン」を押してください。</span>',
+      [...(r.handle && Ref.perm.get(r.id) !== 'granted' ? [['許可する', 'grant']] : []), [r.handle ? '再スキャン' : 'フォルダーを選んで再スキャン', r.handle ? 'scan' : 'repick'], ['この端末にコピー', 'tocopy'], ['ライブラリから外す', 'drop', 'danger']]));
   }
   bar.hidden = !bar.children.length;
 }
