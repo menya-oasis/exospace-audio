@@ -349,7 +349,7 @@ body.pm #libSec.is-empty #libImport { display: flex; margin: 10px 0 4px; }
 .menuIn hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; }
 .menuIt { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 14px; width: 100%; min-height: 50px; padding: 6px 16px 6px 20px; border: 0; background: none; color: inherit; font: inherit; font-size: 15px; text-align: left; text-decoration: none; cursor: pointer; }
 .menuIt svg { width: 22px; height: 22px; } .menuIt .v { color: var(--muted); font-size: 13px; max-width: 118px; text-align: right; overflow-wrap: anywhere; line-height: 1.3; } .menuIt:active { background: var(--bg); }
-.menuSw { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px 16px 8px 20px; font-size: 14px; } .menuSw small { display: block; color: var(--muted); font-size: 12px; line-height: 1.4; }
+.menuTg { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding-right: 16px; } .menuSw { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px 16px 8px 20px; font-size: 14px; } .menuSw small { display: block; color: var(--muted); font-size: 12px; line-height: 1.4; }
 /* …or always there: a narrow strip of the same places at the left (phones, 「メニューを常に表示」) */
 .rail { display: none; }
 @media (max-width: 999px) {
@@ -6571,7 +6571,7 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
    *  真ん中の声でも左右の耳に違う響きが届く。返り値 [入力][耳]、真ん中の音に対する合計 (300 Hz〜4 kHz) = dirE。n0 = 直接音の位置 */
   const R2_SIDE = { t0: 22, t1: 120, tau: 100, n: 160, az: [70, 80, 90, 100, 110], el: [-15, 0, 15], cross: 0.7, hp: 300, top: 9000, seed: 9 };
   // こもりを減らす (rev150 から常に): 横の反射の低〜中音 (約 500 Hz より下) を減らして高音を残し、全体の低音の持ち上がりと高音の下がりをならす
-  const R2_CLEAR = { hp: 500, hi: 4, eq: 1, mud: -9, trim: -0.5 };
+  const R2_CLEAR = { hp: 500, hi: 4, eq: 1, mud: -9, trim: -0.5, bass: 200 };
   function room2Side(c, fs, N, n0, dirE, opt) {
     RM_HEAD_A = headRadiusOf(c); const o = opt ? Object.assign({}, R2_SIDE, opt) : R2_SIDE, T = sphereTable(fs), fk = T.f, nk = T.nb, p = rmParams(c);
     let q = o.seed * 7919; const rnd = () => { q = q + 0x6D2B79F5 | 0; let t = Math.imul(q ^ q >>> 15, 1 | q); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -6610,6 +6610,7 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
     const o = Object.assign({}, R2_CLEAR, S._r2), s = room2Side(c, fs, N, n0, p22VoiceEnergy(dir, fs), o), g = Math.pow(10, (db + (o.trim || 0)) / 20), l0 = 1 / rmLoudnessGain(h, fs);
     if (o.mud) room2Mud(r, center, fs, n0, o.mud);
     r.h = r.h.map((a, i) => a.map((x, e) => { const y = new Float64Array(N); y.set(x); for (let k = 0; k < N; k++) y[k] += g * s[i][e][k]; return y; }));
+    if (o.bass) room2Bass(r, center, fs, n0, o.bass);
     if (o.eq) room2Tone(r, center, fs, o.eq);
     const k = l0 * rmLoudnessGain(r.h, fs); for (const a of r.h) for (const x of a) for (let i = 0; i < N; i++) x[i] *= k;
     if (center) for (const x of center.delta) for (let i = 0; i < x.length; i++) x[i] *= k;
@@ -6622,6 +6623,19 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
     const app = (x) => { const y = new Float64Array(n), w = (i) => 0.5 - 0.5 * Math.cos(Math.PI * clip((i - a) / b, 0, 1)); for (let i = 0; i < x.length; i++) y[i] = x[i] * w(i);
       const X = rmRfft(y, n); for (let k = 0; k < nb; k++) { X.re[k] *= mag[k]; X.im[k] *= mag[k]; } const d = rmIrfft(X.re, X.im, n), z = Float64Array.from(x); for (let i = 0; i < x.length; i++) z[i] += d[i] * w(i); return z; };
     r.h = r.h.map((q) => q.map(app)); if (center) center.delta = center.delta.map(app);
+  }
+  /** 低音の締まり (rev152): fc Hz より下は、スピーカーの低音の下限 (35 Hz の遅れ) と部屋の低音の山をやめ、直接音と同時に届く平らな低音に入れ替える (4 次の Linkwitz-Riley で分ける) */
+  function room2Bass(r, center, fs, n0, fc) {
+    const w = 2 * Math.PI * fc / fs, cw = Math.cos(w), al = Math.sin(w) / Math.SQRT2, a0 = 1 + al, a1 = -2 * cw / a0, a2 = (1 - al) / a0;
+    const lr4 = (x, hp) => { const b0 = (hp ? 1 + cw : 1 - cw) / 2 / a0, b1 = hp ? -2 * b0 : 2 * b0, y = Float64Array.from(x);
+      for (let q = 0; q < 2; q++) { let s1 = 0, s2 = 0; for (let i = 0; i < y.length; i++) { const v = y[i], u = b0 * v + s1; s1 = b1 * v - a1 * u + s2; s2 = b0 * v - a2 * u; y[i] = u; } } return y; };
+    // 低音の高さ = 真ん中の音の 500 Hz〜2 kHz (両耳の平均)。左右の耳へは 55 : 45
+    const len = r.h[0][0].length, n = 2 * (1 << Math.ceil(Math.log2(len))), f = rmRfftFreq(n, fs); let num = 0, den = 0;
+    for (let e = 0; e < 2; e++) { const y = new Float64Array(n); for (let i = 0; i < len; i++) y[i] = r.h[0][e][i] + r.h[1][e][i] + (center && i < center.delta[e].length ? center.strength * center.delta[e][i] : 0);
+      const X = rmRfft(y, n); for (let k = 1; k < f.length; k++) if (f[k] >= 500 && f[k] <= 2000) { num += (X.re[k] ** 2 + X.im[k] ** 2) / f[k]; den += 1 / f[k]; } }
+    const g = Math.sqrt(num / Math.max(den, 1e-30)), d = new Float64Array(len); d[Math.max(0, n0)] = 1; const lo = lr4(d, false);
+    r.h = r.h.map((a, s) => a.map((x, e) => { const y = lr4(x, true), q = g * (s === e ? 0.55 : 0.45); for (let i = 0; i < len; i++) y[i] += q * lo[i]; return y; }));
+    if (center) center.delta = center.delta.map((x) => lr4(x, true));
   }
   /** 真ん中の音の周波数特性 (両耳の平均、約 1 オクターブでなめらかにしたもの) を 500 Hz〜2 kHz の高さにそろえる。最大 ±3 dB、70 Hz より下と 14 kHz より上では徐々に外す */
   function room2Tone(r, center, fs, amt) {
@@ -11894,7 +11908,7 @@ const MODES = {
     note: '直接音は入力のまま (クロスフィードは掛けられます) にして、ROOM と同じ部屋の反射と残響だけを足します。PC版の Pro22 と同じ計算です。',
     ctl: ['p22_level_db', 'p22_late_db', 'p21_room_width', 'p21_room_front', 'p21_room_back', 'p21_room_height', 'r_distance', 'room_spk_az', 'room_spk_z', 'room_spk_lf_hz', 'room_offset_m', 'room_ceiling_scatter', 'room_bass_trap', 'room_dir', 'room_pinna', 'room_order', 'air_temp', 'air_humidity'] },
   room2: { name: 'ROOM 2 (試験中)', replace: true, extra: 'room2',
-    note: 'ROOM をもとに、音が頭の外に出る感じを強めることを狙った試験中のモードです。部屋の響きは控えめにして、かわりに直接音の 22〜120 ms 後に、左右の壁の方向から細かい反射を足します。こもらないように、響きの低めの中音 (約 130〜750 Hz) を減らし、低音と高音のバランスも平らに近づけています。左右で違う並びなので、真ん中の声でも左右の耳に違う響きが届きます。部屋の大きさ・壁の材質・スピーカーの並びは ROOM の設定をそのまま使い、下の 4 つだけは ROOM 2 専用です。クロスフィードは使いません。',
+    note: 'ROOM をもとに、音が頭の外に出る感じを強めることを狙った試験中のモードです。部屋の響きは控えめにして、かわりに直接音の 22〜120 ms 後に、左右の壁の方向から細かい反射を足します。こもらないように、響きの低めの中音 (約 130〜750 Hz) を減らし、低音と高音のバランスも平らに近づけています。約 200 Hz より下の低音は、部屋で膨らませずに直接音と同時に届けます。左右で違う並びなので、真ん中の声でも左右の耳に違う響きが届きます。部屋の大きさ・壁の材質・スピーカーの並びは ROOM の設定をそのまま使い、下の 4 つだけは ROOM 2 専用です。クロスフィードは使いません。',
     easy: [['r2_side', '横の反射', 'このモードの主役です。上げるほど頭の外に出る手がかりが増えますが、声が近づいて聞こえることがあります。−9 dB (初期)。声が近いと感じたら、ここを −14 dB くらいまで下げるか、下の「距離」を遠くしてください。'],
       ['r2_dist', '距離（奥行き）', '遠くすると音が奥へ下がり、響きの割合も増えます。2.4 m (初期)。部屋の壁より遠くには置けません。'],
       ['r2_mix', '部屋の響きの量', '横の反射を除いた、部屋そのものの響きです。−6 dB (初期)。上げると部屋らしくなり、下げるとすっきりします。'],
@@ -15599,6 +15613,8 @@ document.addEventListener('keydown', (ev) => {
 
 // ---- the menu from the side (phones): ☰ at the top left --------------------------------------------------------------------------
 // [icon, name, what is set now (or nothing), what to do, the short name in the strip, is it in use / is it this tab]; null = a line
+// ノイキャン補正: its name opens the settings, the switch at the right turns it on and off at once
+const ANC_IT = ['M5 14v-2a7 7 0 0 1 14 0v2M5 14h3v6H6a1 1 0 0 1-1-1zM19 14h-3v6h2a1 1 0 0 0 1-1zM10.500 13.500l3 3M13.500 13.500l-3 3', 'ノイキャン補正', () => (S.anc_on ? fmtNum('anc_db', S.anc_db) + ' dB' : ''), () => findGo({ el: $('ancOn').closest('.sw') }), '', null, '', null, 'ancOn'];
 const MENU = [
   ['M12 5v14M5 12h14', '曲を追加', null, () => { pmTab('player'); ($('libSec').classList.contains('is-empty') ? $('libImport').scrollIntoView({ block: 'center' }) : $('pmAdd').onclick()); }, '曲を追加'],
   ['M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20', '設定をさがす・よくある質問', null, () => findOpen(), 'さがす'],
@@ -15608,6 +15624,7 @@ const MENU = [
   ['M12 4l1.8 5.2L19 11l-5.2 1.8L12 18l-1.8-5.2L5 11l5.2-1.8zM19 17v4M17 19h4', 'エフェクト', () => { const f = S.allOff ? [] : fxActive().map((a) => ({ 真空: '真空管' })[a[0]] || a[0]); return f.length ? f.join('・') : 'オフ'; }, () => pmTab('fx'), 'エフェクト', () => !S.allOff && fxActive().length > 0, 'pm-fx'],
   null,
   ['M4 6h10M4 12h7M4 18h5M15 12v8l6-4z', '再生設定', null, () => findGo({ el: $('playCfgSec') }), '再生設定'],
+  ANC_IT,
   ['M20 14.5A8 8 0 1 1 9.5 4a6.500 6.500 0 0 0 10.500 10.500z', 'スリープタイマー', () => sleepText(), () => sleepSheet(), 'タイマー', () => sleepOn()],
   ['M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14', '曲の書き出し', null, () => findGo({ el: $('expSec') }), '書き出し'],
   null,
@@ -15628,7 +15645,10 @@ function menuOpen() {
     b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="${it[0]}"/></svg>`;
     const n = document.createElement('span'); n.textContent = it[1]; b.append(n);
     if (it[2]) { const v = document.createElement('span'); v.className = 'v'; v.textContent = it[2](); b.append(v); }
-    b.onclick = async () => { await menuClose(); it[3](); }; box.append(b);
+    b.onclick = async () => { await menuClose(); it[3](); };
+    if (!it[8]) { box.append(b); continue; }
+    const w = document.createElement('div'), t = document.createElement('button'); w.className = 'menuTg'; t.type = 'button'; t.className = 'tog'; t.setAttribute('aria-label', it[1]); t.setAttribute('aria-pressed', $(it[8]).getAttribute('aria-pressed'));
+    t.onclick = () => { $(it[8]).click(); t.setAttribute('aria-pressed', $(it[8]).getAttribute('aria-pressed')); b.querySelector('.v').textContent = it[2](); }; w.append(b, t); box.append(w);
   }
   { const w = document.createElement('div'); w.className = 'menuSw'; w.innerHTML = '<span>メニューを常に表示<small>左の端に、細い帯でいつも出しておきます。</small></span><button type="button" class="tog" id="railOn" aria-label="メニューを常に表示"></button>';
     const t = w.querySelector('button'); t.setAttribute('aria-pressed', String(!!S.menuRail)); t.onclick = () => { S.menuRail = !S.menuRail; save(); t.setAttribute('aria-pressed', String(S.menuRail)); railUi(); }; box.append(document.createElement('hr'), w); }
@@ -16905,6 +16925,7 @@ const NV_MENU = [
   ['M12 4a8 8 0 1 0 0 16c1.5 0 2-1 1.6-2.2-.5-1.4.4-2.8 1.9-2.8H18a2 2 0 0 0 2-2.2C19.600 7.800 16.200 4 12 4zM8 11h.01M11 8h.01M15 8.500h.01', '背景・表示の色', () => (window.exoTheme.P[S.themeBg] || [S.themeBg && S.themeBg !== 'auto' ? '好きな色' : '自動'])[0], () => nvGo('one', 'colorSec'), '背景', null, 'at-colorSec'],
   null,
   ['M4 6h10M4 12h7M4 18h5M15 12v8l6-4z', '再生設定', null, () => nvGo('one', 'playCfgSec'), '再生設定', null, 'at-playCfgSec'],
+  ANC_IT,
   ['M20 14.5A8 8 0 1 1 9.5 4a6.500 6.500 0 0 0 10.500 10.500z', 'スリープタイマー', () => sleepText(), () => sleepSheet(), 'タイマー', () => sleepOn()],
   ['M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14', '曲の書き出し', null, () => nvGo('one', 'expSec'), '書き出し', null, 'at-expSec'],
   null,
