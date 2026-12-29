@@ -6655,9 +6655,22 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
     const G = rmMinPhase(mag), app = (x) => { const X = rmRfft(x, n), re = new Float64Array(nb), im = new Float64Array(nb); for (let k = 0; k < nb; k++) { re[k] = X.re[k] * G.re[k] - X.im[k] * G.im[k]; im[k] = X.re[k] * G.im[k] + X.im[k] * G.re[k]; } return rmIrfft(re, im, n).slice(0, x.length); };
     r.h = r.h.map((a) => a.map(app)); if (center) center.delta = center.delta.map(app);
   }
+  /** ROOM 3 (試験中): ROOM 2 と同じ作りで、左右の差の成分だけ 700 Hz〜3 kHz を中心に db 上げる。両耳の音が逆向きに近づき、横へ広がる。
+   *  和の成分 (h[0] + h[1]) は変えないので、真ん中の音 (ボーカル) は ROOM 2 と同じ */
+  function room3Settings(S) { const o = Object.assign({}, S); for (const k of ['side', 'dist', 'mix', 'rt']) o['r2_' + k] = S['r3_' + k]; return o; }
+  function room3Wide(r, fs, db) {
+    if (!(db > 0)) return;
+    const len = r.h[0][0].length, n = 2 * (1 << Math.ceil(Math.log2(len))), nb = n / 2 + 1, f = rmRfftFreq(n, fs), mag = new Float64Array(nb);
+    for (let k = 0; k < nb; k++) { const x = Math.max(f[k], 1), w = 1 / (1 + (500 / x) ** 4) * (0.25 + 0.75 / (1 + (x / 4500) ** 4)); mag[k] = Math.pow(10, db * w / 20); }
+    const G = rmMinPhase(mag);
+    for (let e = 0; e < 2; e++) { const a = r.h[0][e], b = r.h[1][e], d = new Float64Array(n); for (let i = 0; i < len; i++) d[i] = (a[i] - b[i]) / 2;
+      const X = rmRfft(d, n), re = new Float64Array(nb), im = new Float64Array(nb); for (let k = 0; k < nb; k++) { re[k] = X.re[k] * G.re[k] - X.im[k] * G.im[k]; im[k] = X.re[k] * G.im[k] + X.im[k] * G.re[k]; }
+      const y = rmIrfft(re, im, n), l = new Float64Array(len), q = new Float64Array(len); for (let i = 0; i < len; i++) { const m = (a[i] + b[i]) / 2; l[i] = m + y[i]; q[i] = m - y[i]; }
+      r.h[0][e] = l; r.h[1][e] = q; }
+  }
   /** whole build for one mode: {h, dry, info, ...}; the build part (buildBrir) depends only on the room, the response on mix / level */
   function roomBuild(S, fs, mode, notchHz, cache, opts) {
-    const two = mode === 'room2'; if (two) { S = room2Settings(S); mode = 'room'; }
+    const wide = mode === 'room3', two = wide || mode === 'room2'; if (wide) S = room3Settings(S); if (two) { S = room2Settings(S); mode = 'room'; }
     const c = roomCoreConfig(S, notchHz);
     if (mode === 'pro22') {                     // PC Pro22 keeps its tuned (Ver 2) room unless the Ver 3 keys are set; no centre / rear speakers
       if (S.room_mid_abs === undefined || S.room_mid_abs === null) c.room_mid_abs = 0.0;
@@ -6679,6 +6692,7 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
       center = { strength: cs, delta: d.delta, matchDb: d.matchDb, cbuilt: cb };
     }
     if (two) room2Add(S, c, r, center, built.info, fs);
+    if (wide) room3Wide(r, fs, clip(Number(S.r3_wide != null ? S.r3_wide : 4) || 0, 0, 10));
     const t2 = rt > 0 ? rmRtTargets(built.info.t_oct, rt) : null;
     return { sig, built, resp: r, info: t2 ? Object.assign({}, built.info, { t_oct: t2 }) : built.info, center };
   }
@@ -11210,7 +11224,7 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
       }
     }
   }
-  const MODE_CLASSES = { fusion: FusionAlt, chest: ChestAlt, pointplane: PointAlt, pro23: Pro23Alt, airlite: AirLiteAlt, coupled: AirCoupledAlt, air9: Air9Alt, hiend: HiendAlt, field: FieldAlt, room: RoomAlt, room2: RoomAlt, pro22: Pro22Alt, cfonly: CfOnly, pro10v3: Pro10V3, pro12v2: Pro12V2, pro13: Pro13, pro14v2: Pro14V2, pro15: Pro15, pro16: Pro16, pro17: Pro17, air8: Air8, pro21: Pro21, pro20: Pro20 };
+  const MODE_CLASSES = { fusion: FusionAlt, chest: ChestAlt, pointplane: PointAlt, pro23: Pro23Alt, airlite: AirLiteAlt, coupled: AirCoupledAlt, air9: Air9Alt, hiend: HiendAlt, field: FieldAlt, room: RoomAlt, room2: RoomAlt, room3: RoomAlt, pro22: Pro22Alt, cfonly: CfOnly, pro10v3: Pro10V3, pro12v2: Pro12V2, pro13: Pro13, pro14v2: Pro14V2, pro15: Pro15, pro16: Pro16, pro17: Pro17, air8: Air8, pro21: Pro21, pro20: Pro20 };
   function stepTo(cur, tgt, step) { return cur < tgt ? Math.min(tgt, cur + step) : Math.max(tgt, cur - step); }
 
   // ---- the current ROOM / Pro22 chain as an impulse response file, for a phone-wide convolver (JamesDSP) --------------
@@ -11483,7 +11497,7 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
     fieldBuild, fieldPlan, FieldAlt, FieldEngine, FieldDirect, FieldSend, FieldFdn8, HIEND_CLASSES, hiendClassOf, hiendLive, hiendFaces2On, hiendConfig, hiendPlan, HiendTone, HiendAlt, air9Plan, air9Config,
     TUBE_MODELS, TubeStage, TubeCore, tubeMakeup, AtmosStage, atPlan, atDesign, atDescribe, atSeason, atGeometry, atShadowDb,
     Engine, Limiter, AncStage, LoudStage, MODE_CLASSES, Air9Mode, AirLiteMode, buildSpeakerIr, EqFirStage, designFirPair, parseEqPc, fpDpss, fpRfft, fpIrfft, fpPchip, fpWindow, ExStage, exHilbert, exButterHp2,
-    buildBrir, rmAssemble, CenterUpmix, CenterConv, rtFromClaps, rmApplyRt, rmRtTargets, rmCenterOf, rmCenterDelta, rmDefaultsFor, rmLayoutOf, rmRearShareOf, rmApplyRear, rmImagePart, rmTorsoReflection, RM_LAYOUTS, roomResponse, pro22Response, roomBuild, room2Settings, roomCoreConfig, roomConvPlan, RoomConv, RoomMode, rmRfft, rmIrfft, rmFft, sphereTable, sphBessel, rmParams, rmFaceMaterial, rmEyring, rmLayout, rmButterResp, rmMinPhase, ROOM_DEFAULTS, P22_DEFAULTS, Pro10V3, Pro12V2, Pro13, Pro14V2, Pro15, Pro16, Pro17, Air8, Pro21, Pro20, WetShaper, wetShapeFir, directivityNodesDb, chValue, GainRamp,
+    buildBrir, rmAssemble, CenterUpmix, CenterConv, rtFromClaps, rmApplyRt, rmRtTargets, rmCenterOf, rmCenterDelta, rmDefaultsFor, rmLayoutOf, rmRearShareOf, rmApplyRear, rmImagePart, rmTorsoReflection, RM_LAYOUTS, roomResponse, pro22Response, roomBuild, room2Settings, room3Settings, roomCoreConfig, roomConvPlan, RoomConv, RoomMode, rmRfft, rmIrfft, rmFft, sphereTable, sphBessel, rmParams, rmFaceMaterial, rmEyring, rmLayout, rmButterResp, rmMinPhase, ROOM_DEFAULTS, P22_DEFAULTS, Pro10V3, Pro12V2, Pro13, Pro14V2, Pro15, Pro16, Pro17, Air8, Pro21, Pro20, WetShaper, wetShapeFir, directivityNodesDb, chValue, GainRamp,
     BauerV3, Bs2b, Fdn, TapSet: makeTapSet, VertTaps, Cascade, calibrationScale,
     designBauerV3, normaliseParams, normaliseV4, headRadiusOf, levelsDb, rtScale, butterHP2, peaking, shelf, lowpass1,
     DEFAULTS, V4_DEFAULTS, ENGINE_DEFAULTS, FDN_MS, AP_MS,
@@ -11549,6 +11563,11 @@ const SPEC = {
   r2_dist: ['スピーカーまでの距離', 0.8, 5, 0.1, 2.4, ' m', 1],
   r2_mix: ['部屋の響きの量', -18, 3, 1, -6, ' dB', 0],
   r2_rt: ['残響の長さ', 0.15, 1.2, 0.05, 0.4, ' 秒', 2],
+  r3_wide: ['左右の広がり', 0, 10, 0.5, 4, ' dB', 1],
+  r3_side: ['横の反射', -24, -3, 1, -9, ' dB', 0],
+  r3_dist: ['スピーカーまでの距離', 0.8, 5, 0.1, 2.4, ' m', 1],
+  r3_mix: ['部屋の響きの量', -18, 3, 1, -6, ' dB', 0],
+  r3_rt: ['残響の長さ', 0.15, 1.2, 0.05, 0.4, ' 秒', 2],
   field_trans: ['反射の時間の広がり', 0, 1, 0.01, 0.5, '', 2],
   field_vol: ['空間の大きさ', 0, 1, 0.01, 0.5, '', 2],
   adaptive_transient_sensitivity: ['アタックへの反応', 0, 1, 0.01, 0.7, '', 2],
@@ -11790,11 +11809,11 @@ for (const [k, v] of Object.entries(SPEC)) if (!(k in DEFAULTS)) DEFAULTS[k] = v
 // the start room above, 12 x 18 x 5 m). x = times Pro 11 v4 (about 2 % of one 2.3 GHz core). EQ and HRTF come on top in every mode.
 const LOADS = {                                 // [name, x]: 1 = Pro 11 v4 before it was made lighter (rev125), so the numbers stay comparable; measured in rev128 (48 kHz, default settings, without CER)
   cfonly: [0, 0.2], pro11v4: [0, 0.4], pro23: [1, 0.7], coupled: [1, 0.7], pro21: [1, 0.7], pro14v2: [1, 0.7], airlite: [1, 0.7],
-  field: [1, 0.8], pro10v3: [1, 0.8], pro22: [1, 0.8], hiend: [1, 0.9], pointplane: [1, 0.9], chest: [2, 1.2], room2: [2, 1.2], fusion: [0, 0.3],
+  field: [1, 0.8], pro10v3: [1, 0.8], pro22: [1, 0.8], hiend: [1, 0.9], pointplane: [1, 0.9], chest: [2, 1.2], room2: [2, 1.2], room3: [2, 1.2], fusion: [0, 0.3],
   room: [2, 1.1], pro12v2: [2, 1.1], pro13: [2, 1.1], air9: [2, 1.2], air8: [2, 1.3], pro20: [3, 2.6],
 };
 const LOAD_NAMES = ['とても軽い', '軽い', 'ふつう', '重い', 'とても重い'];
-const LOAD_EXTRA = { room2: '設定を変えるたびに部屋の計算が約 3 秒かかり、中央スピーカーの分離も動きます。WebAssembly の SIMD が使えない古いブラウザでは、約 4 倍の重さになります。', air8: '以前の約 3 分の 1 になりました (音は同じ)。WebAssembly の SIMD が使えない古いブラウザでは、これの約 2 倍になります。', air9: '以前の約 3 分の 1 になりました (音は同じ)。WebAssembly の SIMD が使えない古いブラウザでは、以前と同じ重さ (約 3.5 倍) です。', hiend: '以前の約半分になりました (音は同じ)。部屋を作り直すたびに計算が約 0.2 秒かかります。', field: '以前の約半分になりました (音は同じ)。部屋を作り直すたびに計算が約 0.3 秒かかります (ROOM は約 3 秒)。', pro22: '部屋を作り直すたびに計算が約 1 秒かかります。', room: '部屋を作り直すたびに計算が約 3 秒かかり、中央スピーカーの分離も動きます。以前の約 3 分の 1 になりました (音は同じ)。WebAssembly の SIMD が使えない古いブラウザでは、以前と同じ重さ (約 4 倍) です。',
+const LOAD_EXTRA = { room2: '設定を変えるたびに部屋の計算が約 3 秒かかり、中央スピーカーの分離も動きます。WebAssembly の SIMD が使えない古いブラウザでは、約 4 倍の重さになります。', room3: '設定を変えるたびに部屋の計算が約 3 秒かかり、中央スピーカーの分離も動きます。WebAssembly の SIMD が使えない古いブラウザでは、約 4 倍の重さになります。', air8: '以前の約 3 分の 1 になりました (音は同じ)。WebAssembly の SIMD が使えない古いブラウザでは、これの約 2 倍になります。', air9: '以前の約 3 分の 1 になりました (音は同じ)。WebAssembly の SIMD が使えない古いブラウザでは、以前と同じ重さ (約 3.5 倍) です。', hiend: '以前の約半分になりました (音は同じ)。部屋を作り直すたびに計算が約 0.2 秒かかります。', field: '以前の約半分になりました (音は同じ)。部屋を作り直すたびに計算が約 0.3 秒かかります (ROOM は約 3 秒)。', pro22: '部屋を作り直すたびに計算が約 1 秒かかります。', room: '部屋を作り直すたびに計算が約 3 秒かかり、中央スピーカーの分離も動きます。以前の約 3 分の 1 になりました (音は同じ)。WebAssembly の SIMD が使えない古いブラウザでは、以前と同じ重さ (約 4 倍) です。',
   pro14v2: '以前の約 3 分の 1 になりました (音は同じ)。正面の初期反射 (CER) を入れると約 0.3 倍ぶん重くなります。WebAssembly の SIMD が使えない古いブラウザでは、これの約 3 倍になります。',
   pro11v4: '以前の半分以下になりました (音は同じ)。', pro21: '以前の約半分になりました (音は同じ)。', coupled: '以前の約半分になりました (音は同じ)。', pro23: '以前の約半分になりました (音は同じ)。',
   pro10v3: '以前の半分以下になりました (音は同じ)。', pro12v2: '以前の約半分になりました (音は同じ)。', pro13: '以前の約半分になりました (音は同じ)。',
@@ -11914,6 +11933,14 @@ const MODES = {
       ['r2_mix', '部屋の響きの量', '横の反射を除いた、部屋そのものの響きです。−6 dB (初期)。上げると部屋らしくなり、下げるとすっきりします。'],
       ['r2_rt', '残響の長さ', '0.40 秒 (初期)。響きすぎるときは短く、物足りないときは長くしてください。']],
     main: ['r2_side', 'r2_dist', 'r2_mix', 'r2_rt'], ctl: ['r2_side', 'r2_dist', 'r2_mix', 'r2_rt'] },
+  room3: { name: 'ROOM 3 (試験中)', replace: true, extra: 'room2',
+    note: 'ROOM 2 をもとに、横へ広がる感じを足した試験中のモードです。左右の差の成分だけ、700 Hz〜3 kHz を中心に持ち上げます。真ん中の音 (ボーカルなど) は ROOM 2 と同じです。左右に振られた楽器は、広がるほど明るく、少し大きく聞こえます。',
+    easy: [['r3_wide', '左右の広がり', 'このモードの主役です。4 dB (初期)。上げるほど横へ広がりますが、左右の楽器が明るくなり、耳が圧迫される感じが出ることがあります。気になるときは 2 dB くらいまで下げてください。0 dB で ROOM 2 と同じ音になります。'],
+      ['r3_side', '横の反射', '直接音のあとに、左右の壁の方向から返る細かい反射です。−9 dB (初期)。声が近いと感じたら −14 dB くらいまで下げてください。'],
+      ['r3_dist', '距離（奥行き）', '遠くすると音が奥へ下がり、響きの割合も増えます。2.4 m (初期)。部屋の壁より遠くには置けません。'],
+      ['r3_mix', '部屋の響きの量', '横の反射を除いた、部屋そのものの響きです。−6 dB (初期)。上げると部屋らしくなり、下げるとすっきりします。'],
+      ['r3_rt', '残響の長さ', '0.40 秒 (初期)。響きすぎるときは短く、物足りないときは長くしてください。']],
+    main: ['r3_wide', 'r3_side', 'r3_dist', 'r3_mix', 'r3_rt'], ctl: ['r3_wide', 'r3_side', 'r3_dist', 'r3_mix', 'r3_rt'] },
   fusion: { name: '融合の厚み (試験中)', bauer: true,
     note: '直接音はそのまま (クロスフィードは掛けられます) にして、すぐあとの 1.2〜5 ms だけに小さな反射を 8 本足す試験中のモードです。残響は足しません。別の音としては聞こえにくい短い時間を使い、声や楽器の厚みを狙います。',
     easy: [['fus_level', '厚みの量', '足す反射の合計です。−16 dB (初期)。上げるほど厚くなりますが、音色も変わりやすくなります。こもりや金属っぽさを感じたら下げてください。']],
@@ -15727,7 +15754,7 @@ function syncUi() {
 }
 // modes: the select, the per-mode controls, what is shown for the chosen one
 // the list in two groups (the full-screen player copies the same markup); a mode not named here goes into a last group
-const MODE_GROUPS = [['よく使う', ['pro14v2', 'pro13', 'pro11v4', 'air8', 'room', 'pro20', 'pro22', 'cfonly']], ['試験中', ['room2', 'fusion', 'chest', 'pointplane', 'pro23', 'air9', 'airlite', 'coupled', 'field', 'hiend']], ['その他', ['pro10v3', 'pro12v2', 'pro21']]];
+const MODE_GROUPS = [['よく使う', ['pro14v2', 'pro13', 'pro11v4', 'air8', 'room', 'pro20', 'pro22', 'cfonly']], ['試験中', ['room2', 'room3', 'fusion', 'chest', 'pointplane', 'pro23', 'air9', 'airlite', 'coupled', 'field', 'hiend']], ['その他', ['pro10v3', 'pro12v2', 'pro21']]];
 function fillModes() {
   const m = $('mode'); m.innerHTML = '';
   const seen = new Set(), add = (box, k) => { const v = MODES[k]; if (!v || seen.has(k)) return; seen.add(k);
@@ -16350,7 +16377,7 @@ function p21Msgs(prm) {
 
 
 // ---- ROOM / Pro22: the room response is built off the audio thread (in a worker when the page may start one) ----------
-const ROOM_MODES = new Set(['room', 'room2', 'pro22', 'field', 'hiend', 'air9']);
+const ROOM_MODES = new Set(['room', 'room2', 'room3', 'pro22', 'field', 'hiend', 'air9']);
 const ROOM_WORKER_TAIL = `
 const cache = {};
 self.onmessage = (ev) => {
@@ -16399,6 +16426,7 @@ function roomWorkerGet() {
   return roomWorker;
 }
 function roomKey(req) {
+  if (req.mode === 'room3') { const o = DSP.room3Settings(req.S), c = DSP.room2Settings(o); return JSON.stringify(DSP.roomCoreConfig(c, req.notch)) + '|' + req.fs + '|room3|' + c.room_rt60 + '|' + Number(o.r2_side) + '|' + Number(req.S.r3_wide); }
   if (req.mode === 'room2') { const c = DSP.room2Settings(req.S); return JSON.stringify(DSP.roomCoreConfig(c, req.notch)) + '|' + req.fs + '|room2|' + c.room_rt60 + '|' + Number(req.S.r2_side); }
   if (req.mode === 'air9') { const c = DSP.air9Config(req.notch > 0 ? Object.assign({}, req.S, { air4_notch_hz: req.notch }) : req.S); delete c.air9_adapt; return JSON.stringify(c) + '|' + req.fs + '|air9'; }   // air9_adapt / CER: no new build
   if (req.mode === 'hiend') { const c = DSP.hiendConfig(req.S); return JSON.stringify(DSP.roomCoreConfig(c, req.notch)) + '|' + req.fs + '|hiend|' + JSON.stringify([c.room_mix_db, c.room_spk_dist, DSP.hiendClassOf(req.S), req.S.head_a || 0, DSP.hiendLive(req.S), c.x_rt_mid, c.x_side_gain, !!req.S.hiend_bassfix, c.x_side_diff]); }
@@ -16475,7 +16503,7 @@ function roomShow() {
     if (md === 'room') { const lay = DSP.rmLayoutOf(S), rs = DSP.rmRearShareOf(S); t += ` | Ver ${DSP.rmParams(S).room_version} | 並び ${lay}${rs > 0 ? ` (後ろの響き ${(100 * rs).toFixed(0)}%)` : ''}`;
       if (inf.center) t += ` | 中央スピーカー ${inf.center.strength.toFixed(2)} (遅れ +${inf.center.latency_ms.toFixed(0)} ms)`; }
     if (md === 'room') t += ` | 距離 ${Number(S.room_spk_dist !== undefined ? S.room_spk_dist : S.r_distance).toFixed(2)} m | 響きの量 ${inf.mix_db >= 0 ? '+' : ''}${inf.mix_db.toFixed(1)} dB | 音量補正 ${inf.gain_db.toFixed(1)} dB`;
-    if (md === 'room2') t += ` | 横の反射 ${Number(S.r2_side).toFixed(0)} dB${inf.center ? ` | 中央スピーカーあり (遅れ +${inf.center.latency_ms.toFixed(0)} ms)` : ''}`;
+    if (md === 'room2' || md === 'room3') t += `${md === 'room3' ? ` | 左右の広がり ${Number(S.r3_wide).toFixed(1)} dB` : ''} | 横の反射 ${Number(md === 'room3' ? S.r3_side : S.r2_side).toFixed(0)} dB${inf.center ? ` | 中央スピーカーあり (遅れ +${inf.center.latency_ms.toFixed(0)} ms)` : ''}`;
     if (md === 'pro22' && inf.meas) t += ` | 初期反射 ${inf.meas.early_db.toFixed(1)} dB | 後期−初期 ${inf.meas.le_db.toFixed(1)} dB`;
     if (inf.absorb_extra > 0) t += ` | 響きが長すぎるので吸音を ${(100 * inf.absorb_extra).toFixed(0)}% 足して短縮`;
     if (inf.truncated) t += ' | 応答の終わりを丸めています';
@@ -16907,7 +16935,7 @@ requestAnimationFrame(drawScope);
 //      are shown changes, so 「前の画面に戻す」 in ☰ gives the earlier screens back ------------------------------------------------
 const NV_MODES = [
   ['pro14v2', 'ふだん', '奥行きがあり、全体のバランスがよい。軽い', 1], ['air8', '広がり・包まれる', '空間をいちばん感じやすい。声は少し遠くなる', 1],
-  ['room2', '頭の外に出す', '横からの細かい反射で、頭の外に出る感じを狙う'], ['room', '本物の部屋', '反射も響きもいちばん多い'],
+  ['room2', '頭の外に出す', '横からの細かい反射で、頭の外に出る感じを狙う'], ['room3', '横に広げる', 'ROOM 2 に、左右へ広がる感じを足した試作'], ['room', '本物の部屋', '反射も響きもいちばん多い'],
   ['pro20', 'ボーカルを前に', '声は中央、響きは横と後ろへ分ける'], ['air9', '広がり・くっきり', '元の音はそのまま、横の広がりを足す'],
   ['hiend', '試聴室の見通し', '良いスピーカーを試聴室で聴く感じを狙う'],
   ['pro23', '曲に合わせて自動', '曲の響きの量を測って、足す量を変える'], ['cfonly', '軽く・音そのまま', '空間を足さない。いちばん軽い'], ['raw', '原音', '何も加工しない。EQ・HRTF も通さない'],
