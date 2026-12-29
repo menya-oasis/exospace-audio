@@ -14686,13 +14686,13 @@ function libBack() {
 }
 function openView(type, key, sub) { $('libDet').open = true; if (libOpen) libStack.push(libOpen); libPos.push({ y: scrollY, shown }); libOpen = { type, key, sub: sub || '' }; shown = 200; $('libQ').value = ''; renderLib(); libToTop(); if (nvOn()) nvPush({ lib: nvDepth() }); }
 // what was opened, from its 「← 戻る」 at the top. PC (two columns): the left column is scrolled at once to 「← 戻る」 (the import buttons
-// and tabs above it go out of view; a smooth scroll could stop half way while the list grows); the phone: the page scrolls as before
+// and tabs above it go out of view; a smooth scroll could stop half way while the list grows); the phone: at once too (no visible movement)
 function libToTop() {
   const sec = $('libSec'), col = sec.closest('#colL');
   if (col && col.scrollHeight > col.clientHeight + 1 && getComputedStyle(col).overflowY !== 'visible') {
     const go = () => { const t = $('libHead').querySelector('[data-back]') || sec; col.scrollTop += t.getBoundingClientRect().top - col.getBoundingClientRect().top - 12; };
     go(); requestAnimationFrame(go);
-  } else sec.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  } else sec.scrollIntoView({ block: 'start', behavior: 'instant' });
 }
 
 // ---- the sheet: a song's menu, playlists to add to, a name to type, and "really delete?" --------------------------------
@@ -15169,7 +15169,7 @@ function npSync() {                                // play / pause, place, shuff
   tag.title = dry ? (S.allOff ? '空間とエフェクトを一括オフにしています' : 'ExoSpace を通さない原音で鳴らしています') + ' (' + mn + ')' : '空間モード: ' + mn;
 }
 $('npStar').onclick = () => { const m = metaOf(+$('npStar').dataset.fav); if (m) setFav(m, !m.fav); };
-$('npFxTag').onclick = () => { const t = $('npModeSel'); t.scrollIntoView({ behavior: 'smooth', block: 'center' }); t.focus({ preventScroll: true }); };
+$('npFxTag').onclick = () => { const t = $('npModeSel'); t.scrollIntoView({ behavior: 'instant', block: 'center' }); t.focus({ preventScroll: true }); };
 let npSeeking = false;
 function npOpen() {
   if (!$('np').hidden) return;
@@ -15197,7 +15197,7 @@ function npCfgShow(open) {
   if (!open && npCfgHome) { if (box.contains(sec)) npCfgHome.replaceWith(sec); else npCfgHome.remove(); npCfgHome = null; }
   box.hidden = !open; $('npCfg').setAttribute('aria-expanded', String(open));
   $('npCfg').innerHTML = (open ? '⚙ 再生設定を閉じる' : '⚙ 再生設定を開く') + NP_CHEV; $('npCfg').classList.toggle('open', open);
-  if (open) { playCfgUi(); box.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+  if (open) { playCfgUi(); box.scrollIntoView({ behavior: 'instant', block: 'nearest' }); }
 }
 $('npCfg').onclick = () => npCfgShow($('npCfgBox').hidden); $('npRep').onclick = () => { $('rep').onclick(); npSync(); };
 $('npSeek').addEventListener('input', () => { npSeeking = true; if (audio.duration) $('npCur').textContent = fmtT($('npSeek').value / 1000 * audio.duration); });
@@ -15277,7 +15277,7 @@ function toTopSync() {
   if (tt.hidden === v) tt.hidden = !v;
 }
 $('toTop').onclick = () => {
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  window.scrollTo({ top: 0, behavior: 'instant' });
   const b = $('pmSeg').querySelector('[aria-pressed="true"]'); if (b) b.focus({ preventScroll: true });   // (the keyboard starts at the top again too)
 };
 addEventListener('scroll', toTopSync, { passive: true }); addEventListener('resize', toTopSync);
@@ -15337,11 +15337,11 @@ toTopSync();
     const sec = document.querySelector(sel); if (!sec) continue;
     const b = document.createElement('button'); b.type = 'button'; b.textContent = label; if (sel === '#fxSec') b.id = 'jumpFx'; if (sel === '#presetSec') b.id = 'jumpPre';
     b.onclick = () => { jumpHold = Date.now() + 1200; for (const [x] of jumpEls) x.setAttribute('aria-current', String(x === b));   // the clicked one at once (also for the last sections, which cannot reach the top)
-      if (sec.tagName === 'DETAILS' || sec.querySelector(':scope > details')) { const d = sec.tagName === 'DETAILS' ? sec : sec.querySelector(':scope > details'); d.open = true; } sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+      if (sec.tagName === 'DETAILS' || sec.querySelector(':scope > details')) { const d = sec.tagName === 'DETAILS' ? sec : sec.querySelector(':scope > details'); d.open = true; } sec.scrollIntoView({ behavior: 'instant', block: 'start' }); };
     nav.append(b); jumpEls.push([b, sec]);
   }
   const markJump = () => {                   // the section at the top of the screen (just under this bar) is the current one
-    if (Date.now() < jumpHold) return;       // a click's smooth scroll is still running
+    if (Date.now() < jumpHold) return;       // a click's scroll event is still to come
     const line = nav.getBoundingClientRect().bottom + 48;
     let cur = null; for (const [b, sec] of jumpEls) { const off = sec.hidden || sec.offsetParent === null; b.hidden = off; if (off) continue; if (sec.getBoundingClientRect().top <= line) cur = b; }
     for (const [b] of jumpEls) b.setAttribute('aria-current', String(b === (cur || jumpEls[0][0])));
@@ -16953,7 +16953,7 @@ function nvShow() {                                // puts the page nvPage / nvI
 const nvY = {};                                    // how far each page was scrolled
 function nvTurn(p, id) { nvY[nvPage + nvId] = scrollY; const back = p !== 'one'; nvPage = p; nvId = p === 'one' ? id : ''; nvShow(); window.scrollTo(0, back ? nvY[p] || 0 : 0); }
 function nvGo(p, id) {
-  const from = nvPage; if (p === from && (p !== 'one' || id === nvId)) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  const from = nvPage; if (p === from && (p !== 'one' || id === nvId)) { window.scrollTo({ top: 0, behavior: 'instant' }); return; }
   const was = nvD; nvTurn(p, id); nvD = p === 'songs' ? 0 : p === 'one' ? (from === 'one' ? was : was + 1) : 1; const st = { nv: p, id, d: nvD };
   try {
     if (p === 'songs') history.go(-was);
@@ -16996,7 +16996,7 @@ $('nvSort').onchange = () => { $('libSort').value = $('nvSort').value; $('libSor
 setInterval(() => { if (!nvOn() || nvPage !== 'songs') return; if (document.activeElement !== $('nvSort')) $('nvSort').value = $('libSort').value; $('nvSort').hidden = $('libSongOpts').hidden; $('nvSort').style.display = $('libSongOpts').hidden ? 'none' : ''; }, 300);
 // 再生中
 $('nvShuf').onclick = () => { $('npShuf').onclick(); nvUi(); }; $('nvRep').onclick = () => { $('npRep').onclick(); nvUi(); }; $('nvSleep').onclick = () => sleepSheet();
-$('nvNext').onclick = () => $('np').querySelector('.npQueue').scrollIntoView({ behavior: 'smooth', block: 'start' });
+$('nvNext').onclick = () => $('np').querySelector('.npQueue').scrollIntoView({ behavior: 'instant', block: 'start' });
 // 押している間だけ原音: works with 「空間処理を必ず通す」 on as well, since letting go always brings the space back
 for (const b of document.querySelectorAll('.nvHold')) {
   let was = null; const txt = () => { const t = was !== null ? (S.bypass ? 'いま 原音' : 'いま ExoSpace') : S.bypass ? '押している間 ExoSpace' : '押している間 原音'; if (b.dataset.t !== t) { b.dataset.t = t; b.innerHTML = t.split(' ').map((x) => `<span style="display:inline-block">${x}</span>`).join(' '); } };
@@ -17164,7 +17164,7 @@ for (const id of ['spaceSec', 'modeEasy', 'modeCtl', 'modeMore', 'hrAmtBox', 'lo
 
 // ---- 行き来: 設定の中の設定も1つずつ戻れるように ----------------------------------------------------------------------------
 const show0 = nvShow; nvShow = function () { show0(); B.classList.add('cx'); const id = main(nvId); put(document.querySelector('.cxTt'), TT[id] || ''); const k = $('nvBack'); if (!k.querySelector('svg')) k.insertAdjacentHTML('beforeend', ico(I.back, 2.4)); if (id === 'advSec') { const d = $('advSec').querySelector(':scope > details'); if (d) d.open = true; } ui(); };
-nvGo = function (p, id) { const from = nvPage; if (p === from && (p !== 'one' || main(id) === main(nvId))) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; } const was = nvD; nvTurn(p, id); nvD = p === 'songs' ? 0 : p === 'one' ? was + 1 : 1; const st = { nv: p, id, d: nvD };
+nvGo = function (p, id) { const from = nvPage; if (p === from && (p !== 'one' || main(id) === main(nvId))) { window.scrollTo({ top: 0, behavior: 'instant' }); return; } const was = nvD; nvTurn(p, id); nvD = p === 'songs' ? 0 : p === 'one' ? was + 1 : 1; const st = { nv: p, id, d: nvD };
   try { if (p === 'songs') history.go(-was); else if (nvD > was) nvPush(st); else if (nvD < was) { nvAfter = st; history.go(nvD - was); } else history.replaceState(st, '', location.href); } catch (e) { /* ignore */ } };
 
 // ---- 色: 曲のジャケットから --------------------------------------------------------------------------------------------------
