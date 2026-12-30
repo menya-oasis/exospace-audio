@@ -600,7 +600,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   body.pc .pic.stack { margin-top: 7px; } body.pc .pic.stack::before { content: ""; position: absolute; left: 8%; right: 8%; top: -7px; height: 14px; border-radius: 8px 8px 0 0; background: color-mix(in srgb, var(--ink) 18%, transparent); }
   body.pc .pic.stack.none .in { background: color-mix(in srgb, var(--ink) 8%, var(--bg)); } body.pc .pic.stack.none .in::after { content: ""; width: 36%; aspect-ratio: 1; background: var(--muted); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 6.5A1.5 1.5 0 0 1 4.5 5h4.6l2 2.2h8.4A1.5 1.5 0 0 1 21 8.7v9.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 6.5A1.5 1.5 0 0 1 4.5 5h4.6l2 2.2h8.4A1.5 1.5 0 0 1 21 8.7v9.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z'/%3E%3C/svg%3E") center / contain no-repeat; }
   body.pc .acard .pic + b { margin-top: 9px; } body.pc .acard:hover .pic .in, body.pc .acard:hover img.art { filter: brightness(1.07); }
-  body.pc .lib .arRow, body.pc .lib .arcols { display: grid; grid-template-columns: minmax(0, 1fr) 92px 64px 48px; gap: 16px; align-items: center; width: 100%; padding: 5px 12px 5px 8px; text-align: left; }
+  body.pc .lib .arRow, body.pc .lib .arcols { display: grid; grid-template-columns: 48px minmax(0, 1fr) 92px 64px; gap: 16px; align-items: center; width: 100%; padding: 5px 12px 5px 8px; text-align: left; }
   body.pc .lib .arcols { margin-top: 8px; padding-block: 4px 7px; border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 700; color: var(--muted); } body.pc .lib .arcols .n, body.pc .lib .arRow .n { text-align: right; white-space: nowrap; }
   body.pc .lib .arRow { min-height: 58px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: inherit; cursor: pointer; } body.pc .lib .arRow:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
   body.pc .lib .arRow b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 600; } body.pc .lib .arRow .n { font-size: 14px; color: var(--muted); } body.pc .lib .arRow .pic.th { width: 48px; }
@@ -14841,8 +14841,8 @@ function renderLib() {
   } else if (libTab === 'artists') {
     const map = new Map(); for (const m of lib) { if (!qOk(m, q)) continue; const k = artistOf(m); const e = map.get(k) || { n: 0, al: new Set(), arts: [] }; e.n++; e.al.add(artKeyOf(m)); if (m.art && !e.arts.length) e.arts.push(m.art); map.set(k, e); }
     const ar = [...map.entries()].sort((x, y) => nat.compare(x[0], y[0])); if (!ar.length) return none('見つかりませんでした。');
-    if (pcArt()) {                                  // PC: one line each, like the songs, with a cover at the right end
-      const hd = document.createElement('div'); hd.className = 'arcols'; hd.innerHTML = '<span>アーティスト</span><span class="n">アルバム</span><span class="n">曲</span><span></span>'; frag.append(hd);
+    if (pcArt()) {                                  // PC: one line each, like the songs, with a cover at the left
+      const hd = document.createElement('div'); hd.className = 'arcols'; hd.innerHTML = '<span></span><span>アーティスト</span><span class="n">アルバム</span><span class="n">曲</span>'; frag.append(hd);
       for (const [k, e] of ar.slice(0, shown)) frag.append(artistRow(k, e)); box.append(frag); fillArt(box);
       $('libMore').hidden = ar.length <= shown; $('libMore').textContent = `もっと表示 (残り ${ar.length - shown} 人)`; return;
     }
@@ -14894,7 +14894,7 @@ function pcPic(keys, cls, mark) {
 function artistRow(k, e) {
   const c = document.createElement('button'); c.type = 'button'; c.className = 'arRow'; c.dataset.open = 'artist'; c.dataset.key = k; c.title = k;
   const b = document.createElement('b'); b.textContent = k; const n = (t) => { const x = document.createElement('span'); x.className = 'n'; x.textContent = t; return x; };
-  c.append(b, n(`${e.al.size} 枚`), n(`${e.n} 曲`), pcPic(e.arts, 'th', '♪')); return c;
+  c.append(pcPic(e.arts, 'th', '♪'), b, n(`${e.al.size} 枚`), n(`${e.n} 曲`)); return c;
 }
 function folderCard(k, t, g) {
   const c = document.createElement('button'); c.type = 'button'; c.className = 'acard fCard'; c.dataset.open = 'folder'; c.dataset.key = k; c.title = k.split('/').join(' / ');
