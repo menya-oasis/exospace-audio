@@ -638,7 +638,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   body.pc #colR > :is(section, div).pcShow { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; padding: 18px 0; } body.pc #colR > .pcShow:last-child { border-bottom: 0; }
   body.pc #colR h2, body.pc #colL > .group h2 { font-size: 17px; letter-spacing: 0; color: var(--ink); margin-bottom: 8px; }
   body.pc #modeSec { order: 1; } body.pc #spaceSec { order: 2; } body.pc #tipSec { order: 3; } body.pc #cmpSec { order: 4; } body.pc #bauerSec { order: 5; } body.pc #scopeSec { order: 6; }
-  body.pc #upSec .sw { border: 0; padding-block: 0; } body.pc #upSec .sw b { display: none; } body.pc #libDet { margin: 0; } body.pc #colR select { max-width: 100%; }
+  #upfBox .seg { margin: 2px 0 6px; } body.pc #upSec .sw { border: 0; padding-block: 0; } body.pc #upSec .sw b { display: none; } body.pc #libDet { margin: 0; } body.pc #colR select { max-width: 100%; }
   body.pc :is(#colR, #colL) .hint, body.pc .sw .t span, body.pc .foot { font-size: 14px; line-height: 1.65; } body.pc .msg { font-size: 14px; } body.pc .chips button { font-size: 14px; cursor: pointer; } body.pc .chips button small, body.pc .chips button .rec { font-size: 13px; } body.pc .swatches button, body.pc .nbw .u, body.pc .hd-fld { font-size: 13px; }
   body.pc .ctl output { font-size: 14px; } body.pc .btn { min-height: 40px; cursor: pointer; } body.pc .sw > .btn { white-space: nowrap; flex: none; } body.pc .btn:hover, body.pc .chips button:hover { border-color: var(--ink); }
   body.pc #modeQuick { grid-template-columns: repeat(3, minmax(0, 1fr)); } body.pc #modeQuick .isRec { border-color: var(--line); } body.pc #modeQuick .isRaw { grid-column: span 2; } body.pc #modeQuick .isRaw[aria-pressed="false"] { background: none; border-color: var(--wall); } body.pc #modeQuick button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); } body.pc #modeQuick button[aria-pressed="true"] :is(small, .rec) { color: inherit; } body.pc #modeQuick .isRaw > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; } body.pc #modeQuick .isRaw em { order: 3; margin-left: auto; }
@@ -1318,14 +1318,28 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
     <div class="sw">
       <div class="t"><b>アップサンプリング (PC版の 8倍SoX と同じ考え方)</b><span id="upTxt"></span></div>
     </div>
+    <div id="upfBox">
+      <div class="ctl"><label for="upfStd">アップサンプリングのモード</label><span></span></div>
+      <div class="seg" role="group" aria-label="アップサンプリングのモード"><button id="upfStd" type="button" aria-pressed="true">通常モード</button><button id="upfOwn" type="button" aria-pressed="false">カスタムモード</button></div>
+      <div class="hint" id="upfTxt"></div>
+    </div>
     <div class="ctl"><label for="upSel">出力の周波数</label><span></span>
       <select id="upSel"><option value="off">オフ (アップサンプリングしない)</option><option value="0">自動 (機器に合わせる)</option><option value="88200">88.2 kHz (44.1 の 2 倍)</option><option value="96000">96 kHz (48 の 2 倍)</option><option value="176400">176.4 kHz (44.1 の 4 倍)</option><option value="192000">192 kHz (48 の 4 倍)</option><option value="352800">352.8 kHz (44.1 の 8 倍)</option><option value="384000">384 kHz (48 の 8 倍)</option></select></div>
-    <details class="more"><summary>アップサンプリングについて</summary>
+    <div class="row" id="upReloadRow" hidden><button class="btn small" id="upReload" type="button">今すぐ反映する (ページを読み込み直す)</button></div>
+    <div id="upfSet" hidden>
+      <div class="ctl"><label for="upfRoll">高音の切り方</label><span></span>
+        <select id="upfRoll"><option value="sharp">急 (通常と同じ)</option><option value="mid">少しゆるやか (20 kHz まではそのまま)</option><option value="soft">ゆるやか (18 kHz あたりから下がる)</option></select></div>
+      <div class="ctl"><label for="upfPh">位相</label><span></span>
+        <select id="upfPh"><option value="lin">直線位相 (通常と同じ)</option><option value="min">最小位相 (音の前の揺れがほぼない)</option></select></div>
+      <div class="ctl"><label for="upfWin">窓関数</label><span></span>
+        <select id="upfWin"><option value="kaiser">カイザー (通常と同じ)</option><option value="dpss">DPSS</option><option value="cheb">ドルフ・チェビシェフ</option></select></div>
+      <div class="hint" id="upfNum"></div>
+    </div>
+    <details class="more" id="upMore"><summary>アップサンプリングについて</summary>
       <div class="hint">空間処理は 44.1 / 48 kHz のまま行い、その結果を DAC の周波数 (2・4・8 倍) まで、長い直線位相フィルター (カイザー窓 sinc・阻止域 −180 dB・1 段目は FFT、2 段目からはハーフバンド) で引き上げてから出します。ブラウザや Windows による変換を通さずに、DAC にそのままの周波数で届きます。<br>
       周波数は自由に選べます。機器と違う周波数を選ぶと、出す直前にブラウザがもう一度直すので、選んだ周波数のまま届けるには機器側も同じにします: Windows の「サウンドの詳細設定 → 再生 → DAC を右クリック → プロパティ → 詳細」で <b>176400 / 192000 / 352800 / 384000 Hz</b> のどれかを選びます (DAC が対応する一番上がおすすめ)。44.1 kHz の曲が多いなら 176400 / 352800 Hz、動画や 48 kHz が多いなら 192000 / 384000 Hz。スマホでは USB DAC が高い周波数で動いている時だけ効きます。<br>
-      音の遅れが約 0.01 秒増え、処理の負荷が上がります (8 倍で、パソコンの CPU 1 コアの 2〜4 割ほど)。PC版の SoX (VHQ) とは別の実装ですが、目標の性能は同じくらいにしています。</div>
+      音の遅れが約 0.01 秒増え、処理の負荷が上がります (8 倍で、パソコンの CPU 1 コアの 2〜4 割ほど)。<br>「カスタムモード」にすると、高音の切り方・位相・窓関数を変えられます (1 段目のフィルターに効きます。鳴らしたまま切り替わります)。切り方をゆるくすると音の前後の揺れ (リンギング) が短くなり、最小位相にすると音の前の揺れがほぼなくなる代わりに、いちばん高い音がわずかに遅れます。窓関数の違いは、計算では耳で分からない小ささです。<br>PC版の SoX (VHQ) とは別の実装ですが、目標の性能は同じくらいにしています。</div>
     </details>
-    <div class="row" id="upReloadRow" hidden><button class="btn small" id="upReload" type="button">今すぐ反映する (ページを読み込み直す)</button></div>
     <div class="ctl"><label for="outBuf">音の途切れにくさ (出力のゆとり)</label><span></span>
       <select id="outBuf">
         <option value="0">自動 (曲は約 0.1 秒・パソコン全体の音は約 0.02 秒)</option>
@@ -12952,6 +12966,79 @@ function themeSet(id) {
 }
 $('themeCustom').addEventListener('input', (e) => themeSet(e.target.value.toLowerCase()));
 themeUi();
+// ---- アップサンプリングのフィルター (試験中): other coefficients for the sharp x2 step, made here and handed to the engine ----
+// win: kaiser / dpss / cheb, roll: how early the highs begin to fall (flat to r x B/2; all of them are down 180 dB from B/2),
+// ph: lin / min. Everything is in units of the step's output rate 2B, so one set serves 44.1 and 48 kHz.
+const UPF_ROLL = { sharp: 0.965, mid: 0.907, soft: 0.816 };
+function upfWindow(name, L, beta) {
+  const c = (L - 1) / 2, w = new Float64Array(L);
+  const i0 = (x) => { let s = 1, t = 1; for (let k = 1; k < 200; k++) { t *= (x / (2 * k)) * (x / (2 * k)); s += t; if (t < 1e-20 * s) break; } return s; };
+  for (let i = 0; i < L; i++) w[i] = i0(beta * Math.sqrt(Math.max(0, 1 - ((i - c) / c) ** 2))) / i0(beta);
+  if (name === 'dpss') {                           // Slepian's window: top eigenvector of the tridiagonal matrix (Rayleigh iteration from the Kaiser window)
+    const W = beta / Math.PI / L, d = new Float64Array(L), e = new Float64Array(L), cs = Math.cos(2 * Math.PI * W);
+    for (let i = 0; i < L; i++) { d[i] = (c - i) ** 2 * cs; e[i] = i * (L - i) / 2; }   // e[i]: between i - 1 and i
+    let v = w.slice();
+    for (let it = 0; it < 6; it++) {
+      let n = 0; for (const x of v) n += x * x; n = Math.sqrt(n); for (let i = 0; i < L; i++) v[i] /= n;
+      let mu = 0; for (let i = 0; i < L; i++) mu += v[i] * (d[i] * v[i] + (i ? 2 * e[i] * v[i - 1] : 0));
+      mu += 1e-9 * Math.abs(mu);                   // (just beside the eigenvalue: the solve stays finite)
+      const p = new Float64Array(L), q = new Float64Array(L); let b = d[0] - mu; p[0] = 0; q[0] = v[0] / b;
+      for (let i = 1; i < L; i++) { p[i] = e[i] / b; b = d[i] - mu - e[i] * p[i]; q[i] = (v[i] - e[i] * q[i - 1]) / b; }
+      for (let i = L - 2; i >= 0; i--) q[i] -= p[i + 1] * q[i + 1];
+      v = q;
+    }
+    const m = v[L >> 1]; for (let i = 0; i < L; i++) w[i] = (v[i] + v[L - 1 - i]) / 2 / m;
+  } else if (name === 'cheb') {                    // Dolph-Chebyshev: every side lobe of the window at the same level
+    const x0 = Math.cosh(Math.acosh(10 ** (UPF_CHEB / 20)) / (L - 1)), M = L - 1, H = L >> 1, W = new Float64Array(H);
+    for (let k = 0; k < H; k++) { const x = x0 * Math.cos(Math.PI * k / L); W[k] = Math.abs(x) <= 1 ? Math.cos(M * Math.acos(x)) : Math.cosh(M * Math.acosh(x)); }
+    let mx = 0; for (let i = 0; i < H; i++) { let s = W[0]; for (let k = 1; k < H; k++) s += 2 * W[k] * Math.cos(2 * Math.PI * k * (i - c) / L); w[i] = w[L - 1 - i] = s; if (s > mx) mx = s; }
+    for (let i = 0; i < L; i++) w[i] /= mx;
+  }
+  return w;
+}
+const UPF_CHEB = 174, UPF_CS = 0.02;       // (-189 dB from B/2 with the cut-off a hair lower)
+function upfFFT(re, im, inv) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) { let b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+  const cs = new Float64Array(n / 2), sn = new Float64Array(n / 2); for (let k = 0; k < n / 2; k++) { cs[k] = Math.cos(2 * Math.PI * k / n); sn[k] = (inv ? 1 : -1) * Math.sin(2 * Math.PI * k / n); }
+  for (let len = 2; len <= n; len <<= 1) { const h = len >> 1, st = n / len;
+    for (let s = 0; s < n; s += len) for (let k = 0; k < h; k++) { const wr = cs[k * st], wi = sn[k * st], a = s + k, b = a + h, tr = re[b] * wr - im[b] * wi, ti = re[b] * wi + im[b] * wr; re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti; } }
+  if (inv) for (let i = 0; i < n; i++) { re[i] /= n; im[i] /= n; }
+}
+function upfMin(h) {                               // the same loudness at every frequency, with the least delay (folded cepstrum)
+  const n = 1 << 17, L = h.length, re = new Float64Array(n), im = new Float64Array(n); re.set(h); upfFFT(re, im, false);
+  for (let i = 0; i < n; i++) { re[i] = Math.log(Math.max(Math.hypot(re[i], im[i]), 1e-11)); im[i] = 0; }
+  upfFFT(re, im, true);
+  for (let i = 1; i < n / 2; i++) { re[i] *= 2; re[n - i] = 0; } im.fill(0);
+  upfFFT(re, im, false);
+  for (let i = 0; i < n; i++) { const a = Math.exp(re[i]), b = im[i]; re[i] = a * Math.cos(b); im[i] = a * Math.sin(b); }
+  upfFFT(re, im, true);
+  const o = re.slice(0, L); let s = 0; for (const x of o) s += x; for (let i = 0; i < L; i++) o[i] /= s; return o;
+}
+function upfDesign(win, roll, ph) {
+  const A = 182, fst = 0.25, fp = (UPF_ROLL[roll] || 0.965) * fst, beta = 0.1102 * (A - 8.7);
+  let L = Math.ceil((Math.ceil((A - 7.95) / (2.285 * 2 * Math.PI * (fst - fp))) + 1) * 1.04); L += L & 1;
+  const w = upfWindow(win, L, beta), fc = (fp + fst) / 2 - (win === 'cheb' ? UPF_CS * (fst - fp) : 0), h = new Float64Array(L); let s = 0;
+  for (let i = 0; i < L; i++) { const t = i - (L - 1) / 2; h[i] = Math.sin(2 * Math.PI * fc * t) / (Math.PI * t) * w[i]; s += h[i]; }
+  for (let i = 0; i < L; i++) h[i] /= s;
+  return ph === 'min' ? upfMin(h) : h;
+}
+const upfKey = () => { const w = { dpss: 1, cheb: 1 }[S.upfWin] ? S.upfWin : 'kaiser', o = UPF_ROLL[S.upfRoll] ? S.upfRoll : 'sharp', k = [w, o, S.upfPh === 'min' ? 'min' : 'lin'].join(); return !S.upfOn || k === 'kaiser,sharp,lin' ? 'std' : k; };
+let upfSent = 'std'; const upfMade = {};           // what the engine has now ('std': the usual filter, untouched)
+function upfSend() {
+  if (!node || UPN < 2) return; const k = upfKey(); if (k === upfSent) return; upfSent = k;
+  engPost({ type: 'upf', h: k === 'std' ? null : upfMade[k] || (upfMade[k] = upfDesign(...k.split(','))) });
+}
+function upfUi() {
+  const own = !!S.upfOn, o = UPF_ROLL[S.upfRoll] ? S.upfRoll : 'sharp', min = S.upfPh === 'min', B = ctx && UPN > 1 ? engFs() : 44100, x = { sharp: [21.4, 2.5, 8.2], mid: [20.2, 1.3, 3.1], soft: [18.4, 0.7, 1.6] }[o];
+  $('upfStd').setAttribute('aria-pressed', String(!own)); $('upfOwn').setAttribute('aria-pressed', String(own)); $('upfSet').hidden = !own;
+  $('upfRoll').value = o; $('upfPh').value = min ? 'min' : 'lin'; $('upfWin').value = { dpss: 1, cheb: 1 }[S.upfWin] ? S.upfWin : 'kaiser';
+  $('upfTxt').textContent = (own ? '高音の切り方・位相・窓関数も自分で選べます (試験中)。' : '今まで通りの音です。周波数だけを選びます。') + (S.upsample ? '' : ' アップサンプリングがオフの間は、音は変わりません。');
+  $('upfNum').textContent = `約 ${(x[0] * B / 44100).toFixed(1)} kHz まで平ら・音の前の揺れ 約 ${min ? '0.1' : x[1]} ミリ秒・遅れ 約 ${min ? '0.1' : x[2]} ミリ秒。` + (own && upfKey() === 'std' ? 'いまは通常モードと同じ音です。' : '');
+}
+const upfSet = (o) => { Object.assign(S, o); save(); upfUi(); upfSend(); };
+$('upfStd').onclick = () => upfSet({ upfOn: false }); $('upfOwn').onclick = () => upfSet({ upfOn: true });
+for (const [id, k] of [['upfRoll', 'upfRoll'], ['upfPh', 'upfPh'], ['upfWin', 'upfWin']]) $(id).addEventListener('change', () => upfSet({ [k]: $(id).value }));
 const kHz = (r) => (r / 1000).toFixed(1) + ' kHz';
 function upUi() {
   const on = !!S.upsample, want = on ? Number(S.upRate) || 0 : 0; $('upSel').value = on ? String(want) : 'off';
@@ -12965,7 +13052,7 @@ function upUi() {
     else t = `いまは使えていません: 機器の周波数が ${kHz(dev)} です。倍率の付く周波数を上で選ぶか、` + (PC_LAUNCH && PC_RATES.length ? '「パソコン全体の音」の「DAC に送る周波数」で 176.4 kHz 以上を選んでください。' : 'DAC の周波数を上げてください (下の説明)。');
   }
   $('upTxt').textContent = t;
-  $('upReloadRow').hidden = !pending;
+  $('upReloadRow').hidden = !pending; upfUi();
 }
 $('upSel').addEventListener('change', async () => {
   const v = $('upSel').value; S.upsample = v !== 'off'; if (S.upsample) S.upRate = Number(v) || 0; save();
@@ -13159,7 +13246,7 @@ class ExoDown2 {                                   // /2 down: every second outp
 }
 class ExoUp {
   constructor(N, B) {
-    this.N = N; const S = Math.round(Math.log2(N)); this.ups = []; this.downs = []; let lat = 0, latUp = 0;
+    this.N = N; this.B = B; this.nu = null; const S = Math.round(Math.log2(N)); this.ups = []; this.downs = []; let lat = 0, latUp = 0;
     for (let k = 0; k < S; k++) {                  // up: B -> 2B (the sharp one, FFT), 2B -> 4B, ... (half-band)
       const Bk = B * (1 << k), st = k === 0 ? new ExoUpFFT(exoLowpass(2 * Bk, 0.965 * B / 2, B / 2, 182, 1.04))
         : new ExoUpHB(exoHalfband(2 * Bk, B / 2, Bk - B / 2, 180));
@@ -13174,6 +13261,10 @@ class ExoUp {
     this.t = []; for (let k = 0; k <= S; k++) this.t.push(new Float64Array(128));   // the steps between (down)
     this.ut = []; for (let k = 0; k < S; k++) this.ut.push(new Float64Array(256 << k));   // the steps between (up)
   }
+  setMain(h) {                                     // h: the page's coefficients for the sharp step (null: the usual ones)
+    const f = new ExoUpFFT(h || exoLowpass(2 * this.B, 0.965 * this.B / 2, this.B / 2, 182, 1.04));
+    this.nt = this.nt || new Float64Array(256); this.nk = -f.P - 1; this.nu = f;
+  }
   down(x, c, y, m) {                               // x: n samples at R -> y[m..]: n/N samples at B (channel c)
     let a = x, n = x.length;
     for (let s = 0; s < this.downs.length; s++) {
@@ -13184,6 +13275,11 @@ class ExoUp {
   }
   upBlock(x, c, y) {                               // x: one engine block (128 at B) -> y: 128*N samples at R
     let a = this.ut[0]; this.ups[0].run(x, c, a); let n = 256;
+    if (this.nu) {                                 // another filter was chosen: it runs along until it is full, then 1024 samples of crossfade
+      const z = this.nt, k = this.nk; this.nu.run(x, c, z);
+      if (k >= 0) for (let i = 0; i < 256; i++) { const w = (k * 256 + i + 1) / 1024; a[i] = a[i] * (1 - w) + z[i] * w; }
+      if (c === 1 && ++this.nk >= 4) { this.ups[0] = this.nu; this.nu = null; }
+    }
     for (let s = 1; s < this.ups.length; s++) {
       const out = s === this.ups.length - 1 ? y : this.ut[s];
       this.ups[s].run(a, n, c, out); a = out; n *= 2;
@@ -13270,7 +13366,7 @@ class ExoProc extends AudioWorkletProcessor {
     this.nxt = null; this.tloop = false;           // gapless: the next song (handed over ahead); 1 曲リピート without a gap
     this.z = new Float32Array(128); this.busy = 0; this.frames = 0;
     this.ring = null;
-    this.port.onmessage = (ev) => { const m = ev.data; if (m.type === 'ring') { this.ring = new ExoRing(m.port, this.port); return; } if (m.type === 'params') { this.e.setParams(m.params, m.geo, m.cal); this.anc.set(m.params); this.loud.set(m.params); } else if (m.type === 'post') this.e.setPost(m.spec); else if (m.type === 'room') this.e.setRoom(m.mode, m.plan); else if (m.type === 'eqfir') this.e.setEqFir(m.plan, m.delay); else if (m.type === 'atmos') this.e.setAtmos(m.plan);
+    this.port.onmessage = (ev) => { const m = ev.data; if (m.type === 'ring') { this.ring = new ExoRing(m.port, this.port); return; } if (m.type === 'params') { this.e.setParams(m.params, m.geo, m.cal); this.anc.set(m.params); this.loud.set(m.params); } else if (m.type === 'post') this.e.setPost(m.spec); else if (m.type === 'upf') { if (this.u) this.u.setMain(m.h); } else if (m.type === 'room') this.e.setRoom(m.mode, m.plan); else if (m.type === 'eqfir') this.e.setEqFir(m.plan, m.delay); else if (m.type === 'atmos') this.e.setAtmos(m.plan);
       else if (m.type === 'trk') { this.trk = m.L ? { L: m.L, R: m.R, len: m.L.length } : null; this.tid = m.id; this.tpos = 0; this.tplay = false; this.nxt = null; this.tloop = false; }
       else if (m.type === 'trkNext') this.nxt = m.L ? { id: m.id, L: m.L, R: m.R, len: m.L.length } : null;
       else if (m.type === 'tnextGo') {
@@ -13411,7 +13507,7 @@ const AHEAD_TAIL = `
     const pass = () => P.port.onmessage({ data: m });
     if (m.type === 'params' || m.type === 'post') {
       const j = JSON.stringify(m); if (last[m.type] === j) return; last[m.type] = j; pass(); dirty = play; tick();
-    } else if (m.type === 'room' || m.type === 'eqfir' || m.type === 'atmos') { pass(); dirty = play; tick(); }
+    } else if (m.type === 'room' || m.type === 'eqfir' || m.type === 'atmos' || m.type === 'upf') { pass(); dirty = play; tick(); }
     else if (m.type === 'trk') { nxt = null; play = false; pass(); flush(false); }
     else if (m.type === 'trkNext') {
       nxt = m.L ? { id: m.id, L: m.L, R: m.R, len: m.L.length } : null;
@@ -13771,7 +13867,7 @@ async function initAudio(sink, live) {
     node = new AudioWorkletNode(ctx, 'exo-proc', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { up: UPN } });
     inGain.connect(node); outTo(node);
     node.port.onmessage = (ev) => engineSays(ev.data);
-    aheadStart();
+    aheadStart(); upfSent = 'std';
     mode = 'AudioWorklet';
   } catch (err) {
     console.warn('AudioWorklet unavailable, main-thread fallback:', err);
@@ -13781,7 +13877,7 @@ async function initAudio(sink, live) {
   if (ctx.state === 'suspended') await resumeCtx();
   const { prm, geo, cal } = buildParams();
   if (node) engPost({ type: 'params', params: prm, geo, cal }); else engineMain.setParams(prm, geo, cal);
-  pushPost(true);
+  pushPost(true); upfSend();
   roomRequest(prm);
   updateStatus(); upUi();
 }
@@ -15654,6 +15750,7 @@ const FIND_WORDS = [
   ['#hrPick', '耳 個人化 写真 頭部伝達関数 sofa 補正'],
   ['#headSec', '頭 サイズ 幅 個人化 測る'],
   ['#upSel', 'アップサンプリング ハイレゾ dac 192 384 サンプリング'],
+  ['#upfBox .ctl', 'アップサンプリング フィルター 位相 最小位相 直線位相 窓関数 カイザー dpss チェビシェフ ロールオフ リンギング'],
   ['#gaplessOn', '曲間 無音 つなぎ目 ライブ盤 組曲'],
   ['#resumePosOn', '続き 途中から 前回'],
   ['#shufBagOn', 'シャッフル ランダム 同じ曲'],
@@ -17076,7 +17173,7 @@ $('pcFile').onchange = async (ev) => {
 // Kept under LS + '-presets', so the settings file takes them along. The HRTF file and the head size are the listener's
 // own and stay shared; what belongs to this screen or this device (layout, PC devices, upsampling) is never switched.
 const LS_PRESETS = LS + '-presets';
-const PRESET_SKIP = new Set(['nv', 'vol', 'pcArt', 'pcFold', 'pcUi', 'easyUi', 'menuRail', 'sleepWhole', 'nextGroup', 'swipe', 'anc_on', 'anc_db', 'anc_hz', 'loud_on', 'loud_db', 'playerMode', 'pmFx', 'pmPre', 'gapless', 'aheadOn', 'expFmt', 'shufNoRepeat', 'prevRestartSec', 'resumePos', 'bgPlay', 'themeBg', 'allOff', 'libClosed', 'easyClosed', 'lockFx', 'bypass', 'upsample', 'outBuf', 'pc_in', 'pc_out', 'protoOk', 'room_rt',
+const PRESET_SKIP = new Set(['nv', 'vol', 'pcArt', 'pcFold', 'pcUi', 'easyUi', 'menuRail', 'sleepWhole', 'nextGroup', 'swipe', 'anc_on', 'anc_db', 'anc_hz', 'loud_on', 'loud_db', 'playerMode', 'pmFx', 'pmPre', 'gapless', 'aheadOn', 'expFmt', 'shufNoRepeat', 'prevRestartSec', 'resumePos', 'bgPlay', 'themeBg', 'allOff', 'libClosed', 'easyClosed', 'lockFx', 'bypass', 'upsample', 'upRate', 'upfOn', 'upfRoll', 'upfPh', 'upfWin', 'outBuf', 'pc_in', 'pc_out', 'protoOk', 'room_rt',
   'cer15', 'roomPc4', 'hrName', 'head_a', 'headOn', '_hrEars']);
 let presets = { active: '', items: [] };
 try { const p = JSON.parse(localStorage.getItem(LS_PRESETS) || 'null'); if (p && Array.isArray(p.items)) presets = { active: p.active || '', items: p.items.filter((x) => x && x.id && x.s) }; } catch (e) { /* none */ }
@@ -17426,7 +17523,7 @@ function pcBuild() {
   const tools = mk('div', 'pcTools'), add = mk('button', 'pcAdd'); add.type = 'button'; add.className = 'btn'; add.textContent = '＋ 曲を追加'; add.onclick = () => $('pmAdd').onclick();
   $('libDet').querySelector('summary').after(tools); move($('libQ'), (e) => tools.append(e)); move($('libSongOpts'), (e) => tools.append(e)); tools.append(add);
   const upSec = mk('section', 'upSec', '<h2>アップサンプリング</h2>'); upSec.className = 'group'; upSec.setAttribute('aria-label', 'アップサンプリング'); $('presetSec').after(upSec);   // its own tab (on the phone it stays under 出力)
-  for (const e of [$('upTxt').closest('.sw'), $('upSel').closest('.ctl'), $('upSel').closest('.ctl').nextElementSibling, $('upReloadRow')]) move(e, (x) => upSec.append(x));
+  for (const e of [$('upTxt').closest('.sw'), $('upfBox'), $('upSel').closest('.ctl'), $('upReloadRow'), $('upfSet'), $('upMore')]) move(e, (x) => upSec.append(x));
   move($('capSec'), (e) => $('colL').append(e)); move($('pcSec'), (e) => $('colL').append(e));
   const pl = document.querySelector('section.player'), now = mk('div', 'pcNow', '<button type="button" class="btn" id="pcMode"></button><button type="button" class="btn" id="pcRaw" aria-pressed="false" title="原音と聴き比べる (キー O)">原音</button>'), vol = mk('div', 'pcVolBox', `<button type="button" id="pcMute" aria-pressed="false" aria-label="音を消す"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4 9.5v5h3.5L12 19V5L7.5 9.5z"/><path class="w" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/><path class="x" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M16 9.500l5 5M21 9.500l-5 5"/></svg></button><input type="range" id="pcVol" min="0" max="100" step="1" aria-label="音量">`);
   // はじめて開いたとき (曲がまだない): what to do first, one button larger than the others
