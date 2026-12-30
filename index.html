@@ -598,9 +598,9 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   body.pc .pic .in img { display: block; width: 100%; height: 100%; object-fit: cover; } body.pc .pic.m4 .in { grid-template: 1fr 1fr / 1fr 1fr; }
   body.pc .pic.none .in { place-items: center; background: hsl(var(--h) 24% 42%); color: #fff; font-weight: 700; } body.pc .pic.round .in { border-radius: 50%; } body.pc .pic.round.none .in { font-size: clamp(30px, 3.2vw, 48px); }
   body.pc .pic.stack { margin-top: 7px; } body.pc .pic.stack::before { content: ""; position: absolute; left: 8%; right: 8%; top: -7px; height: 14px; border-radius: 8px 8px 0 0; background: color-mix(in srgb, var(--ink) 18%, transparent); }
-  body.pc .pic.stack.none .in { background: color-mix(in srgb, var(--ink) 8%, var(--bg)); } body.pc .pic.stack.none .in::after { content: ""; width: 36%; aspect-ratio: 1; background: var(--muted); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 6.5A1.5 1.5 0 0 1 4.5 5h4.6l2 2.2h8.4A1.5 1.5 0 0 1 21 8.7v9.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 6.5A1.5 1.5 0 0 1 4.5 5h4.6l2 2.2h8.4A1.5 1.5 0 0 1 21 8.7v9.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z'/%3E%3C/svg%3E") center / contain no-repeat; }
+  body.pc .pic.stack.none .in { background: color-mix(in srgb, var(--ink) 8%, var(--bg)); } body.pc .pic.fd.none .in::after, body.pc .pic.stack.none .in::after { content: ""; width: 36%; aspect-ratio: 1; background: var(--muted); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 6.5A1.5 1.5 0 0 1 4.5 5h4.6l2 2.2h8.4A1.5 1.5 0 0 1 21 8.7v9.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 6.5A1.5 1.5 0 0 1 4.5 5h4.6l2 2.2h8.4A1.5 1.5 0 0 1 21 8.7v9.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z'/%3E%3C/svg%3E") center / contain no-repeat; }
   body.pc .acard .pic + b { margin-top: 9px; } body.pc .acard:hover .pic .in, body.pc .acard:hover img.art { filter: brightness(1.07); }
-  body.pc .lib .arRow, body.pc .lib .arcols { display: grid; grid-template-columns: 48px minmax(0, 1fr) 92px 64px; gap: 16px; align-items: center; width: 100%; padding: 5px 12px 5px 8px; text-align: left; }
+  body.pc .lib .arRow, body.pc .lib .arcols { display: grid; grid-template-columns: 48px minmax(0, 1fr) 96px 64px; gap: 16px; align-items: center; width: 100%; padding: 5px 12px 5px 8px; text-align: left; }
   body.pc .lib .arcols { margin-top: 8px; padding-block: 4px 7px; border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 700; color: var(--muted); } body.pc .lib .arcols .n, body.pc .lib .arRow .n { text-align: right; white-space: nowrap; }
   body.pc .lib .arRow { min-height: 58px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: inherit; cursor: pointer; } body.pc .lib .arRow:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
   body.pc .lib .arRow b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 600; } body.pc .lib .arRow .n { font-size: 14px; color: var(--muted); } body.pc .lib .arRow .pic.th { width: 48px; }
@@ -614,7 +614,8 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   body.pc .lib .fh.fhp { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; padding: 24px 8px 8px; } body.pc .lib .fh.fhp b { font-size: 17px; color: var(--ink); } body.pc .lib .fh.fhp span { font-size: 13px; font-weight: 500; } body.pc .lib .lcols + .fh.fhp { padding-top: 14px; }
   body.pc #colL .lhead .top { grid-template-columns: 136px minmax(0, 1fr); gap: 22px; align-items: end; margin-top: 4px; } body.pc #colL .lhead .top.noart { grid-template-columns: minmax(0, 1fr); } body.pc #colL .lhead .top .pic { width: 136px; } body.pc #colL .lhead .top .pic.stack { margin-top: 11px; }
   body.pc #colL .lhead .top b { font-size: 28px; line-height: 1.25; margin-bottom: 4px; } body.pc #colL .lhead .top span { font-size: 14px; } body.pc #libHead .row { gap: 8px; margin-top: 6px; } body.pc #libHead .row .btn { flex: 0 0 auto; padding-inline: 16px; }
-  body.pc .fgrid { padding-top: 22px; }
+  body.pc .fgrid { padding-top: 14px; }
+  body.pc .foldSw { display: flex; justify-content: flex-end; gap: 4px; margin-top: 10px; } body.pc .foldSw button { min-height: 32px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; } body.pc .foldSw button[aria-pressed=true] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
   body.pc:not(.pcCap) #colL > #capSec, body.pc:not(.pcCap) #colL > #pcSec, body.pc.pcCap #libSec { display: none; }
   /* 境目 */
   body.pc .app.two > #colSplit { grid-area: 3 / 3 / 5 / 4; position: static; height: auto; } body.pc .app.two > #colSplit::before { width: 1px; height: 100% !important; border-radius: 0; transition: none; } body.pc .app.two > #colSplit:is(:hover, :focus-visible, .drag)::before { width: 3px; }
@@ -14784,7 +14785,7 @@ function renderLib() {
       if (pcArt()) pcHeadPic(head, artsOf(all, 4), 'stack', o.key);
       if (!q && fk.kids.length) {                  // the folders inside first, then the songs of this folder itself (tapping a song plays on through the rest)
         fillArt(head);
-        if (pcArt()) { const gr = document.createElement('div'); gr.className = 'agrid fgrid'; for (const [k, t, g] of fk.kids) gr.append(folderCard(k, t, g)); frag.append(gr); }
+        if (pcArt()) frag.append(folderKidsPc(fk.kids));
         else for (const [k, t, g] of fk.kids) frag.append(openRow('folder', k, t, folderSub(k, g)));
         if (fk.direct.length) { const h = document.createElement('div'); h.className = 'fh'; h.textContent = 'このフォルダーの曲'; frag.append(h); }
         const ix = new Map(v.map((m, i) => [m.id, i])), one = pcArt() && fk.direct.length > 1 && fk.direct.every((m) => m.album && m.album === fk.direct[0].album);
@@ -14856,7 +14857,7 @@ function renderLib() {
     } else {                                       // the folders, in their own order (tap one to go inside)
       const top = folderTop(), { kids, direct } = folderKids(top, lib);
       if (top) { const h = document.createElement('div'); h.className = 'fh'; h.textContent = top.split('/').join(' / '); frag.append(h); }
-      if (pcArt() && kids.length) { const gr = document.createElement('div'); gr.className = 'agrid fgrid'; for (const [k, t, g] of kids) gr.append(folderCard(k, t, g)); frag.append(gr); }
+      if (pcArt() && kids.length) frag.append(folderKidsPc(kids));
       else for (const [k, t, g] of kids) frag.append(openRow('folder', k, t, folderSub(k, g)));
       if (direct.length) {                         // (songs that sit right in that folder: listed here, under the folders)
         if (kids.length) { const h = document.createElement('div'); h.className = 'fh'; h.textContent = 'このフォルダーの曲'; frag.append(h); }
@@ -14900,6 +14901,19 @@ function folderCard(k, t, g) {
   const c = document.createElement('button'); c.type = 'button'; c.className = 'acard fCard'; c.dataset.open = 'folder'; c.dataset.key = k; c.title = k.split('/').join(' / ');
   const b = document.createElement('b'); b.textContent = t; const sp = document.createElement('span'); sp.textContent = folderSub(k, g);
   c.append(pcPic(artsOf(g, 4), 'stack', t), b, sp); return c;
+}
+function folderKidsPc(kids) {                       // PC: the folders as tiles or as a list (タイル / リスト, kept in S.pcFold)
+  const f = document.createDocumentFragment(), list = S.pcFold === 'list', bar = document.createElement('div'); bar.className = 'foldSw'; bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'フォルダーの表示');
+  for (const [t, v] of [['タイル', false], ['リスト', true]]) { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.setAttribute('aria-pressed', v === list);
+    b.onclick = (ev) => { ev.stopPropagation(); S.pcFold = v ? 'list' : 'tile'; save(); renderLib(); const n = document.querySelector('#libList .foldSw [aria-pressed=true]'); if (n) n.focus({ preventScroll: true }); }; bar.append(b); }
+  f.append(bar);
+  if (!list) { const gr = document.createElement('div'); gr.className = 'agrid fgrid'; for (const [k, t, g] of kids) gr.append(folderCard(k, t, g)); f.append(gr); return f; }
+  const hd = document.createElement('div'); hd.className = 'arcols'; hd.innerHTML = '<span></span><span>フォルダー</span><span class="n">中のフォルダー</span><span class="n">曲</span>'; f.append(hd);
+  for (const [k, t, g] of kids) {
+    const c = document.createElement('button'), b = document.createElement('b'), n = (x) => { const e = document.createElement('span'); e.className = 'n'; e.textContent = x; return e; }; c.type = 'button'; c.className = 'arRow'; c.dataset.open = 'folder'; c.dataset.key = k; c.title = k.split('/').join(' / '); b.textContent = t;
+    const [songs, inside] = folderSub(k, g).split(' · フォルダー '); c.append(pcPic(artsOf(g, 1), 'th fd', t), b, n(inside || ''), n(songs)); f.append(c);
+  }
+  return f;
 }
 function pcHeadPic(head, keys, cls, mark) {        // PC: a picture beside an opened artist / folder too
   const top = head.querySelector('.top.noart'); if (!top) return; top.classList.remove('noart'); top.prepend(pcPic(keys, cls, mark));
@@ -17047,7 +17061,7 @@ $('pcFile').onchange = async (ev) => {
 // Kept under LS + '-presets', so the settings file takes them along. The HRTF file and the head size are the listener's
 // own and stay shared; what belongs to this screen or this device (layout, PC devices, upsampling) is never switched.
 const LS_PRESETS = LS + '-presets';
-const PRESET_SKIP = new Set(['nv', 'vol', 'pcArt', 'pcUi', 'easyUi', 'menuRail', 'sleepWhole', 'nextGroup', 'swipe', 'anc_on', 'anc_db', 'anc_hz', 'loud_on', 'loud_db', 'playerMode', 'pmFx', 'pmPre', 'gapless', 'aheadOn', 'expFmt', 'shufNoRepeat', 'prevRestartSec', 'resumePos', 'bgPlay', 'themeBg', 'allOff', 'libClosed', 'easyClosed', 'lockFx', 'bypass', 'upsample', 'outBuf', 'pc_in', 'pc_out', 'protoOk', 'room_rt',
+const PRESET_SKIP = new Set(['nv', 'vol', 'pcArt', 'pcFold', 'pcUi', 'easyUi', 'menuRail', 'sleepWhole', 'nextGroup', 'swipe', 'anc_on', 'anc_db', 'anc_hz', 'loud_on', 'loud_db', 'playerMode', 'pmFx', 'pmPre', 'gapless', 'aheadOn', 'expFmt', 'shufNoRepeat', 'prevRestartSec', 'resumePos', 'bgPlay', 'themeBg', 'allOff', 'libClosed', 'easyClosed', 'lockFx', 'bypass', 'upsample', 'outBuf', 'pc_in', 'pc_out', 'protoOk', 'room_rt',
   'cer15', 'roomPc4', 'hrName', 'head_a', 'headOn', '_hrEars']);
 let presets = { active: '', items: [] };
 try { const p = JSON.parse(localStorage.getItem(LS_PRESETS) || 'null'); if (p && Array.isArray(p.items)) presets = { active: p.active || '', items: p.items.filter((x) => x && x.id && x.s) }; } catch (e) { /* none */ }
