@@ -544,6 +544,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
 .seg3.seg-n button { padding: 0 2px; }
 /* 放り込む: over the whole window while files are held above it */
 .dropVeil { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 82%, transparent); pointer-events: none; } .dropVeil div { padding: 34px 48px; border: 3px dashed var(--wall); border-radius: 18px; background: var(--surface); text-align: center; } .dropVeil b { display: block; font-size: 22px; } .dropVeil span { color: var(--muted); }
+  @media (min-width: 1000px) { #upPhoneNote { display: none; } }
 #upfBox .seg { margin: 2px 0 7px; }
 .findSong { width: 100%; margin: 0 0 12px; text-align: left; justify-content: flex-start; font-weight: 700; }
 /* ---- パソコンの画面 (1000px 以上、S.pcUi): 左 = 曲の探し方 / 真ん中 = 曲 / 右 = 音の設定 / 下 = いつも見える再生バー。色は今までの変数のまま ---- */
@@ -1344,6 +1345,7 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
     </div>
     <div class="ctl"><label for="upSel">出力の周波数</label><span></span>
       <select id="upSel"><option value="0">自動 (機器に合わせる)</option><option value="88200">88.2 kHz (44.1 の 2 倍)</option><option value="96000">96 kHz (48 の 2 倍)</option><option value="176400">176.4 kHz (44.1 の 4 倍)</option><option value="192000">192 kHz (48 の 4 倍)</option><option value="352800">352.8 kHz (44.1 の 8 倍)</option><option value="384000">384 kHz (48 の 8 倍)</option></select></div>
+    <div class="hint" id="upPhoneNote">スマホ版は USB DAC などが高い周波数で動いていないと、出す直前に元の周波数へ戻されます。その場合は音の違いが出にくく、電池の減りは早くなります。</div>
     <div class="row" id="upReloadRow" hidden><button class="btn small" id="upReload" type="button">今すぐ反映する (ページを読み込み直す)</button></div>
     <div id="upfSet" hidden>
       <div class="ctl"><label for="upfRoll">高音の切り方</label><span></span>
