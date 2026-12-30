@@ -12961,7 +12961,7 @@ function upUi() {
   else {
     pending = on ? (want ? ctx.sampleRate !== want : (upFactor(dev) > 1) !== (UPN > 1)) : UPN > 1;
     if (!on) t = 'オフ (今まで通り)';
-    else if (UPN > 1) t = `${kHz(engFs())} で処理して、${UPN} 倍の ${kHz(ctx.sampleRate)} で出しています。` + (dev !== ctx.sampleRate ? ` 機器は ${kHz(dev)} なので、そのあとブラウザが ${kHz(dev)} に直します (そろえると直されません)。` : '');
+    else if (UPN > 1) t = '';                                        // working: the status line at the top already says so
     else t = `いまは使えていません: 機器の周波数が ${kHz(dev)} です。倍率の付く周波数を上で選ぶか、` + (PC_LAUNCH && PC_RATES.length ? '「パソコン全体の音」の「DAC に送る周波数」で 176.4 kHz 以上を選んでください。' : 'DAC の周波数を上げてください (下の説明)。');
   }
   $('upTxt').textContent = t;
