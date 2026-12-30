@@ -624,7 +624,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   body.pc .app.two > #colSplit { grid-area: 3 / 3 / 5 / 4; position: static; height: auto; } body.pc .app.two > #colSplit::before { width: 1px; height: 100% !important; border-radius: 0; transition: none; } body.pc .app.two > #colSplit:is(:hover, :focus-visible, .drag)::before { width: 3px; }
   /* 右 */
   body.pc #pcTabs { grid-area: 3 / 4 / 4 / 5; display: flex; flex-wrap: wrap; gap: 2px; padding: 10px 8px 0 6px; border-bottom: 1px solid var(--line); }
-  body.pc #pcTabs button { flex: 0 1 auto; min-height: 40px; padding: 6px 11px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--muted); font: inherit; font-size: 15px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+  body.pc #pcTabs button { flex: 0 1 auto; min-height: 40px; padding: 6px 8px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--muted); font: inherit; font-size: 15px; font-weight: 700; white-space: nowrap; cursor: pointer; }
   body.pc #pcTabs button:hover { color: var(--ink); } body.pc #pcTabs button[aria-current="true"] { color: var(--ink); border-bottom-color: var(--wall); } body.pc #pcTabs button.lit::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 5px; border-radius: 50%; background: var(--wall); vertical-align: middle; }
   body.pc #pcIdx { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 0 2px; padding: 4px 0 6px; } body.pc #pcIdx[hidden] { display: none; } body.pc #pcTabs #pcIdx button { min-height: 30px; padding: 3px 8px; border: 0; border-radius: 6px; font-size: 13.5px; font-weight: 500; color: var(--wall); } body.pc #pcTabs #pcIdx button:hover { background: color-mix(in srgb, var(--ink) 9%, transparent); }
   body.pc a.btn { color: inherit; text-decoration: none; justify-content: center; text-align: center; }
@@ -638,7 +638,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   body.pc #colR > :is(section, div).pcShow { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; padding: 18px 0; } body.pc #colR > .pcShow:last-child { border-bottom: 0; }
   body.pc #colR h2, body.pc #colL > .group h2 { font-size: 17px; letter-spacing: 0; color: var(--ink); margin-bottom: 8px; }
   body.pc #modeSec { order: 1; } body.pc #spaceSec { order: 2; } body.pc #tipSec { order: 3; } body.pc #cmpSec { order: 4; } body.pc #bauerSec { order: 5; } body.pc #scopeSec { order: 6; }
-  body.pc #libDet { margin: 0; } body.pc #colR select { max-width: 100%; }
+  body.pc #upSec .sw { border: 0; padding-block: 0; } body.pc #upSec .sw b { display: none; } body.pc #libDet { margin: 0; } body.pc #colR select { max-width: 100%; }
   body.pc :is(#colR, #colL) .hint, body.pc .sw .t span, body.pc .foot { font-size: 14px; line-height: 1.65; } body.pc .msg { font-size: 14px; } body.pc .chips button { font-size: 14px; cursor: pointer; } body.pc .chips button small, body.pc .chips button .rec { font-size: 13px; } body.pc .swatches button, body.pc .nbw .u, body.pc .hd-fld { font-size: 13px; }
   body.pc .ctl output { font-size: 14px; } body.pc .btn { min-height: 40px; cursor: pointer; } body.pc .sw > .btn { white-space: nowrap; flex: none; } body.pc .btn:hover, body.pc .chips button:hover { border-color: var(--ink); }
   body.pc #modeQuick { grid-template-columns: repeat(3, minmax(0, 1fr)); } body.pc #modeQuick .isRec { border-color: var(--line); } body.pc #modeQuick .isRaw { grid-column: span 2; } body.pc #modeQuick .isRaw[aria-pressed="false"] { background: none; border-color: var(--wall); } body.pc #modeQuick button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); } body.pc #modeQuick button[aria-pressed="true"] :is(small, .rec) { color: inherit; } body.pc #modeQuick .isRaw > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; } body.pc #modeQuick .isRaw em { order: 3; margin-left: auto; }
@@ -17312,7 +17312,7 @@ nvShow(); setInterval(nvUi, 400);
 // ---- パソコンの画面 (1000px 以上): 左 = 曲の探し方、真ん中 = 曲、右 = 音の設定 (5つの見出しで切り替え)、下 = いつも見える再生バー。
 //      部品 (音の計算・再生・保存) は同じもの。置き場所だけを変え、狭くしたときと「前の画面に戻す」では元の場所へ戻す (音は止まらない) ----
 const PC_MQ = window.matchMedia('(min-width: 1000px)');
-const PC_TABS = [['space', '空間', ['modeSec', 'spaceSec', 'tipSec', 'cmpSec', 'bauerSec', 'scopeSec']], ['fx', 'エフェクト', ['fxSec']], ['eq', 'EQ・HRTF・出力', ['postSec', 'headSec', 'outSec', 'foot']], ['pre', 'プリセット', ['presetSec']], ['set', '設定', ['playCfgSec', 'colorSec', 'expSec', 'advSec', 'foot', 'copy']]];
+const PC_TABS = [['space', '空間', ['modeSec', 'spaceSec', 'tipSec', 'cmpSec', 'bauerSec', 'scopeSec']], ['fx', 'エフェクト', ['fxSec']], ['eq', 'EQ・HRTF・出力', ['postSec', 'headSec', 'outSec', 'foot']], ['pre', 'プリセット', ['presetSec']], ['up', 'アップサンプリング', ['upSec']], ['set', '設定', ['playCfgSec', 'colorSec', 'expSec', 'advSec', 'foot', 'copy']]];
 let pcTab = 'space', pcOff = null; const pcY = {};
 let pcDeps = [], pcIdxK = '';                      // 右: settings that do nothing while their switch is off (or no file is read) stay folded
 const PC_IDX = { modeSec: 'モード', spaceSec: '調整', tipSec: '耳・ヘッドホン', bauerSec: 'クロスフィード', postSec: 'EQ', hrHead: 'HRTF', headSec: '頭の大きさ', outSec: '出力', playCfgSec: '再生', colorSec: '背景の色', expSec: '書き出し', advSec: '詳細設定' };
@@ -17412,7 +17412,7 @@ function pcFor(el) {                               // さがす: opens the place
 }
 function pcKeys() {
   const d = document.createElement('div'); d.className = 'pcKeyT';
-  for (const [k, t] of [['Space', '再生・一時停止'], ['← →', '5 秒戻る・進む'], ['Shift + ← →', '前の曲・次の曲'], ['Shift + ↑ ↓', '音量'], ['M', '音を消す・戻す'], ['O', '原音と ExoSpace を切り替える'], ['1 〜 5', '右の見出し (空間・エフェクト…)'], ['Ctrl + F', '曲をさがす'], ['Ctrl + K', '設定をさがす'], ['Alt + ←', '前に見ていた一覧へ戻る'], ['Esc', '閉じる']]) { const a = document.createElement('kbd'), b = document.createElement('span'); a.textContent = k; b.textContent = t; d.append(a, b); }
+  for (const [k, t] of [['Space', '再生・一時停止'], ['← →', '5 秒戻る・進む'], ['Shift + ← →', '前の曲・次の曲'], ['Shift + ↑ ↓', '音量'], ['M', '音を消す・戻す'], ['O', '原音と ExoSpace を切り替える'], ['1 〜 6', '右の見出し (空間・エフェクト…)'], ['Ctrl + F', '曲をさがす'], ['Ctrl + K', '設定をさがす'], ['Alt + ←', '前に見ていた一覧へ戻る'], ['Esc', '閉じる']]) { const a = document.createElement('kbd'), b = document.createElement('span'); a.textContent = k; b.textContent = t; d.append(a, b); }
   sheet('キー操作', '文字を入力しているあいだは働きません。Mac では Ctrl の代わりに ⌘ を使います。', [d]);
 }
 function pcBuild() {
@@ -17425,6 +17425,8 @@ function pcBuild() {
   const tabs = mk('nav', 'pcTabs'); tabs.setAttribute('aria-label', '音の設定'); PC_TABS.forEach((t, i) => { const b = mk('button'); b.type = 'button'; b.dataset.t = t[0]; b.textContent = t[1]; b.title = 'キー ' + (i + 1); b.onclick = () => pcShowTab(t[0]); tabs.append(b); }); { const x = mk('div', 'pcIdx'); x.hidden = true; x.setAttribute('role', 'group'); x.setAttribute('aria-label', 'この見出しの中'); tabs.append(x); }
   const tools = mk('div', 'pcTools'), add = mk('button', 'pcAdd'); add.type = 'button'; add.className = 'btn'; add.textContent = '＋ 曲を追加'; add.onclick = () => $('pmAdd').onclick();
   $('libDet').querySelector('summary').after(tools); move($('libQ'), (e) => tools.append(e)); move($('libSongOpts'), (e) => tools.append(e)); tools.append(add);
+  const upSec = mk('section', 'upSec', '<h2>アップサンプリング</h2>'); upSec.className = 'group'; upSec.setAttribute('aria-label', 'アップサンプリング'); $('presetSec').after(upSec);   // its own tab (on the phone it stays under 出力)
+  for (const e of [$('upTxt').closest('.sw'), $('upSel').closest('.ctl'), $('upSel').closest('.ctl').nextElementSibling, $('upReloadRow')]) move(e, (x) => upSec.append(x));
   move($('capSec'), (e) => $('colL').append(e)); move($('pcSec'), (e) => $('colL').append(e));
   const pl = document.querySelector('section.player'), now = mk('div', 'pcNow', '<button type="button" class="btn" id="pcMode"></button><button type="button" class="btn" id="pcRaw" aria-pressed="false" title="原音と聴き比べる (キー O)">原音</button>'), vol = mk('div', 'pcVolBox', `<button type="button" id="pcMute" aria-pressed="false" aria-label="音を消す"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4 9.5v5h3.5L12 19V5L7.5 9.5z"/><path class="w" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/><path class="x" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M16 9.500l5 5M21 9.500l-5 5"/></svg></button><input type="range" id="pcVol" min="0" max="100" step="1" aria-label="音量">`);
   // はじめて開いたとき (曲がまだない): what to do first, one button larger than the others
@@ -17447,7 +17449,7 @@ function pcBuild() {
   window.exoCols.restore(); pcShowTab(pcTab, true); renderLib(); if (PC_LAUNCH || EXT) pcCapShow(true); const tm = setInterval(pcUi, 400);
   return () => {                                   // back to where everything was (a part already moved by the narrow layout stays there)
     clearInterval(tm); $('libTabs').removeEventListener('click', back); for (const [el, c] of homes.reverse()) { if (c.isConnected) c.replaceWith(el); else c.remove(); }
-    for (const e of [nav, tabs, tools, now, vol, hello, nowM, r3, here, toast, kb, ...document.querySelectorAll('.pcMoreT')]) e.remove(); h1.textContent = h0; ml.textContent = ml0; colR.removeEventListener('click', tidy); window.removeEventListener('resize', pcIdx); pcDeps = []; pcIdxK = '';
+    for (const e of [upSec, nav, tabs, tools, now, vol, hello, nowM, r3, here, toast, kb, ...document.querySelectorAll('.pcMoreT')]) e.remove(); h1.textContent = h0; ml.textContent = ml0; colR.removeEventListener('click', tidy); window.removeEventListener('resize', pcIdx); pcDeps = []; pcIdxK = '';
     for (const e of document.querySelectorAll('.pcHide, .pcClamp, .pcOrd, .pcDup')) { e.classList.remove('pcDup', 'pcHide', 'pcClamp', 'pcOrd', 'o1', 'o2', 'o3'); } for (const e of app.querySelectorAll('.hint, .sw .t > span')) { delete e._pcT; delete e._pcB; } for (const id of ['shuf']) $(id).removeAttribute('title'); $('rep').title = '押すたびに 切 → 全曲 → 1曲 と切り替わります'; for (const x of document.querySelectorAll('.pcShow')) x.classList.remove('pcShow'); document.body.classList.remove('pc', 'pcCap'); app.style.removeProperty('--pcR');
     if (app.classList.contains('two')) { window.exoCols.relay(); window.exoCols.restore(); } renderLib(); window.dispatchEvent(new Event('resize')); window.dispatchEvent(new Event('exo-layout'));
   };
@@ -17475,7 +17477,7 @@ $('volRow100').onclick = () => volSet(100);
     else if ((k === 'arrowup' || k === 'arrowdown') && ev.shiftKey) { ev.preventDefault(); volSet(volPct() + (k === 'arrowup' ? 5 : -5)); }
     else if (k === 'm' && !ev.repeat) $('pcMute').click();
     else if (k === 'o' && !ev.repeat) pcRawTurn();
-    else if (!np && /^[1-5]$/.test(k)) pcShowTab(PC_TABS[k - 1][0]);
+    else if (!np && /^[1-6]$/.test(k)) pcShowTab(PC_TABS[k - 1][0]);
   }); }
 $('libList').addEventListener('contextmenu', (ev) => { const m = pcOn() && ev.target.closest('.tr') && ev.target.closest('.tr').querySelector('button.del'); if (m) { ev.preventDefault(); m.click(); } });   // 右クリック = ⋯
 pcLay();
