@@ -1283,6 +1283,12 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
     <div class="hint">quadrature は、足す倍音の位相を90°回してから足します (127タップのヒルベルトフィルター。全体が 63 サンプル遅れます)。</div>
     <div id="exBox"></div>
 
+    <div class="sub2 fxSub" data-fx="細かさ">真空管・EX の濁りを減らす</div>
+    <div class="sw">
+      <div class="t"><b>2 倍の細かさで計算 (試験中)</b><span id="fxOsTxt"></span></div>
+      <button class="tog" id="fxOsOn" type="button" aria-pressed="false" aria-label="真空管・EX を 2 倍の細かさで計算"></button>
+    </div>
+
     <div class="sub2 fxSub" data-fx="昼夜">昼夜 (屋外で音が曲がる)</div>
     <div class="sw">
       <div class="t"><b>昼夜</b><span>地面と上空の気温の差で、音の通り道が曲がります。昼 (地面が暖かい) は音が上へ逃げ、遠いと「影」に入って高い音ほど弱くなります。夜 (上空が暖かい) は音が地面へ戻り、少し遅れた2つ目の音が重なります。屋外の音を遠くで聴く感じです。</span></div>
@@ -1351,7 +1357,7 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
       <div class="ctl"><label for="upfRoll">高音の切り方</label><span></span>
         <select id="upfRoll"><option value="sharp">急 (通常と同じ)</option><option value="mid">少しゆるやか (20 kHz まではそのまま)</option><option value="soft">ゆるやか (18 kHz あたりから下がる)</option></select></div>
       <div class="ctl"><label for="upfPh">位相</label><span></span>
-        <select id="upfPh"><option value="lin">直線位相 (通常と同じ)</option><option value="min">最小位相 (音の前の揺れがほぼない)</option></select></div>
+        <select id="upfPh"><option value="lin">50 直線位相 (通常と同じ)</option><option value="p45">45 直線寄り</option><option value="p25">25 中間モード</option><option value="p12">12.5 最小寄り</option><option value="min">0 最小位相</option></select></div>
       <div class="ctl"><label for="upfWin">窓関数</label><span></span>
         <select id="upfWin"><option value="kaiser">カイザー (通常と同じ)</option><option value="dpss">DPSS</option><option value="cheb">ドルフ・チェビシェフ</option></select></div>
       <div class="hint" id="upfNum"></div>
@@ -7880,7 +7886,8 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
     this.dnSeed = sd; inL = dl; inR = dr;
     const post = this.post, ex = this.ex, exOn = !!(ex && ex.on), fir = this.eqFir, firOn = !!(fir && fir.active);
     const at = this.atmos, atOn = !!(at && at.active), tu = this.tube, tuOn = !!(tu && tu.on);
-    if (!exOn && !atOn && !tuOn && !post.eqPre && !firOn) {                            // EQ (if any) after the spatial mode, as before
+    const os = this.fxOs, osOn = !!(os && os.run);
+    if (!exOn && !atOn && !tuOn && !post.eqPre && !firOn && !osOn) {                            // EQ (if any) after the spatial mode, as before
       _procCore.call(this, inL, inR, outL, outR, n);
       if (post.active || post.mix !== 1) post.process(outL, outR, n, this.mixBypass);
       return;
@@ -7897,8 +7904,8 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
     _procCore.call(this, cl, cr, outL, outR, n);
     for (let i = 0; i < n; i++) { sl[i] = outL[i]; sr[i] = outR[i]; }
     if (atOn) at.process(sl, sr, n);
-    if (exOn) ex.process(sl, sr, n);
-    if (tuOn) tu.process(sl, sr, n);
+    if (osOn) os.process(sl, sr, n, ex, tu);               // 真空管・EX at twice the rate (試験中)
+    else { if (exOn) ex.process(sl, sr, n); if (tuOn) tu.process(sl, sr, n); if (os) os.ran = true; }
     let fl = sl, fr = sr;
     if (post.hr.active || post.hr.old) { if (!this.pb2 || this.pb2[0].length < n) this.pb2 = [new Float64Array(n), new Float64Array(n)]; post._stage(post.hr, sl, sr, n, this.pb2[0], this.pb2[1]); fl = this.pb2[0]; fr = this.pb2[1]; }
     const m0 = post.mix, m1 = this.mixBypass;
@@ -7913,6 +7920,8 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
     this.ex.set(prm || {});
     if (!this.tube) this.tube = new TubeStage(this.fs);
     this.tube.set(prm || {});
+    if (prm && prm.fx_os && !this.fxOs) { this.fxOs = new FxOs(this.fs); this.fxOs.ran = !!this.dnL; }   // (dnL: it has already played)
+    if (this.fxOs) this.fxOs.set(prm || {}, this.ex.on || this.tube.on);
     this.post.eqPre = !!(prm && prm.eq_first);             // true: the EQ runs before the spatial mode (PC order)
   };
   Engine.prototype._processAlt = function (inL, inR, outL, outR, n) {
@@ -11508,7 +11517,81 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
       this.master = Number(e.tu_master_drive); if (!(this.master > 0)) this.master = 1;
     }
     process(l, r, n) { for (const s of this.st) s.core.process(l, r, n, this.master, s.g, this.dcR); }
+    take(o) {                                          // start from where another stage's power supply is (FxOs: the switch while playing)
+      for (const s of this.st) { const a = o.st.find((x) => x.slot === s.slot && x.key === s.key), c = s.core; c.reset(); if (a) { c.psu = a.core.psu; c.ring.set(a.core.ring); c.rp = a.core.rp; c.sum = a.core.sum; } }
+    }
   }
+  // ======================================================================================================================
+  // 真空管・EX を 2 倍の細かさで計算 (試験中, prm.fx_os): both stages make harmonics, and at 44.1 / 48 kHz the ones above half the
+  // rate come back down as tones that belong to nothing. Here the signal goes up x2 (half-band FIR), through the same two
+  // stages, and only what they ADD comes back down through the same filter and is laid on the delayed signal, so the
+  // signal itself passes untouched. The even and the odd samples of the doubled rate each go through their own copy of the
+  // stages: the curves have no memory, and a filter H(z) on each half is H(z^2) on the whole, which below half the rate is
+  // exactly the filter of the usual path - the tone and the level stay, only the folded harmonics go. 69 samples of delay.
+  // Off, or neither effect on: this class does not run at all. Going in and out while playing: the other path runs along
+  // until its filters have settled, then 1024 samples of crossfade.
+  // ======================================================================================================================
+  class FxOs {
+    constructor(fs) {
+      const L = 139, c = (L - 1) / 2, H = (L + 1) / 2, beta = 0.1102 * (100 - 8.7), den = exI0(beta), g = new Float64Array(H); let s = 0;
+      for (let j = 0; j < H; j++) { const t = 2 * j - c; g[j] = Math.sin(PI * t / 2) / (PI * t) * exI0(beta * Math.sqrt(1 - (t / c) * (t / c))) / den; s += g[j]; }
+      for (let j = 0; j < H; j++) g[j] *= 0.5 / s;     // the taps beside the middle one (0.5); the others are 0
+      this.g = g; this.H = H; this.ex = [new ExStage(fs), new ExStage(fs)]; this.tu = [new TubeStage(fs), new TubeStage(fs)];   // [even, odd samples]
+      this.cur = 0; this.to = 0; this.k = 0; this.ran = false; this.want = false; this.any = false; this.thru = false; this.clear();
+    }
+    clear() {
+      const H = this.H, z = (n) => [new Float64Array(n), new Float64Array(n)];
+      this.xu = z(2 * H); this.ve = z(2 * H); this.vo = z(2 * H); this.p = 0;   // written twice, so a whole window is always in one piece
+      this.dx = z(256); this.de = z(256); this.dq = z(256); this.dp = 0;
+    }
+    get run() { return this.want || this.cur === 1 || this.to === 1; }
+    set(prm, any) {                                     // any: an effect is on (the last settings stay while the path fades out)
+      this.want = !!prm.fx_os && any; if (any) for (let q = 0; q < 2; q++) { this.ex[q].set(prm); this.tu[q].set(prm); }
+      if (!this.ran) { this.cur = this.to = this.want ? 1 : 0; }
+      if (this.cur === 0 && this.to === 0) this.thru = this.want && (this.thru || !this.any);   // nothing was on: fade in from the bare signal
+      this.any = any;
+    }
+    buf(n) { if (!this.b || this.b.n < n) { const z = () => [new Float64Array(n), new Float64Array(n)]; this.b = { n, a: z(), ue: z(), uo: z(), e: z(), o: z() }; } return this.b; }
+    /** in place on l / r; ex, tu: the usual stages (run while they are heard or about to be) */
+    process(l, r, n, ex, tu) {
+      this.ran = true;
+      if (this.cur === this.to && (this.want ? 1 : 0) !== this.cur) {
+        this.to = this.want ? 1 : 0; this.k = -FxOs.WARM;
+        if (this.to) { this.clear(); for (let q = 0; q < 2; q++) { this.ex[q].reset(); this.tu[q].take(tu); } } else { ex.reset(); tu.take(this.tu[0]); }
+      }
+      const move = this.cur !== this.to, b = this.buf(n), al = b.a[0], ar = b.a[1];
+      if (!move) { this.hi(l, r, n); return; }
+      for (let i = 0; i < n; i++) { al[i] = l[i]; ar[i] = r[i]; }
+      if (!this.thru) { if (ex.on) ex.process(al, ar, n); if (tu.on) tu.process(al, ar, n); }
+      this.hi(l, r, n); let k = this.k; const F = FxOs.FADE, up = this.to === 1;
+      for (let i = 0; i < n; i++, k++) { const f = k < 0 ? 0 : k >= F ? 1 : (k + 1) / F, w = up ? f : 1 - f; l[i] = al[i] + w * (l[i] - al[i]); r[i] = ar[i] + w * (r[i] - ar[i]); }
+      this.k = k; if (k >= F) { this.cur = this.to; this.thru = false; }
+    }
+    hi(l, r, n) {
+      const b = this.b, H = this.H, h2 = H >> 1, g = this.g, ex = this.ex, tu = this.tu, q = ex[0].on && ex[0].quad ? ex[0].D : 0, p0 = this.p, d0 = this.dp;
+      for (let c = 0; c < 2; c++) {                     // up: the even samples from the FIR, the odd ones are the signal 34 back
+        const x = c ? r : l, z = this.xu[c], ue = b.ue[c], uo = b.uo[c], ve = b.e[c], vo = b.o[c]; let p = p0;
+        for (let i = 0; i < n; i++) {
+          z[p] = z[p + H] = x[i]; p = p + 1 === H ? 0 : p + 1; let a = 0; const e = p + H - 1;   // z[p .. p+H-1]: oldest .. newest
+          for (let j = 0; j < h2; j++) a += g[j] * (z[e - j] + z[p + j]);
+          ve[i] = ue[i] = 2 * a; vo[i] = uo[i] = z[e - 34];
+        }
+      }
+      if (ex[0].on) { ex[0].process(b.e[0], b.e[1], n); ex[1].process(b.o[0], b.o[1], n); }
+      if (tu[0].on) { tu[0].process(b.e[0], b.e[1], n); tu[1].process(b.o[0], b.o[1], n); }
+      for (let c = 0; c < 2; c++) {                     // down: what was added, onto the signal of the same moment (q: quadrature's own delay)
+        const x = c ? r : l, ze = this.ve[c], zo = this.vo[c], ue = b.ue[c], uo = b.uo[c], ve = b.e[c], vo = b.o[c], dx = this.dx[c], de = this.de[c], dq = this.dq[c]; let p = p0, d = d0;
+        for (let i = 0; i < n; i++) {
+          de[d] = ue[i]; dq[d] = uo[i]; dx[d] = x[i];
+          ze[p] = ze[p + H] = ve[i] - de[(d - q) & 255]; zo[p] = zo[p + H] = vo[i] - dq[(d - q) & 255]; p = p + 1 === H ? 0 : p + 1;
+          let a = 0; const e = p + H - 1; for (let j = 0; j < h2; j++) a += g[j] * (ze[e - j] + ze[p + j]);
+          x[i] = dx[(d - 69 - q) & 255] + a + 0.5 * zo[e - 35]; d = (d + 1) & 255;
+        }
+        if (c) { this.p = p; this.dp = d; }
+      }
+    }
+  }
+  FxOs.WARM = 8192; FxOs.FADE = 1024;
 
   // ======================================================================================================================
   // Outdoor atmosphere (exospace_atmos.py): day / night refraction and ISO 9613-1 air absorption in one minimum-phase FIR
@@ -11646,7 +11729,7 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
   Engine.prototype.setAtmos = function (plan, now) { if (!this.atmos) this.atmos = new AtmosStage(this.fs); this.atmos.set(plan, now); };
   return {
     fieldBuild, fieldPlan, FieldAlt, FieldEngine, FieldDirect, FieldSend, FieldFdn8, HIEND_CLASSES, hiendClassOf, hiendLive, hiendFaces2On, hiendConfig, hiendPlan, HiendTone, HiendAlt, air9Plan, air9Config,
-    TUBE_MODELS, TubeStage, TubeCore, tubeMakeup, AtmosStage, atPlan, atDesign, atDescribe, atSeason, atGeometry, atShadowDb,
+    TUBE_MODELS, TubeStage, TubeCore, FxOs, tubeMakeup, AtmosStage, atPlan, atDesign, atDescribe, atSeason, atGeometry, atShadowDb,
     Engine, Limiter, AncStage, LoudStage, MODE_CLASSES, Air9Mode, AirLiteMode, buildSpeakerIr, EqFirStage, designFirPair, parseEqPc, fpDpss, fpRfft, fpIrfft, fpPchip, fpWindow, ExStage, exHilbert, exButterHp2,
     buildBrir, rmAssemble, CenterUpmix, CenterConv, rtFromClaps, rmApplyRt, rmRtTargets, rmCenterOf, rmCenterDelta, rmDefaultsFor, rmLayoutOf, rmRearShareOf, rmApplyRear, rmImagePart, rmTorsoReflection, RM_LAYOUTS, roomResponse, pro22Response, roomBuild, room2Settings, room3Settings, roomCoreConfig, roomConvPlan, RoomConv, RoomMode, rmRfft, rmIrfft, rmFft, sphereTable, sphBessel, rmParams, rmFaceMaterial, rmEyring, rmLayout, rmButterResp, rmMinPhase, ROOM_DEFAULTS, P22_DEFAULTS, Pro10V3, Pro12V2, Pro13, Pro14V2, Pro15, Pro16, Pro17, Air8, Pro21, Pro20, WetShaper, wetShapeFir, directivityNodesDb, chValue, GainRamp,
     BauerV3, Bs2b, Fdn, TapSet: makeTapSet, VertTaps, Cascade, calibrationScale,
@@ -11680,7 +11763,7 @@ const DEFAULTS = {
   eq_first: true, eq_engine: 'min', pc_hpf: '', pc_phase: '', pc_window: '', pc_taps: '', pcfir: { taps: 43200, window_idx: '1', kaiser_beta: 8.6, hpf: 20.0, lpf: 20000.0, filter_ver: 2, interp_mode: 'hermite', phase_mode: 'pure', norm_mode: 'off', h4_ha_weight: 1.0, h4_pa_depth: 1.0, h5_min_hz: 80.0, mix_mode: 'avg' },
   ex_enabled: false, ex_mode: 'standard', room_material: 'standard', room_version: 4, room_layout: '3-2',
   p14v2_plus: false, pro20_plus: false, air8_plus: false, field_gapfix: false, pro20_cer_new: false, hiend_bassfix: false, hiend_sidediff: false, room_rt60: 0, room_vclear: false, hiend_class: 'floor', hiend_live: true, hiend_faces2: true, air9_cubic: true,
-  tu_pre: 'off', tu_pow: 'off', tu_mem_pre: '12ax7', tu_mem_pow: '300b', tu_master_drive: 1.0, tube_mode: 'transparent',
+  tu_pre: 'off', tu_pow: 'off', tu_mem_pre: '12ax7', tu_mem_pow: '300b', tu_master_drive: 1.0, tube_mode: 'transparent', fx_os: false,
   snell_enabled: false, snell_dist: 70, snell_dT: 5, snell_layer_m: 10, snell_h_src: 3, snell_h_ear: 1.6, snell_level_comp: true, snell_link_air: true,
   iso_air_enabled: false, air_hpa: 1013,
 };
@@ -12976,7 +13059,7 @@ $('themeCustom').addEventListener('input', (e) => themeSet(e.target.value.toLowe
 themeUi();
 // ---- アップサンプリングのフィルター (試験中): other coefficients for the sharp x2 step, made here and handed to the engine ----
 // win: kaiser / dpss / cheb, roll: how early the highs begin to fall (flat to r x B/2; all of them are down 180 dB from B/2),
-// ph: lin / min. Everything is in units of the step's output rate 2B, so one set serves 44.1 and 48 kHz.
+// ph: lin / p45 / p25 / p12 / min (SoX's scale: 50 = linear, 25 = half way, 0 = minimum). Everything is in units of the step's output rate 2B, so one set serves 44.1 and 48 kHz.
 const UPF_ROLL = { sharp: 0.965, mid: 0.907, soft: 0.816 };
 function upfWindow(name, L, beta) {
   const c = (L - 1) / 2, w = new Float64Array(L);
@@ -13013,15 +13096,18 @@ function upfFFT(re, im, inv) {
     for (let s = 0; s < n; s += len) for (let k = 0; k < h; k++) { const wr = cs[k * st], wi = sn[k * st], a = s + k, b = a + h, tr = re[b] * wr - im[b] * wi, ti = re[b] * wi + im[b] * wr; re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti; } }
   if (inv) for (let i = 0; i < n; i++) { re[i] /= n; im[i] /= n; }
 }
-function upfMin(h) {                               // the same loudness at every frequency, with the least delay (folded cepstrum)
+const UPF_PH = { lin: 1, p45: 0.9, p25: 0.5, p12: 0.25, min: 0 }, UPF_PAD = 384;
+function upfMin(h, mix) {                          // the same loudness at every frequency, with the least delay (folded cepstrum); mix: the share of the linear phase (0: none)
+  // (between the two the wave has long faint ends: UPF_PAD samples more on each side keep everything above B/2 149 dB or more down)
   const n = 1 << 17, L = h.length, re = new Float64Array(n), im = new Float64Array(n); re.set(h); upfFFT(re, im, false);
   for (let i = 0; i < n; i++) { re[i] = Math.log(Math.max(Math.hypot(re[i], im[i]), 1e-11)); im[i] = 0; }
   upfFFT(re, im, true);
   for (let i = 1; i < n / 2; i++) { re[i] *= 2; re[n - i] = 0; } im.fill(0);
   upfFFT(re, im, false);
+  if (mix) for (let i = 0; i < n; i++) { const w = 2 * Math.PI * (i > n / 2 ? i - n : i) / n; im[i] = i === n / 2 ? 0 : (1 - mix) * im[i] - w * (mix * (L - 1) / 2 + UPF_PAD); }
   for (let i = 0; i < n; i++) { const a = Math.exp(re[i]), b = im[i]; re[i] = a * Math.cos(b); im[i] = a * Math.sin(b); }
   upfFFT(re, im, true);
-  const o = re.slice(0, L); let s = 0; for (const x of o) s += x; for (let i = 0; i < L; i++) o[i] /= s; return o;
+  const M = mix ? L + 2 * UPF_PAD : L, o = re.slice(0, M); let s = 0; for (const x of o) s += x; for (let i = 0; i < M; i++) o[i] /= s; return o;
 }
 function upfDesign(win, roll, ph) {
   const A = 182, fst = 0.25, fp = (UPF_ROLL[roll] || 0.965) * fst, beta = 0.1102 * (A - 8.7);
@@ -13029,20 +13115,25 @@ function upfDesign(win, roll, ph) {
   const w = upfWindow(win, L, beta), fc = (fp + fst) / 2 - (win === 'cheb' ? UPF_CS * (fst - fp) : 0), h = new Float64Array(L); let s = 0;
   for (let i = 0; i < L; i++) { const t = i - (L - 1) / 2; h[i] = Math.sin(2 * Math.PI * fc * t) / (Math.PI * t) * w[i]; s += h[i]; }
   for (let i = 0; i < L; i++) h[i] /= s;
-  return ph === 'min' ? upfMin(h) : h;
+  return ph === 'lin' ? h : upfMin(h, UPF_PH[ph]);
 }
-const upfKey = () => { const w = { dpss: 1, cheb: 1 }[S.upfWin] ? S.upfWin : 'kaiser', o = UPF_ROLL[S.upfRoll] ? S.upfRoll : 'sharp', k = [w, o, S.upfPh === 'min' ? 'min' : 'lin'].join(); return !S.upfOn || k === 'kaiser,sharp,lin' ? 'std' : k; };
+const upfPhNow = () => (S.upfPh in UPF_PH ? S.upfPh : 'lin');
+const upfKey = () => { const w = { dpss: 1, cheb: 1 }[S.upfWin] ? S.upfWin : 'kaiser', o = UPF_ROLL[S.upfRoll] ? S.upfRoll : 'sharp', k = [w, o, upfPhNow()].join(); return !S.upfOn || k === 'kaiser,sharp,lin' ? 'std' : k; };
 let upfSent = 'std'; const upfMade = {};           // what the engine has now ('std': the usual filter, untouched)
 function upfSend() {
   if (!node || UPN < 2) return; const k = upfKey(); if (k === upfSent) return; upfSent = k;
   engPost({ type: 'upf', h: k === 'std' ? null : upfMade[k] || (upfMade[k] = upfDesign(...k.split(','))) });
 }
+// measured on the made filters at 44.1 kHz: ringing before / after the peak (down to -60 dB), delay; in ms
+const UPF_NUM = { sharp: { flat: 21.4, lin: [2.5, 2.5, 8.2], p45: [2.3, 3.1, 11.7], p25: [0.3, 5.3, 8.5], p12: [0.1, 6.5, 6.5], min: [0.1, 7.7, 0.1] },
+  mid: { flat: 20.2, lin: [1.3, 1.3, 3.1], p45: [1.1, 1.5, 7.1], p25: [0.4, 2.2, 5.9], p12: [0.1, 2.7, 5.2], min: [0.1, 3.1, 0.1] },
+  soft: { flat: 18.4, lin: [0.7, 0.7, 1.6], p45: [0.7, 0.8, 5.8], p25: [0.4, 1.2, 5.2], p12: [0.1, 1.4, 4.8], min: [0.1, 1.7, 0.1] } };
 function upfUi() {
-  const own = !!S.upfOn, o = UPF_ROLL[S.upfRoll] ? S.upfRoll : 'sharp', min = S.upfPh === 'min', B = ctx && UPN > 1 ? engFs() : 44100, x = { sharp: [21.4, 2.5, 8.2], mid: [20.2, 1.3, 3.1], soft: [18.4, 0.7, 1.6] }[o];
+  const own = !!S.upfOn, o = UPF_ROLL[S.upfRoll] ? S.upfRoll : 'sharp', ph = upfPhNow(), B = ctx && UPN > 1 ? engFs() : 44100, x = UPF_NUM[o][ph];
   $('upfStd').setAttribute('aria-pressed', String(!own)); $('upfOwn').setAttribute('aria-pressed', String(own)); $('upfSet').hidden = !own;
-  $('upfRoll').value = o; $('upfPh').value = min ? 'min' : 'lin'; $('upfWin').value = { dpss: 1, cheb: 1 }[S.upfWin] ? S.upfWin : 'kaiser';
+  $('upfRoll').value = o; $('upfPh').value = ph; $('upfWin').value = { dpss: 1, cheb: 1 }[S.upfWin] ? S.upfWin : 'kaiser';
   $('upfTxt').textContent = (own ? '高音の切り方・位相・窓関数も自分で選べます (試験中)。' : '今まで通りの音です。周波数だけを選びます。') + (S.upsample ? '' : ' アップサンプリングがオフの間は、音は変わりません。');
-  $('upfNum').textContent = `約 ${(x[0] * B / 44100).toFixed(1)} kHz まで平ら・音の前の揺れ 約 ${min ? '0.1' : x[1]} ミリ秒・遅れ 約 ${min ? '0.1' : x[2]} ミリ秒。` + (own && upfKey() === 'std' ? 'いまは通常モードと同じ音です。' : '');
+  $('upfNum').textContent = `約 ${(UPF_NUM[o].flat * B / 44100).toFixed(1)} kHz まで平ら・音の前の揺れ 約 ${x[0]} ミリ秒・後ろの揺れ 約 ${x[1]} ミリ秒・遅れ 約 ${x[2]} ミリ秒。` + (own && upfKey() === 'std' ? 'いまは通常モードと同じ音です。' : '');
 }
 const upfSet = (o) => { Object.assign(S, o); save(); upfUi(); upfSend(); };
 $('upfStd').onclick = () => upfSet({ upfOn: false }); $('upfOwn').onclick = () => upfSet({ upfOn: true });
@@ -15773,6 +15864,7 @@ const FIND_WORDS = [
   ['#irBtn', 'youtube 他のアプリ ほかのアプリ jamesdsp スマホ全体 システム全体 配信 spotify'],
   ['#diagBtn', '不具合 報告 状態 ログ 診断'],
   ['#tuOn', '真空管 アンプ 暖かい 温かい 歪み'],
+  ['#fxOsOn', '真空管 エキサイター ex 濁り 折り返し オーバーサンプリング アップサンプリング 2倍'],
 ];
 // questions and answers: c = its group, q, a (the answer first), w = the words people use, go = [where, the button's text], m = modes to change to.
 // 「@add」 = where songs are added. A place that is not on this device's screen gets no button.
@@ -16978,7 +17070,7 @@ function renderEx() {
   fxBadge();
   refreshCtls();
 }
-$('exOn').onclick = () => { S.ex_enabled = !S.ex_enabled; save(); renderEx(); pushParams(); };
+$('exOn').onclick = () => { S.ex_enabled = !S.ex_enabled; save(); renderEx(); fxText(); pushParams(); };
 $('exStd').onclick = () => { S.ex_mode = 'standard'; save(); renderEx(); pushParams(); };
 $('exQuad').onclick = () => { S.ex_mode = 'quadrature'; save(); renderEx(); pushParams(); };
 $('eqFirst').onchange = () => { S.eq_first = $('eqFirst').checked; save(); pushParams(); };
@@ -17033,6 +17125,8 @@ function renderFx() {
 }
 function fxText() {
   fxBadge();
+  $('fxOsOn').setAttribute('aria-pressed', String(!!S.fx_os));
+  $('fxOsTxt').textContent = (tubeOn() || S.ex_enabled ? '' : 'いまは真空管も EX も切なので、音は変わりません。') + '真空管と EX が作る倍音のうち、高すぎて表せない分が低い音に化けて濁りになります。2 倍の周波数で計算して、その濁りを減らします。音が約 1.6 ミリ秒遅れます。';
   const c = atmosCfg();
   $('seasonTxt').textContent = 'いまの季節: ' + DSP.atSeason(Number(S.air_temp), Number(S.air_humidity));
   let lines = []; try { lines = DSP.atDescribe(c, Number(S.r_distance) || 1.2, atmosSkip(), engFs()); } catch (e) { lines = ['計算できません: ' + e.message]; }
@@ -17050,6 +17144,7 @@ $('tuOn').onclick = () => {
 for (const [id, k] of [['tuPre', 'pre'], ['tuPow', 'pow']]) $(id).onchange = () => {
   const v = $(id).value, on = tubeOn(); S['tu_mem_' + k] = v; if (on) S['tu_' + k] = v; fxApply();
 };
+$('fxOsOn').onclick = () => { S.fx_os = !S.fx_os; fxApply(); };
 $('tuTr').onclick = () => { S.tube_mode = 'transparent'; fxApply(); };
 $('tuLg').onclick = () => { S.tube_mode = 'legacy'; fxApply(); };
 $('snOn').onclick = () => { S.snell_enabled = !S.snell_enabled; fxApply(); };
