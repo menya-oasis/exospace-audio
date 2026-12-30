@@ -544,6 +544,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
 .seg3.seg-n button { padding: 0 2px; }
 /* 放り込む: over the whole window while files are held above it */
 .dropVeil { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 82%, transparent); pointer-events: none; } .dropVeil div { padding: 34px 48px; border: 3px dashed var(--wall); border-radius: 18px; background: var(--surface); text-align: center; } .dropVeil b { display: block; font-size: 22px; } .dropVeil span { color: var(--muted); }
+#upfBox .seg { margin: 2px 0 7px; }
 .findSong { width: 100%; margin: 0 0 12px; text-align: left; justify-content: flex-start; font-weight: 700; }
 /* ---- パソコンの画面 (1000px 以上、S.pcUi): 左 = 曲の探し方 / 真ん中 = 曲 / 右 = 音の設定 / 下 = いつも見える再生バー。色は今までの変数のまま ---- */
 .pcNew { display: none; }
@@ -638,7 +639,7 @@ canvas.curve { height: 130px; border: 1px solid var(--line); border-radius: 10px
   body.pc #colR > :is(section, div).pcShow { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; padding: 18px 0; } body.pc #colR > .pcShow:last-child { border-bottom: 0; }
   body.pc #colR h2, body.pc #colL > .group h2 { font-size: 17px; letter-spacing: 0; color: var(--ink); margin-bottom: 8px; }
   body.pc #modeSec { order: 1; } body.pc #spaceSec { order: 2; } body.pc #tipSec { order: 3; } body.pc #cmpSec { order: 4; } body.pc #bauerSec { order: 5; } body.pc #scopeSec { order: 6; }
-  #upfBox .seg { margin: 2px 0 6px; } body.pc #upSec .sw { border: 0; padding-block: 0; } body.pc #upSec .sw b { display: none; } body.pc #libDet { margin: 0; } body.pc #colR select { max-width: 100%; }
+  #upSec .sw { border-top: 0; } body.pc #libDet { margin: 0; } body.pc #colR select { max-width: 100%; }
   body.pc :is(#colR, #colL) .hint, body.pc .sw .t span, body.pc .foot { font-size: 14px; line-height: 1.65; } body.pc .msg { font-size: 14px; } body.pc .chips button { font-size: 14px; cursor: pointer; } body.pc .chips button small, body.pc .chips button .rec { font-size: 13px; } body.pc .swatches button, body.pc .nbw .u, body.pc .hd-fld { font-size: 13px; }
   body.pc .ctl output { font-size: 14px; } body.pc .btn { min-height: 40px; cursor: pointer; } body.pc .sw > .btn { white-space: nowrap; flex: none; } body.pc .btn:hover, body.pc .chips button:hover { border-color: var(--ink); }
   body.pc #modeQuick { grid-template-columns: repeat(3, minmax(0, 1fr)); } body.pc #modeQuick .isRec { border-color: var(--line); } body.pc #modeQuick .isRaw { grid-column: span 2; } body.pc #modeQuick .isRaw[aria-pressed="false"] { background: none; border-color: var(--wall); } body.pc #modeQuick button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); } body.pc #modeQuick button[aria-pressed="true"] :is(small, .rec) { color: inherit; } body.pc #modeQuick .isRaw > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; } body.pc #modeQuick .isRaw em { order: 3; margin-left: auto; }
@@ -736,7 +737,7 @@ body.cx .nvPick > div { border-radius: 24px 24px 0 0; } body.cx .sheetIn { borde
 body.cx :is(button, select, input, a):focus-visible { outline: 2px solid var(--wall); outline-offset: 2px; }
 @media (max-width: 350px) { .cxAct { grid-template-columns: minmax(0, 1fr) repeat(4, 43px); } .cxFour button { font-size: 13px; } .cxGo { grid-template-columns: minmax(0, 1fr); } .cxGo img, .cxGo .no { display: none !important; } }
 @media (prefers-reduced-motion: reduce) { body.cx, body.cx * { transition: none !important; } }
-body.cx :is(#fxSec, #outSec, #presetSec, #colorSec, #expSec) > h2 { display: none; }
+body.cx :is(#fxSec, #outSec, #upSec, #presetSec, #colorSec, #expSec) > h2 { display: none; }
 .cxModes.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0 0 14px; padding: 0; overflow: visible; } .cxModes.grid button { min-height: 62px; } .cxModes.grid .o { display: none; }
 @media (max-width: 350px) { .cxModes.grid button { font-size: 15px; padding: 6px 12px; } }
 body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span { max-width: 100%; }
@@ -1315,31 +1316,6 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
     <h2>出力</h2>
     <div class="ctl"><label for="gain_db">出力ゲイン</label><output id="o_gain_db"></output>
       <input type="range" id="gain_db" min="-18" max="6" step="0.5"></div>
-    <div class="sw">
-      <div class="t"><b>アップサンプリング (PC版の 8倍SoX と同じ考え方)</b><span id="upTxt"></span></div>
-    </div>
-    <div id="upfBox">
-      <div class="ctl"><label for="upfStd">アップサンプリングのモード</label><span></span></div>
-      <div class="seg" role="group" aria-label="アップサンプリングのモード"><button id="upfStd" type="button" aria-pressed="true">通常モード</button><button id="upfOwn" type="button" aria-pressed="false">カスタムモード</button></div>
-      <div class="hint" id="upfTxt"></div>
-    </div>
-    <div class="ctl"><label for="upSel">出力の周波数</label><span></span>
-      <select id="upSel"><option value="off">オフ (アップサンプリングしない)</option><option value="0">自動 (機器に合わせる)</option><option value="88200">88.2 kHz (44.1 の 2 倍)</option><option value="96000">96 kHz (48 の 2 倍)</option><option value="176400">176.4 kHz (44.1 の 4 倍)</option><option value="192000">192 kHz (48 の 4 倍)</option><option value="352800">352.8 kHz (44.1 の 8 倍)</option><option value="384000">384 kHz (48 の 8 倍)</option></select></div>
-    <div class="row" id="upReloadRow" hidden><button class="btn small" id="upReload" type="button">今すぐ反映する (ページを読み込み直す)</button></div>
-    <div id="upfSet" hidden>
-      <div class="ctl"><label for="upfRoll">高音の切り方</label><span></span>
-        <select id="upfRoll"><option value="sharp">急 (通常と同じ)</option><option value="mid">少しゆるやか (20 kHz まではそのまま)</option><option value="soft">ゆるやか (18 kHz あたりから下がる)</option></select></div>
-      <div class="ctl"><label for="upfPh">位相</label><span></span>
-        <select id="upfPh"><option value="lin">直線位相 (通常と同じ)</option><option value="min">最小位相 (音の前の揺れがほぼない)</option></select></div>
-      <div class="ctl"><label for="upfWin">窓関数</label><span></span>
-        <select id="upfWin"><option value="kaiser">カイザー (通常と同じ)</option><option value="dpss">DPSS</option><option value="cheb">ドルフ・チェビシェフ</option></select></div>
-      <div class="hint" id="upfNum"></div>
-    </div>
-    <details class="more" id="upMore"><summary>アップサンプリングについて</summary>
-      <div class="hint">空間処理は 44.1 / 48 kHz のまま行い、その結果を DAC の周波数 (2・4・8 倍) まで、長い直線位相フィルター (カイザー窓 sinc・阻止域 −180 dB・1 段目は FFT、2 段目からはハーフバンド) で引き上げてから出します。ブラウザや Windows による変換を通さずに、DAC にそのままの周波数で届きます。<br>
-      周波数は自由に選べます。機器と違う周波数を選ぶと、出す直前にブラウザがもう一度直すので、選んだ周波数のまま届けるには機器側も同じにします: Windows の「サウンドの詳細設定 → 再生 → DAC を右クリック → プロパティ → 詳細」で <b>176400 / 192000 / 352800 / 384000 Hz</b> のどれかを選びます (DAC が対応する一番上がおすすめ)。44.1 kHz の曲が多いなら 176400 / 352800 Hz、動画や 48 kHz が多いなら 192000 / 384000 Hz。スマホでは USB DAC が高い周波数で動いている時だけ効きます。<br>
-      音の遅れが約 0.01 秒増え、処理の負荷が上がります (8 倍で、パソコンの CPU 1 コアの 2〜4 割ほど)。<br>「カスタムモード」にすると、高音の切り方・位相・窓関数を変えられます (1 段目のフィルターに効きます。鳴らしたまま切り替わります)。切り方をゆるくすると音の前後の揺れ (リンギング) が短くなり、最小位相にすると音の前の揺れがほぼなくなる代わりに、いちばん高い音がわずかに遅れます。窓関数の違いは、計算では耳で分からない小ささです。<br>PC版の SoX (VHQ) とは別の実装ですが、目標の性能は同じくらいにしています。</div>
-    </details>
     <div class="ctl"><label for="outBuf">音の途切れにくさ (出力のゆとり)</label><span></span>
       <select id="outBuf">
         <option value="0">自動 (曲は約 0.1 秒・パソコン全体の音は約 0.02 秒)</option>
@@ -1352,6 +1328,36 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
       <div class="hint">画面を消したときなどに音が止まったら、ここを開いて「コピー」を押し、内容を貼り付けて送ってください。再生・一時停止・画面の表示と非表示・音声出力の状態の変化を、この端末にだけ最後の 80 件まで記録しています (曲名などは記録しません)。</div>
       <pre id="dlogTxt" style="white-space:pre-wrap; word-break:break-all; font-size:11px; max-height:240px; overflow:auto; margin:6px 0"></pre>
       <div class="row"><button class="btn small" id="dlogCopy" type="button">コピー</button><button class="btn small" id="dlogClear" type="button">記録を消す</button></div>
+    </details>
+  </section>
+
+  <section class="group" aria-label="アップサンプリング" id="upSec">
+    <h2>アップサンプリング</h2>
+    <div class="sw">
+      <div class="t"><b>アップサンプリングを使う</b><span id="upTxt"></span></div>
+      <button class="tog" id="upOn" type="button" aria-pressed="false" aria-label="アップサンプリング"></button>
+    </div>
+    <div id="upfBox">
+      <div class="ctl"><label for="upfStd">アップサンプリングのモード</label><span></span></div>
+      <div class="seg" role="group" aria-label="アップサンプリングのモード"><button id="upfStd" type="button" aria-pressed="true">通常モード</button><button id="upfOwn" type="button" aria-pressed="false">カスタムモード</button></div>
+      <div class="hint" id="upfTxt"></div>
+    </div>
+    <div class="ctl"><label for="upSel">出力の周波数</label><span></span>
+      <select id="upSel"><option value="0">自動 (機器に合わせる)</option><option value="88200">88.2 kHz (44.1 の 2 倍)</option><option value="96000">96 kHz (48 の 2 倍)</option><option value="176400">176.4 kHz (44.1 の 4 倍)</option><option value="192000">192 kHz (48 の 4 倍)</option><option value="352800">352.8 kHz (44.1 の 8 倍)</option><option value="384000">384 kHz (48 の 8 倍)</option></select></div>
+    <div class="row" id="upReloadRow" hidden><button class="btn small" id="upReload" type="button">今すぐ反映する (ページを読み込み直す)</button></div>
+    <div id="upfSet" hidden>
+      <div class="ctl"><label for="upfRoll">高音の切り方</label><span></span>
+        <select id="upfRoll"><option value="sharp">急 (通常と同じ)</option><option value="mid">少しゆるやか (20 kHz まではそのまま)</option><option value="soft">ゆるやか (18 kHz あたりから下がる)</option></select></div>
+      <div class="ctl"><label for="upfPh">位相</label><span></span>
+        <select id="upfPh"><option value="lin">直線位相 (通常と同じ)</option><option value="min">最小位相 (音の前の揺れがほぼない)</option></select></div>
+      <div class="ctl"><label for="upfWin">窓関数</label><span></span>
+        <select id="upfWin"><option value="kaiser">カイザー (通常と同じ)</option><option value="dpss">DPSS</option><option value="cheb">ドルフ・チェビシェフ</option></select></div>
+      <div class="hint" id="upfNum"></div>
+    </div>
+    <details class="more" id="upMore"><summary>アップサンプリングについて</summary>
+      <div class="hint">空間処理は 44.1 / 48 kHz のまま行い、その結果を DAC の周波数 (2・4・8 倍) まで、長い直線位相フィルター (カイザー窓 sinc・阻止域 −180 dB・1 段目は FFT、2 段目からはハーフバンド) で引き上げてから出します。ブラウザや Windows による変換を通さずに、DAC にそのままの周波数で届きます。<br>
+      周波数は自由に選べます。機器と違う周波数を選ぶと、出す直前にブラウザがもう一度直すので、選んだ周波数のまま届けるには機器側も同じにします: Windows の「サウンドの詳細設定 → 再生 → DAC を右クリック → プロパティ → 詳細」で <b>176400 / 192000 / 352800 / 384000 Hz</b> のどれかを選びます (DAC が対応する一番上がおすすめ)。44.1 kHz の曲が多いなら 176400 / 352800 Hz、動画や 48 kHz が多いなら 192000 / 384000 Hz。スマホでは、USB DAC などが高い周波数で動いていないと、出す直前に元の周波数へ戻されます。<br>
+      音の遅れが約 0.01 秒増え、処理の負荷が上がります (8 倍で、パソコンの CPU 1 コアの 2〜4 割ほど)。<br>「カスタムモード」にすると、高音の切り方・位相・窓関数を変えられます (1 段目のフィルターに効きます。鳴らしたまま切り替わります)。切り方をゆるくすると音の前後の揺れ (リンギング) が短くなり、最小位相にすると音の前の揺れがほぼなくなる代わりに、いちばん高い音がわずかに遅れます。窓関数の違いは、計算では耳で分からない小ささです。<br>PC版の SoX (VHQ) とは別の実装ですが、目標の性能は同じくらいにしています。</div>
     </details>
   </section>
 
@@ -13041,24 +13047,31 @@ $('upfStd').onclick = () => upfSet({ upfOn: false }); $('upfOwn').onclick = () =
 for (const [id, k] of [['upfRoll', 'upfRoll'], ['upfPh', 'upfPh'], ['upfWin', 'upfWin']]) $(id).addEventListener('change', () => upfSet({ [k]: $(id).value }));
 const kHz = (r) => (r / 1000).toFixed(1) + ' kHz';
 function upUi() {
-  const on = !!S.upsample, want = on ? Number(S.upRate) || 0 : 0; $('upSel').value = on ? String(want) : 'off';
+  const on = !!S.upsample, want = on ? Number(S.upRate) || 0 : 0; $('upSel').value = String(Number(S.upRate) || 0); $('upOn').setAttribute('aria-pressed', String(on));
   const dev = ctx ? devRate || ctx.sampleRate : 0;                  // the device's own rate
   let t, pending = false;
-  if (!ctx) t = !on ? 'オフ' : (want ? kHz(want) : '自動') + ' (再生を始めると使います)';
+  if (!ctx) t = !on ? 'オフ' : 'オン: ' + (want ? kHz(want) : '自動') + ' (再生を始めると使います)';
   else {
     pending = on ? (want ? ctx.sampleRate !== want : (upFactor(dev) > 1) !== (UPN > 1)) : UPN > 1;
-    if (!on) t = 'オフ (今まで通り)';
-    else if (UPN > 1) t = '';                                        // working: the status line at the top already says so
-    else t = `いまは使えていません: 機器の周波数が ${kHz(dev)} です。倍率の付く周波数を上で選ぶか、` + (PC_LAUNCH && PC_RATES.length ? '「パソコン全体の音」の「DAC に送る周波数」で 176.4 kHz 以上を選んでください。' : 'DAC の周波数を上げてください (下の説明)。');
+    if (!on) t = 'オフ';
+    else if (UPN > 1) t = `オン: ${kHz(ctx.sampleRate)} (${UPN} 倍)`;
+    else t = `オンですが、いまは効いていません: 機器の周波数が ${kHz(dev)} です。「出力の周波数」で 88.2 kHz 以上を選ぶか、` + (PC_LAUNCH && PC_RATES.length ? '「パソコン全体の音」の「DAC に送る周波数」で 176.4 kHz 以上を選んでください。' : 'DAC の周波数を上げてください (下の説明)。');
   }
   $('upTxt').textContent = t;
   $('upReloadRow').hidden = !pending; upfUi();
 }
-$('upSel').addEventListener('change', async () => {
-  const v = $('upSel').value; S.upsample = v !== 'off'; if (S.upsample) S.upRate = Number(v) || 0; save();
+async function upApply(o) {
+  Object.assign(S, o); save(); upUi();
   if (ctx && !capStream) await rebuildAudio();     // at once (the song goes on where it was)
   upUi();                                          // (while the tab / PC sound is taken in: the reload button)
-});
+}
+$('upSel').addEventListener('change', () => upApply({ upsample: true, upRate: Number($('upSel').value) || 0 }));   // (choosing a rate also turns it on)
+$('upOn').onclick = async () => {
+  const o = { upsample: !S.upsample }; $('upOn').setAttribute('aria-pressed', String(o.upsample));   // (seen at once)
+  if (o.upsample && !Number(S.upRate) && (ctx || !PC_LAUNCH)) { const d = ctx ? devRate || ctx.sampleRate : await sinkRate(); if (d && upFactor(d) < 2) o.upRate = d % 44100 === 0 ? 88200 : 96000; }   // 「自動」 would do nothing on this device: x2
+  await upApply(o);
+};
+const upWord = () => (!S.upsample ? 'オフ' : ctx && UPN < 2 ? '無効' : ctx ? UPN + ' 倍' : 'オン');   // for the menus
 function outBufUi() {
   $('outBuf').value = String(Number(S.outBuf) || 0);
   const lat = ctx && ctx.baseLatency ? ` いまは約 ${ctx.baseLatency.toFixed(2)} 秒です。` : '';
@@ -14870,7 +14883,7 @@ function renderLib() {
   const isEmpty = !lib.length && libTab !== 'lists';
   $('libSec').classList.toggle('is-empty', isEmpty); pmDemoUi();
   if (isEmpty) { box.innerHTML = '<div class="hint" style="padding:10px 2px">まだ曲がありません。上の「フォルダーごとコピー」「フォルダーを参照」「曲を選んでコピー」で曲を入れるか、「デモ音」ですぐ試せます。</div>'; return; }
-  const frag = document.createDocumentFragment(), none = (t) => { box.innerHTML = `<div class="hint" style="padding:10px 2px">${t}</div>`; };
+  const frag = document.createDocumentFragment(), none = (t) => { box.innerHTML = `<div class="hint" style="padding:10px 2px">${t}</div>`; const w = $('libQ').value.trim(); if (w) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn findSong'; b.textContent = `「${w}」を設定の中からさがす`; b.onclick = () => { $('libQ').blur(); findOpen(); $('findQ').value = w; findShow(); }; box.append(b); } };
   if (libOpen) {                                   // one album / artist / folder / list
     const o = libOpen, all = tracksOfOpen(), v = all.filter((m) => qOk(m, q)); shownList = v;
     if (o.type === 'album') { const m0 = all[0]; if (!m0) { libOpen = null; return renderLib(); }
@@ -15694,7 +15707,7 @@ toTopSync();
   // jump bar for the right column (a long page on a computer): click a section name to go straight there
   const nav = document.createElement('nav'); nav.id = 'jumpNav'; nav.setAttribute('aria-label', '設定の項目へ移動');
   const JUMPS = [['再生', 'section.player'], ['再生設定', '#playCfgSec'], ['書き出し', '#expSec'], ['プリセット', '#presetSec'], ['背景', '#colorSec'], ['モード', 'section[aria-label="モード"]'], ['空間', '#spaceSec'], ['クロスフィード', '#bauerSec'], ['EQ・HRTF', '#postSec'],
-    ['エフェクト', '#fxSec'], ['頭の大きさ', '#headSec'], ['出力', 'section[aria-label="出力"]'], ['詳細', 'section[aria-label="詳細"]']];
+    ['エフェクト', '#fxSec'], ['頭の大きさ', '#headSec'], ['出力', 'section[aria-label="出力"]'], ['アップサンプリング', '#upSec'], ['詳細', 'section[aria-label="詳細"]']];
   const jumpEls = []; let jumpHold = 0;
   { const jp = document.createElement('button'); jp.type = 'button'; jp.id = 'jumpPlay'; jp.className = 'jp'; jp.title = '再生 / 一時停止';   // play / pause without scrolling back up
     jp.setAttribute('aria-label', '再生'); setIco(jp, 'play'); jp.onclick = () => toggle(); nav.append(jp); }
@@ -15749,7 +15762,8 @@ const FIND_WORDS = [
   ['#homeAdd', 'ホーム アイコン インストール アプリ化 追加 起動'],
   ['#hrPick', '耳 個人化 写真 頭部伝達関数 sofa 補正'],
   ['#headSec', '頭 サイズ 幅 個人化 測る'],
-  ['#upSel', 'アップサンプリング ハイレゾ dac 192 384 サンプリング'],
+  ['#upOn', 'アップサンプリング ハイレゾ dac 192 384 サンプリング オン オフ 切る'],
+  ['#upSel', 'アップサンプリング ハイレゾ dac 192 384 周波数'],
   ['#upfBox .ctl', 'アップサンプリング フィルター 位相 最小位相 直線位相 窓関数 カイザー dpss チェビシェフ ロールオフ リンギング'],
   ['#gaplessOn', '曲間 無音 つなぎ目 ライブ盤 組曲'],
   ['#resumePosOn', '続き 途中から 前回'],
@@ -15795,7 +15809,7 @@ const FIND_QA = [
   { c: 3, q: '画面をもっとかんたんにしたい', a: 'スマホでは「かんたん画面」に切り替えられます。大きなジャケットと少ないボタンの画面で、下の「曲」「今の曲」「音」の3つで使います。機能は減りません。標準の画面では左上の ☰ の「かんたん画面にする」、かんたん画面では右上の歯車の「標準の画面に戻す」で切り替えます。曲や設定はそのまま残ります。', w: 'かんたん画面 簡単 シンプル 初心者 はじめて 分かりにくい 標準の画面 戻す 切り替え' },
   { c: 3, q: '画面の並びが変わった・前の画面に戻したい', a: 'スマホの画面は、下に「曲・空間・エフェクト」が並ぶ形に変わりました。プリセット・EQ・HRTF・背景・再生設定は、左上の ☰ の中にあります。前の形がよいときは、☰ の「前の画面に戻す」で戻せます。戻したあとも、左上の ☰ の「新しい画面にする」で、また切り替えられます。', w: '画面 変わった 戻す 旧 前の画面 新しい画面 タブ どこ レイアウト デザイン' },
   { c: 3, q: 'アプリのように開きたい', a: 'ホーム画面に追加すると、アイコンから開けます。ボタンが出ていないときは、ブラウザのメニューの「ホーム画面に追加」から入れます (すでに追加済みなら出ません)。', w: 'ホーム画面 アイコン インストール アプリ化', go: [['#homeAdd', 'ホーム画面に追加']] },
-  { c: 3, q: 'アップサンプリングをオンにしても効かない', a: '「出力の周波数」で 88.2 kHz 以上を選びます。「自動」の場合は DAC の側も高い周波数にする必要があります。Windows のサウンド設定で、DAC を 176400〜384000 Hz のどれかにしてからページを開き直してください。スマホでは、USB DAC が高い周波数で動いているときだけ効きます。', w: 'アップサンプリング ハイレゾ dac 効かない 使えていません 周波数 サンプリング', go: [['#upSel', 'アップサンプリング']] },
+  { c: 3, q: 'アップサンプリングをオンにしても効かない', a: '「出力の周波数」で 88.2 kHz 以上を選びます。「自動」の場合は DAC の側も高い周波数にする必要があります。Windows のサウンド設定で、DAC を 176400〜384000 Hz のどれかにしてからページを開き直してください。スマホでも周波数は選べますが、USB DAC などが高い周波数で動いていないと、出す直前に元の周波数へ戻されます。', w: 'アップサンプリング ハイレゾ dac 効かない 使えていません 周波数 サンプリング', go: [['#upSel', 'アップサンプリング']] },
 ];
 const findKey = (t) => String(t || '').normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 96)).replace(/[\s・、。,.()「」『』\-–—/:：?？!！]/g, '');
 const findTxt = (e) => (e ? e.textContent.replace(/\s+/g, ' ').trim() : '');
@@ -15975,6 +15989,7 @@ const MENU = [
   null,
   ['M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12', '空間モード', () => (S.allOff ? '一括オフ中' : S.bypass ? '原音' : MODES[S.mode].name.replace(/\s*\(試験中\)/, '')), () => findGo({ el: $('mode').closest('.ctl') }), 'モード'],
   ['M6 4v6M6 14v6M12 4v2M12 10v10M18 4v9M18 17v3M4 12h4M10 8h4M16 15h4', 'EQ・HRTF', () => ($('eqOn').getAttribute('aria-pressed') === 'true' ? 'EQ オン' : 'EQ オフ'), () => findGo({ el: $('postSec') }), 'EQ', () => $('eqOn').getAttribute('aria-pressed') === 'true'],
+  ['M3 14c2-7 4-7 6 0s4 7 6 0M19 20V5M16 8l3-3 3 3', 'アップサンプリング', () => (S.upsample ? upWord() : ''), () => findGo({ el: $('upSec') }), '', () => !!S.upsample && UPN > 1, '', null, 'upOn'],
   ['M12 4l1.8 5.2L19 11l-5.2 1.8L12 18l-1.8-5.2L5 11l5.2-1.8zM19 17v4M17 19h4', 'エフェクト', () => { const f = S.allOff ? [] : fxActive().map((a) => ({ 真空: '真空管' })[a[0]] || a[0]); return f.length ? f.join('・') : 'オフ'; }, () => pmTab('fx'), 'エフェクト', () => !S.allOff && fxActive().length > 0, 'pm-fx'],
   null,
   ['M4 6h10M4 12h7M4 18h5M15 12v8l6-4z', '再生設定', null, () => findGo({ el: $('playCfgSec') }), '再生設定'],
@@ -16002,7 +16017,7 @@ function menuOpen() {
     b.onclick = async () => { await menuClose(); it[3](); };
     if (!it[8]) { box.append(b); continue; }
     const w = document.createElement('div'), t = document.createElement('button'); w.className = 'menuTg'; t.type = 'button'; t.className = 'tog'; t.setAttribute('aria-label', it[1]); t.setAttribute('aria-pressed', $(it[8]).getAttribute('aria-pressed'));
-    t.onclick = () => { $(it[8]).click(); t.setAttribute('aria-pressed', $(it[8]).getAttribute('aria-pressed')); b.querySelector('.v').textContent = it[2](); }; w.append(b, t); box.append(w);
+    t.onclick = () => { $(it[8]).click(); t.setAttribute('aria-pressed', $(it[8]).getAttribute('aria-pressed')); const v = () => { b.querySelector('.v').textContent = it[2](); }; v(); setTimeout(v, 1500); }; w.append(b, t); box.append(w);
   }
   { const w = document.createElement('div'); w.className = 'menuSw'; w.innerHTML = '<span>メニューを常に表示<small>左の端に、細い帯でいつも出しておきます。</small></span><button type="button" class="tog" id="railOn" aria-label="メニューを常に表示"></button>';
     const t = w.querySelector('button'); t.setAttribute('aria-pressed', String(!!S.menuRail)); t.onclick = () => { S.menuRail = !S.menuRail; save(); t.setAttribute('aria-pressed', String(S.menuRail)); railUi(); }; box.append(document.createElement('hr'), w); }
@@ -17277,6 +17292,7 @@ const NV_NAMES = { songs: '曲', sound: '空間', fx: 'エフェクト', one: '�
 const NV_MENU = [
   ['M12 4l2.5 5.2 5.5.8-4 4 1 5.6-5-2.7-5 2.7 1-5.6-4-4 5.5-.8z', 'マイプリセット', () => { const p = presets.items.find((x) => x.id === presets.active); return p ? p.name : ''; }, () => nvGo('one', 'presetSec'), 'プリセット', null, 'at-presetSec'],
   ['M6 4v7M6 15v5M12 4v3M12 11v9M18 4v9M18 17v3M4 13h4M10 9h4M16 15h4', 'EQ・HRTF・出力', () => ($('eqOn').getAttribute('aria-pressed') === 'true' ? 'EQ オン' : 'EQ オフ'), () => nvGo('one', 'eqGrp'), 'EQ・HRTF', () => $('eqOn').getAttribute('aria-pressed') === 'true', 'at-eqGrp'],
+  ['M3 14c2-7 4-7 6 0s4 7 6 0M19 20V5M16 8l3-3 3 3', 'アップサンプリング', () => (S.upsample ? upWord() : ''), () => nvGo('one', 'upSec'), '', () => !!S.upsample && UPN > 1, 'at-upSec', null, 'upOn'],
   ['M12 4a8 8 0 1 0 0 16c1.5 0 2-1 1.6-2.2-.5-1.4.4-2.8 1.9-2.8H18a2 2 0 0 0 2-2.2C19.600 7.800 16.200 4 12 4zM8 11h.01M11 8h.01M15 8.500h.01', '背景・表示の色', () => (window.exoTheme.P[S.themeBg] || [S.themeBg && S.themeBg !== 'auto' ? '好きな色' : '自動'])[0], () => nvGo('one', 'colorSec'), '背景', null, 'at-colorSec'],
   null,
   ['M4 6h10M4 12h7M4 18h5M15 12v8l6-4z', '再生設定', null, () => nvGo('one', 'playCfgSec'), '再生設定', null, 'at-playCfgSec'],
@@ -17449,7 +17465,7 @@ function pcSide() {                                // 左: which one is open now
 function pcUi() {                                  // 下と右の見出し: what is set now
   if (!pcOn()) return; const raw = modeNow() === 'raw', w = S.allOff ? '一括オフ中' : (MODES[S.mode] || { name: S.mode }).name.replace(/\s*\(試験中\)/, ''), b = $('pcMode');
   if (b.dataset.k !== w) { b.dataset.k = w; b.innerHTML = '空間: <b></b>'; b.querySelector('b').textContent = w; b.title = '空間モードを選ぶ'; }
-  $('pcRaw').setAttribute('aria-pressed', String(raw)); const lit = { fx: !S.allOff && fxActive().length > 0, eq: $('eqOn').getAttribute('aria-pressed') === 'true' || !!(HR && S.hrOn), pre: !!S.allOff };
+  $('pcRaw').setAttribute('aria-pressed', String(raw)); const lit = { up: !!S.upsample && UPN > 1, fx: !S.allOff && fxActive().length > 0, eq: $('eqOn').getAttribute('aria-pressed') === 'true' || !!(HR && S.hrOn), pre: !!S.allOff };
   for (const t of $('pcTabs').querySelectorAll('[data-t]')) t.classList.toggle('lit', !!lit[t.dataset.t]); tipUi();
   { const wd = S.allOff ? '' : nvWord(S.mode), ex = raw || S.allOff ? [] : fxActive().map((x) => (x[0] === '真空' ? '真空管' : x[0])), nm = raw ? '原音' : S.allOff ? '一括オフ中 (空間なし)' : w; if (!raw && lit.eq) ex.unshift([$('eqOn').getAttribute('aria-pressed') === 'true' && 'EQ', HR && S.hrOn && 'HRTF'].filter(Boolean).join('・'));
     const t = nm + '|' + (raw ? '' : wd || '') + '|' + ex.join('・'), e = $('pcNowM'); if (e.dataset.k !== t) { e.dataset.k = t; e.innerHTML = '<span>いま鳴らす音</span><b></b><small></small>'; e.children[1].textContent = nm; e.children[2].textContent = [raw ? '加工なし' : wd, ex.length ? '＋ ' + ex.join('・') : ''].filter(Boolean).join('　'); if (pcOn()) pcTrim(); } }
@@ -17522,8 +17538,6 @@ function pcBuild() {
   const tabs = mk('nav', 'pcTabs'); tabs.setAttribute('aria-label', '音の設定'); PC_TABS.forEach((t, i) => { const b = mk('button'); b.type = 'button'; b.dataset.t = t[0]; b.textContent = t[1]; b.title = 'キー ' + (i + 1); b.onclick = () => pcShowTab(t[0]); tabs.append(b); }); { const x = mk('div', 'pcIdx'); x.hidden = true; x.setAttribute('role', 'group'); x.setAttribute('aria-label', 'この見出しの中'); tabs.append(x); }
   const tools = mk('div', 'pcTools'), add = mk('button', 'pcAdd'); add.type = 'button'; add.className = 'btn'; add.textContent = '＋ 曲を追加'; add.onclick = () => $('pmAdd').onclick();
   $('libDet').querySelector('summary').after(tools); move($('libQ'), (e) => tools.append(e)); move($('libSongOpts'), (e) => tools.append(e)); tools.append(add);
-  const upSec = mk('section', 'upSec', '<h2>アップサンプリング</h2>'); upSec.className = 'group'; upSec.setAttribute('aria-label', 'アップサンプリング'); $('presetSec').after(upSec);   // its own tab (on the phone it stays under 出力)
-  for (const e of [$('upTxt').closest('.sw'), $('upfBox'), $('upSel').closest('.ctl'), $('upReloadRow'), $('upfSet'), $('upMore')]) move(e, (x) => upSec.append(x));
   move($('capSec'), (e) => $('colL').append(e)); move($('pcSec'), (e) => $('colL').append(e));
   const pl = document.querySelector('section.player'), now = mk('div', 'pcNow', '<button type="button" class="btn" id="pcMode"></button><button type="button" class="btn" id="pcRaw" aria-pressed="false" title="原音と聴き比べる (キー O)">原音</button>'), vol = mk('div', 'pcVolBox', `<button type="button" id="pcMute" aria-pressed="false" aria-label="音を消す"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4 9.5v5h3.5L12 19V5L7.5 9.5z"/><path class="w" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/><path class="x" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M16 9.500l5 5M21 9.500l-5 5"/></svg></button><input type="range" id="pcVol" min="0" max="100" step="1" aria-label="音量">`);
   // はじめて開いたとき (曲がまだない): what to do first, one button larger than the others
@@ -17546,7 +17560,7 @@ function pcBuild() {
   window.exoCols.restore(); pcShowTab(pcTab, true); renderLib(); if (PC_LAUNCH || EXT) pcCapShow(true); const tm = setInterval(pcUi, 400);
   return () => {                                   // back to where everything was (a part already moved by the narrow layout stays there)
     clearInterval(tm); $('libTabs').removeEventListener('click', back); for (const [el, c] of homes.reverse()) { if (c.isConnected) c.replaceWith(el); else c.remove(); }
-    for (const e of [upSec, nav, tabs, tools, now, vol, hello, nowM, r3, here, toast, kb, ...document.querySelectorAll('.pcMoreT')]) e.remove(); h1.textContent = h0; ml.textContent = ml0; colR.removeEventListener('click', tidy); window.removeEventListener('resize', pcIdx); pcDeps = []; pcIdxK = '';
+    for (const e of [nav, tabs, tools, now, vol, hello, nowM, r3, here, toast, kb, ...document.querySelectorAll('.pcMoreT')]) e.remove(); h1.textContent = h0; ml.textContent = ml0; colR.removeEventListener('click', tidy); window.removeEventListener('resize', pcIdx); pcDeps = []; pcIdxK = '';
     for (const e of document.querySelectorAll('.pcHide, .pcClamp, .pcOrd, .pcDup')) { e.classList.remove('pcDup', 'pcHide', 'pcClamp', 'pcOrd', 'o1', 'o2', 'o3'); } for (const e of app.querySelectorAll('.hint, .sw .t > span')) { delete e._pcT; delete e._pcB; } for (const id of ['shuf']) $(id).removeAttribute('title'); $('rep').title = '押すたびに 切 → 全曲 → 1曲 と切り替わります'; for (const x of document.querySelectorAll('.pcShow')) x.classList.remove('pcShow'); document.body.classList.remove('pc', 'pcCap'); app.style.removeProperty('--pcR');
     if (app.classList.contains('two')) { window.exoCols.relay(); window.exoCols.restore(); } renderLib(); window.dispatchEvent(new Event('resize')); window.dispatchEvent(new Event('exo-layout'));
   };
@@ -17599,7 +17613,7 @@ const app = document.querySelector('.app'), sec = (id, h, html = '') => { const 
 { const hr = el('<section class="group" id="hrSec" aria-label="HRTF"></section>'); $('postSec').after(hr); let n = $('hrHead'); while (n) { const nx = n.nextSibling; hr.append(n); n = nx; } $('hrHead').hidden = true; }
 const GR = { space: ['modeSec', 'spaceSec', 'bauerSec', 'scopeSec'], hr: ['hrSec', 'headSec'], adv: ['advSec', 'cmpSec'] };
 for (const g of Object.values(GR)) for (const id of g) NV_GRP[id] = g;
-const TT = { modeSec: '空間', postSec: 'ヘッドホンに合わせる', hrSec: '耳に合わせる', fxSec: 'エフェクト', outSec: '出力', presetSec: 'プリセット', colorSec: '背景の色', playCfgSec: '再生', expSec: '曲の書き出し', advSec: '詳細', cxSet: '設定', capSec: 'タブの音', pcSec: 'パソコン全体の音' };
+const TT = { modeSec: '空間', postSec: 'ヘッドホンに合わせる', hrSec: '耳に合わせる', fxSec: 'エフェクト', outSec: '出力', upSec: 'アップサンプリング', presetSec: 'プリセット', colorSec: '背景の色', playCfgSec: '再生', expSec: '曲の書き出し', advSec: '詳細', cxSet: '設定', capSec: 'タブの音', pcSec: 'パソコン全体の音' };
 const main = (id) => (NV_GRP[id] && NV_GRP[id].length ? NV_GRP[id][0] : id);
 
 // ---- 下の帯 ---------------------------------------------------------------------------------------------------------------
@@ -17685,14 +17699,14 @@ const set = sec('cxSet', '設定'); set.classList.add('cxSet'); const setV = [];
 { const row = (d, t, f, v) => { const b = el(`<button type="button">${ico(d)}<span></span><span class="v"></span></button>`); b.children[1].textContent = t; b.onclick = f; set.append(b); if (v) setV.push([b.children[2], v]); return b; }, h = (t) => set.append(el(`<h2>${t}</h2>`));
   const maybe = (b, id) => { b.hidden = $(id).hidden; setInterval(() => { b.hidden = $(id).hidden; }, 1000); };
   row(I.find, '設定をさがす・困ったとき', () => findOpen()).classList.add('cxFind');
-  h('聴く'); row(mi('スリープ'), 'スリープタイマー', () => sleepSheet(), () => sleepText()); row(mi('再生設定'), '再生', open('playCfgSec')); row(mi('曲の書き出し'), '曲の書き出し', open('expSec'));
+  h('聴く'); row(mi('スリープ'), 'スリープタイマー', () => sleepSheet(), () => sleepText()); row(mi('再生設定'), '再生', open('playCfgSec')); row(mi('アップサンプリング'), 'アップサンプリング', open('upSec'), () => upWord()); row(mi('曲の書き出し'), '曲の書き出し', open('expSec'));
   h('曲'); row(I.add, '曲を追加', () => $('pmAdd').onclick(), () => lib.length + ' 曲'); row('M4 7h6l2 2h8v10H4zM4 7V5h6l2 2', '入っている曲の管理', () => findGo({ el: $('libClear').closest('details') }));
   h('アプリ'); row(mi('背景'), '背景の色', open('colorSec'), () => (cov ? '曲の色' : '選んだ色')); row(mi('設定の保存'), '設定の保存・引っ越し', () => findGo({ el: $('cfgSave') })); row(mi('マイプリセット'), 'プリセットの編集', open('presetSec')); row(I.snd, '詳細', open('advSec')); maybe(row('M4 11l8-7 8 7M6 9.500V20h12V9.500M12 12v5M9.500 14.500h5', 'ホーム画面に追加', () => $('homeAdd').onclick()), 'homeAdd');
   h('画面'); row(mi('かんたん画面'), '標準の画面に戻す', () => easyAsk(false)); maybe(row('M5 12h13M13 7l5 5-5 5', 'ExoSpace ASMR へ', () => { location.href = $('asmrLink').href; }), 'asmrLink'); }
 
 // ---- 1つずつ開く画面: 説明は ? の中へ、つまみは両端に − と ＋ ------------------------------------------------------------------
 const help = (at, src, t) => { const q = el(`<button type="button" class="cxQ${t ? ' w' : ''}" aria-expanded="false" aria-label="${t || '説明'}">${t ? `<span>${t}</span>` : ''}${ico(I.q, 1.8)}</button>`), g = () => src.filter((x) => x.isConnected); for (const x of src) x.classList.add('cxHid'); q.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); const o = q.getAttribute('aria-expanded') !== 'true'; q.setAttribute('aria-expanded', String(o)); for (const x of g()) { x.classList.toggle('cxHid', !o); x.classList.toggle('cxHelp', o); } }; at.append(q); };
-const KEEP = new Set(['eqMsg', 'hrMsg', 'headUseTxt', 'hrXferMsg', 'expTxt', 'libStore', 'spaceSub', 'themeTxt', 'modeResetTxt']);
+const KEEP = new Set(['upTxt', 'eqMsg', 'hrMsg', 'headUseTxt', 'hrXferMsg', 'expTxt', 'libStore', 'spaceSub', 'themeTxt', 'modeResetTxt']);
 const long = (e) => !KEEP.has(e.id) && !e.matches('.msg, .err, [role=status]') && !e.querySelector('button, input, select, a.btn') && e.textContent.trim().length > 0;
 function dress(root) {
   for (const s of root.querySelectorAll('.sw')) { if (s.dataset.cx) continue; s.dataset.cx = 1; const b = s.querySelector('.t b'), x = s.querySelector('.t > span'); if (b && x && long(x)) { help(b, [x]); } }
