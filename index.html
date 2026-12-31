@@ -7988,7 +7988,7 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
       if (!this.cerStage) this.cerStage = new CerStage(this.fs);
       this.cerStage.process(n, inL, inR, outL, outR, cs || { cer: 0 }, this.mixBypass * this.mixSpace * this.gainNow, cerMix0);
     }
-    if (alt.post) alt.post(outL, outR, n, this.mixBypass * this.mixSpace);   // HI-END: the low-mid correlation floor, after CER (it also catches what CER takes below +0.15)
+    if (alt.post) alt.post(outL, outR, n, this.mixBypass * this.mixSpace, this.gainNow);   // HI-END: the low-mid correlation floor, after CER (it also catches what CER takes below +0.15)
   };
   WetShaper.exact = false;
   class CfOnly { constructor() { this.replaces = false; this.nativeDir = true; } set() {} step(xl, xr, w) { w[0] = 0.0; w[1] = 0.0; } }
@@ -8033,7 +8033,7 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
   Engine.prototype.modeDiag = function () { const a = this.alt; return a && typeof a.diag === 'function' ? a.diag() : null; };   // (Pro 23: what it measured)
   /** the response a ROOM / Pro22 build made on the main thread (roomConvPlan) */
   Engine.prototype.setRoom = function (mode, plan) {
-    if (!this.altCache[mode]) this.altCache[mode] = new (mode === 'pro22' ? Pro22Alt : mode === 'field' ? FieldAlt : mode === 'hiend' ? HiendAlt : mode === 'hiend2' ? Hiend2Alt : mode === 'hall' ? HallAlt : mode === 'air9' ? Air9Alt : RoomAlt)(this.fs);
+    if (!this.altCache[mode]) this.altCache[mode] = new (mode === 'pro22' ? Pro22Alt : mode === 'field' ? FieldAlt : mode === 'hiend' ? HiendAlt : mode === 'hiend2' ? Hiend2Alt : mode === 'hall' ? HallAlt : mode === 'saki' ? SakiAlt : mode === 'air9' ? Air9Alt : RoomAlt)(this.fs);
     this.altCache[mode].rm.setPlan(plan);
   };
   Engine.prototype.roomReady = function (mode) { const a = this.altCache[mode]; return !!(a && a.rm && a.rm.conv); };
@@ -9058,16 +9058,18 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
     }
     return out.sort((p, q) => p.t - q.t);
   }
-  function hallBuild(S, fs, notch, opt) {
-    const t00 = Date.now(), o = Object.assign({}, HALL_SET, opt), c = roomCoreConfig(S, notch); RM_HEAD_A = headRadiusOf(c);
-    const seat = hallSeatOf(S), T = sphereTable(fs), fk = T.f, nk = T.nb, p = rmParams(c), N = Math.round(o.len * fs), lift = Math.pow(10, hallAmt(S) / 20);
+  function hallTone(f, fs, o) { const x = (f / o.hp) ** 2, y = Math.min(Math.max((f / (0.5 * fs) - 0.83) / 0.17, 0.0), 1.0); return x / Math.sqrt(1 + x * x) / Math.sqrt(1 + (f / o.top) ** 2) * Math.cos(0.5 * PI * y) ** 2; }
+  /** 方向と時刻の決まった音 (paths(s) = [{az, el, t, g, d}]) を、頭と耳を通した応答 [入力][耳] にする */
+  function hallRays(S, fs, notch, N, o, paths) {
+    const c = roomCoreConfig(S, notch); RM_HEAD_A = headRadiusOf(c);
+    const T = sphereTable(fs), fk = T.f, nk = T.nb, p = rmParams(c);
     const wk = Float64Array.from(fk, (f) => 2.0 * PI * f / fs), z1r = wk.map((w) => Math.cos(w)), z1i = wk.map((w) => -Math.sin(w)), z2r = z1r.map((r, i) => r * r - z1i[i] * z1i[i]), z2i = z1r.map((r, i) => 2 * r * z1i[i]);
-    const tone = (f) => { const x = (f / o.hp) ** 2, y = Math.min(Math.max((f / (0.5 * fs) - 0.83) / 0.17, 0.0), 1.0); return x / Math.sqrt(1 + x * x) / Math.sqrt(1 + (f / o.top) ** 2) * Math.cos(0.5 * PI * y) ** 2; };
+    const tone = (f) => hallTone(f, fs, o);
     const nt = p.room_notch_hz > 0 ? p.room_notch_hz : 7500.0, hrtf = p.room_notch_hz > 0 || p.room_notch_l_hz > 0 || p.room_notch_r_hz > 0;
     const earN = ['l', 'r'].map((lr) => { const a = Number(p['room_notch_' + lr + '_hz'] || 0.0) || nt, b = Number(p['room_notch2_' + lr + '_hz'] || 0.0); return [a, b > a * 1.05 ? b / a : 1.35]; });
     const ea = RM_EAR_AZ * PI / 180, ev = [[-Math.sin(ea), Math.cos(ea)], [Math.sin(ea), Math.cos(ea)]], h = [0, 1].map(() => [new Float64Array(N), new Float64Array(N)]);
     const pr = new Float64Array(nk), pi = new Float64Array(nk), sr = new Float64Array(nk), si = new Float64Array(nk), airK = Float64Array.from(fk, (f) => rmAir(f, p));
-    for (let s = 0; s < 2; s++) for (const q of hallPaths(seat, s)) {
+    for (let s = 0; s < 2; s++) for (const q of paths(s)) {
       const pos = q.t * fs, i0 = Math.floor(pos), fr0 = pos - i0, ce = Math.cos(q.el * PI / 180), a = q.az * PI / 180;
       for (let e = 0; e < 2; e++) {
         const th = Math.acos(clip(ce * (Math.sin(a) * ev[e][0] + Math.cos(a) * ev[e][1]), -1.0, 1.0)) * 180 / PI, j0 = Math.min(Math.trunc(th), 179), fr = th - j0;
@@ -9079,6 +9081,11 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
         const ker = rmIrfft(sr, si, RM_KN), y = h[s][e], b = i0 - RM_KLEAD; for (let k = Math.max(0, -b), m = Math.min(RM_KN, N - b); k < m; k++) y[b + k] += ker[k];
       }
     }
+    return h;
+  }
+  function hallBuild(S, fs, notch, opt) {
+    const t00 = Date.now(), o = Object.assign({}, HALL_SET, opt), seat = hallSeatOf(S), N = Math.round(o.len * fs), lift = Math.pow(10, hallAmt(S) / 20), tone = (f) => hallTone(f, fs, o);
+    const h = hallRays(S, fs, notch, N, o, (s) => hallPaths(seat, s));
     // 余韻: 1 オクターブごとに長さを変えたノイズ。両耳の似かたは、まわりじゅうから届く音の値 (低音ほど似る)
     let nf = 1; while (nf < N) nf <<= 1;
     const nb = nf / 2 + 1, f = rmRfftFreq(nf, fs), wb = rmOctWeights(f), rnd = rmNoise(o.seed), tail = [0, 1].map(() => [new Float64Array(N), new Float64Array(N)]);
@@ -9102,6 +9109,79 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
   /** 空間の部分だけを返す (直接音はエンジンが足す)。応答ができるまでは何も足さない */
   class HallAlt { constructor(fs) { this.fs = fs; this.replaces = false; this.nativeDir = true; this.rm = new RoomMode(fs); } set() {}
     block(a, b, c, d, n) { if (!this.rm.conv) { c.fill(0, 0, n); d.fill(0, 0, n); return; } this.rm.process(a, b, c, d, n); } }
+  // ---- さきがけ (試験中, rev175): HALL と同じホールで、前のスピーカーから小さい音を先に出し、元の音を数 ms 遅らせて重ねる ----------------------
+  // 拡声の現場で、声の位置を舞台に保つために使う考え方 (先に届いた音の方向に聞こえる)。後の音は 10 dB くらい大きくてもよい (Haas)。
+  // 先の音を鳴らし続けると、元の音と重なって音色が凸凹になる。そこで音の出だしだけを先に出し、伸びている間は止める。
+  // 低音 (300 Hz より下) は先に出さない。元の音・クロスフィード・ホールの響きは、まとめて同じだけ遅らせる。
+  const SAKI = { az: 30, t0: 0.0009, len: 0.008, hp: 300, top: 14000, look: 1.5, lead: -9, ms: 6 };
+  const SAKI_EDGE = [800, 2400, 6500], SAKI_T = [2.5, 1.5];        // 帯の境目 Hz / 門が開き始める強さ (速い平均 / 遅い平均) と、開ききるまでの幅
+  function sakiMs(S) { return clip(hiendNum(S && S.saki_ms, SAKI.ms), 2, 15); }
+  function sakiLeadDb(S) { return clip(hiendNum(S && S.saki_lead, SAKI.lead), -20, -3); }
+  /** 前のスピーカー (左右 30 度) から耳までの応答。真ん中の声の大きさ = 元の音と同じ (0 dB) */
+  function sakiLeadIr(S, fs, notch) {
+    const N = 128 * Math.ceil(SAKI.len * fs / 128), h = hallRays(S, fs, notch, N, SAKI, (s) => [{ az: s ? SAKI.az : -SAKI.az, el: 0, t: SAKI.t0, g: 1, d: 1 }]);
+    const g = 1 / Math.sqrt(p22VoiceEnergy([0, 1].map((e) => h[0][e].map((v, i) => v + h[1][e][i])), fs));
+    for (const x of h) for (const y of x) for (let i = 0; i < N; i++) y[i] *= g * Math.sin(0.5 * PI * Math.min(1, (N - i) / (0.25 * N))) ** 2;
+    return h;
+  }
+  function sakiPlan(S, fs, notch) { const t0 = Date.now(), r = hallPlan(S, fs, notch); r.plan.lead = roomConvPlan(sakiLeadIr(S, fs, notch), 128); r.info.build_ms = Date.now() - t0; return r; }
+  /** 音の出だしだけを通す門 (4 つの高さの帯ごと)。look ms だけ信号を遅らせて、出だしの頭を切らない */
+  class SakiGate {
+    constructor(fs) {
+      const lp = (f) => { const w = 2 * PI * f / fs, c = Math.cos(w), al = Math.sin(w) * Math.SQRT1_2, a0 = 1 + al; return [(1 - c) / 2 / a0, (1 - c) / a0, (1 - c) / 2 / a0, -2 * c / a0, (1 - al) / a0]; };
+      const w = 2 * PI * SAKI.hp / fs, c = Math.cos(w), al = Math.sin(w) * Math.SQRT1_2, a0 = 1 + al;
+      this.c = [[(1 + c) / 2 / a0, -(1 + c) / a0, (1 + c) / 2 / a0, -2 * c / a0, (1 - al) / a0]].concat(SAKI_EDGE.map(lp));
+      this.z = new Float64Array(16); this.D = Math.max(1, Math.round(SAKI.look * 1e-3 * fs)); let n = 1; while (n <= this.D) n <<= 1; this.k = n - 1; this.p = 0;
+      this.r = Array.from({ length: 8 }, () => new Float64Array(n)); const a = (ms) => 1 - Math.exp(-1000 / (ms * fs));
+      this.f = new Float64Array(4); this.s = new Float64Array(4); this.o = new Float64Array(4); this.g = new Float64Array(4);
+      this.af = [2.5, 1.5, 1.0, 0.8].map(a); this.as = a(60); this.ag = a(0.35); this.rel = Math.exp(-1000 / (5 * fs));
+    }
+    _t(j, k, v) { const c = this.c[k], z = this.z, o = c[0] * v + z[j]; z[j] = c[1] * v - c[3] * o + z[j + 1]; z[j + 1] = c[2] * v - c[4] * o; return o; }
+    process(L, R, oL, oR, n) {
+      const { r, k, D, f, s, o, g, af, as, ag, rel } = this;
+      for (let i = 0; i < n; i++) {
+        const x = this._t(0, 0, L[i]), y = this._t(2, 0, R[i]), p = this.p++; let px = 0, py = 0, a = 0, b = 0;
+        for (let q = 0; q < 4; q++) {
+          const lx = q < 3 ? this._t(4 + 4 * q, q + 1, x) : x, ly = q < 3 ? this._t(6 + 4 * q, q + 1, y) : y, bx = lx - px, by = ly - py; px = lx; py = ly;
+          const e = bx * bx + by * by; f[q] += af[q] * (e - f[q]); s[q] += as * (f[q] - s[q]);
+          const on = clip((f[q] / (s[q] + 1e-10) - SAKI_T[0]) / SAKI_T[1], 0, 1); o[q] = on > o[q] ? on : o[q] * rel; g[q] += ag * (o[q] - g[q]);
+          const u = r[2 * q], v = r[2 * q + 1]; u[p & k] = bx; v[p & k] = by; a += g[q] * u[(p - D) & k]; b += g[q] * v[(p - D) & k];
+        }
+        oL[i] = a; oR[i] = b;
+      }
+      for (let i = 0; i < 16; i++) if (Math.abs(this.z[i]) < 1e-25) this.z[i] = 0;
+      for (const v of [f, s, o, g]) for (let q = 0; q < 4; q++) if (v[q] < 1e-30) v[q] = 0;   // 無音のあとの極小の数 (計算が遅くなる) を消す
+    }
+  }
+  class SakiAlt extends HallAlt {
+    constructor(fs) {
+      super(fs); this.ld = new RoomMode(fs); const sp = this.rm.setPlan.bind(this.rm); this.rm.setPlan = (p) => { sp(p); if (p && p.lead) this.ld.setPlan(p.lead); };
+      this.gate = new SakiGate(fs); let n = 1; while (n < 0.02 * fs + 200) n <<= 1; this.k = n - 1; this.bl = new Float64Array(n); this.br = new Float64Array(n); this.p = 0;
+      this.d = -1; this.d0 = -1; this.w = 1; this.dw = 1 / (0.012 * fs); this.a = 1 - Math.exp(-this.dw); this.lv = -1; this.t = 0; this.m = null; this.q = 0; this.u = [0, 1, 2, 3].map(() => new Float64Array(128));
+    }
+    set(e) {
+      this.t = Math.pow(10, sakiLeadDb(e) / 20); if (this.lv < 0) this.lv = this.t;
+      const d = Math.round((sakiMs(e) * 1e-3 + SAKI.t0) * this.fs) + this.gate.D; if (d === this.d) return;
+      if (this.d >= 0) { this.d0 = this.d; this.w = 0; } this.d = d;                       // 「どれだけ先に」を変えたら、遅れを 12 ms で入れ替える
+    }
+    block(a, b, c, d, n) {
+      super.block(a, b, c, d, n); if (this.u[0].length < n) this.u = this.u.map(() => new Float64Array(n));
+      const u = this.u; this.on = !!this.ld.conv; if (!this.on) return;
+      this.gate.process(a, b, u[0], u[1], n); this.ld.process(u[0], u[1], u[2], u[3], n);
+    }
+    /** 元の音 (クロスフィードの後) とホールの響きを遅らせ、先の音を足す。mix: 空間の入切・原音との切り替え、gain: 全体の音量 */
+    post(l, r, n, mix, gain) {
+      const { bl, br, k, u } = this, m0 = this.m === null ? mix : this.m, on = this.on; this.m = mix;
+      for (let i = 0; i < n; i++) {
+        const p = this.p++, m = (m0 + (mix - m0) * (i + 1) / n) * this.q; bl[p & k] = l[i]; br[p & k] = r[i]; if (!on) continue;
+        if (this.q < 1) this.q = Math.min(1, this.q + this.dw);                      // 応答ができた時に、遅らせた音へ 12 ms で移る
+        let x = bl[(p - this.d) & k], y = br[(p - this.d) & k];
+        if (this.w < 1) { const w = this.w = Math.min(1, this.w + this.dw), j = (p - this.d0) & k; x = bl[j] + w * (x - bl[j]); y = br[j] + w * (y - br[j]); }
+        this.lv += this.a * (this.t - this.lv); const g = this.lv * gain;
+        l[i] += m * (x + g * u[2][i] - l[i]); r[i] += m * (y + g * u[3][i] - r[i]);
+      }
+    }
+  }
   // ===== AIR 9 (試験中): 「AIR 9 Pure」(距離感は追わず AIR 8 の延長) の設計をそのまま載せたもの =====
   // AIR 8 からの変更: 初期反射を左右 2x2 の FIR に事前計算 (横に振れた楽器も音源側の壁から返る)・ぼかしを頭の処理の前に・
   // 抜けの処理 (アンマスキング) を左右両方で検出・低域の広がり (lf_decor)・響きの多い曲だけ自動で控える (Auto-DRR)。
@@ -11505,7 +11585,7 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
       }
     }
   }
-  const MODE_CLASSES = { fusion: FusionAlt, chest: ChestAlt, pointplane: PointAlt, pro23: Pro23Alt, airlite: AirLiteAlt, coupled: AirCoupledAlt, air9: Air9Alt, hiend: HiendAlt, hiend2: Hiend2Alt, hall: HallAlt, field: FieldAlt, room: RoomAlt, room2: RoomAlt, room3: RoomAlt, pro22: Pro22Alt, cfonly: CfOnly, pro10v3: Pro10V3, pro12v2: Pro12V2, pro13: Pro13, pro14v2: Pro14V2, pro15: Pro15, pro16: Pro16, pro17: Pro17, air8: Air8, pro21: Pro21, pro20: Pro20 };
+  const MODE_CLASSES = { fusion: FusionAlt, chest: ChestAlt, pointplane: PointAlt, pro23: Pro23Alt, airlite: AirLiteAlt, coupled: AirCoupledAlt, air9: Air9Alt, hiend: HiendAlt, hiend2: Hiend2Alt, hall: HallAlt, saki: SakiAlt, field: FieldAlt, room: RoomAlt, room2: RoomAlt, room3: RoomAlt, pro22: Pro22Alt, cfonly: CfOnly, pro10v3: Pro10V3, pro12v2: Pro12V2, pro13: Pro13, pro14v2: Pro14V2, pro15: Pro15, pro16: Pro16, pro17: Pro17, air8: Air8, pro21: Pro21, pro20: Pro20 };
   function stepTo(cur, tgt, step) { return cur < tgt ? Math.min(tgt, cur + step) : Math.max(tgt, cur - step); }
 
   // ---- the current ROOM / Pro22 chain as an impulse response file, for a phone-wide convolver (JamesDSP) --------------
@@ -11849,7 +11929,7 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
   }
   Engine.prototype.setAtmos = function (plan, now) { if (!this.atmos) this.atmos = new AtmosStage(this.fs); this.atmos.set(plan, now); };
   return {
-    fieldBuild, fieldPlan, FieldAlt, FieldEngine, FieldDirect, FieldSend, FieldFdn8, HIEND_CLASSES, hiendClassOf, hiendLive, hiendFaces2On, hiendConfig, hiendPlan, HiendTone, HiendAlt, HE2_ROOMS, he2RoomOf, he2TypeOf, he2SizeOf, hiend2Settings, hiend2Plan, HALL_SEATS, hallSeatOf, hallPaths, hallBuild, hallPlan, HallAlt, air9Plan, air9Config,
+    fieldBuild, fieldPlan, FieldAlt, FieldEngine, FieldDirect, FieldSend, FieldFdn8, HIEND_CLASSES, hiendClassOf, hiendLive, hiendFaces2On, hiendConfig, hiendPlan, HiendTone, HiendAlt, HE2_ROOMS, he2RoomOf, he2TypeOf, he2SizeOf, hiend2Settings, hiend2Plan, HALL_SEATS, hallSeatOf, hallPaths, hallBuild, hallPlan, HallAlt, hallRays, sakiLeadIr, sakiPlan, SakiGate, SakiAlt, air9Plan, air9Config,
     TUBE_MODELS, TubeStage, TubeCore, FxOs, tubeMakeup, AtmosStage, atPlan, atDesign, atDescribe, atSeason, atGeometry, atShadowDb,
     Engine, Limiter, AncStage, LoudStage, MODE_CLASSES, Air9Mode, AirLiteMode, buildSpeakerIr, EqFirStage, designFirPair, parseEqPc, fpDpss, fpRfft, fpIrfft, fpPchip, fpWindow, ExStage, exHilbert, exButterHp2,
     buildBrir, rmAssemble, CenterUpmix, CenterConv, rtFromClaps, rmApplyRt, rmRtTargets, rmCenterOf, rmCenterDelta, rmDefaultsFor, rmLayoutOf, rmRearShareOf, rmApplyRear, rmImagePart, rmTorsoReflection, RM_LAYOUTS, roomResponse, pro22Response, roomBuild, room2Settings, room3Settings, roomCoreConfig, roomConvPlan, RoomConv, RoomMode, rmRfft, rmIrfft, rmFft, sphereTable, sphBessel, rmParams, rmFaceMaterial, rmEyring, rmLayout, rmButterResp, rmMinPhase, ROOM_DEFAULTS, P22_DEFAULTS, Pro10V3, Pro12V2, Pro13, Pro14V2, Pro15, Pro16, Pro17, Air8, Pro21, Pro20, WetShaper, wetShapeFir, directivityNodesDb, chValue, GainRamp,
@@ -12134,7 +12214,9 @@ const SPEC = {
   snell_h_src: ['音源の高さ', 0.5, 20, 0.1, 3, ' m', 1],
   snell_h_ear: ['耳の高さ', 0.5, 3, 0.1, 1.6, ' m', 1],
   field_depth: ['頭の回り込み (直接音)', 0, 1, 0.01, 0.45, '', 2],
-  hall_amt: ['響きの量 (HALL)', -12, 6, 0.5, 0, ' dB', 1],
+  hall_amt: ['響きの量 (HALL・さきがけ)', -12, 6, 0.5, 0, ' dB', 1],
+  saki_lead: ['先に届く音の大きさ (さきがけ)', -20, -3, 0.5, -9, ' dB', 1],
+  saki_ms: ['どれだけ先に届くか (さきがけ)', 2, 15, 0.5, 6, ' ms', 1],
   he2_room_db: ['部屋の響きの量 (HI-END 2)', -20, 0, 0.5, -10, ' dB', 1],
   he2_dist: ['スピーカーまでの距離 (HI-END 2)', 1.2, 3.2, 0.05, 2.4, ' m', 2],
   he2_rt: ['響きの長さ (HI-END 2)', 0.2, 0.8, 0.01, 0.6, ' 秒', 2],
@@ -12173,7 +12255,7 @@ for (const [k, v] of Object.entries(SPEC)) if (!(k in DEFAULTS)) DEFAULTS[k] = v
 // the start room above, 12 x 18 x 5 m). x = times Pro 11 v4 (about 2 % of one 2.3 GHz core). EQ and HRTF come on top in every mode.
 const LOADS = {                                 // [name, x]: 1 = Pro 11 v4 before it was made lighter (rev125), so the numbers stay comparable; measured in rev128 (48 kHz, default settings, without CER)
   cfonly: [0, 0.2], pro11v4: [0, 0.4], pro23: [1, 0.7], coupled: [1, 0.7], pro21: [1, 0.7], pro14v2: [1, 0.7], airlite: [1, 0.7],
-  field: [1, 0.8], pro10v3: [1, 0.8], pro22: [1, 0.8], hiend: [1, 0.9], hiend2: [1, 0.9], hall: [1, 0.8], pointplane: [1, 0.9], chest: [2, 1.2], room2: [2, 1.2], room3: [2, 1.2], fusion: [0, 0.3],
+  field: [1, 0.8], pro10v3: [1, 0.8], pro22: [1, 0.8], hiend: [1, 0.9], hiend2: [1, 0.9], hall: [1, 0.8], saki: [2, 1.2], pointplane: [1, 0.9], chest: [2, 1.2], room2: [2, 1.2], room3: [2, 1.2], fusion: [0, 0.3],
   room: [2, 1.1], pro12v2: [2, 1.1], pro13: [2, 1.1], air9: [2, 1.2], air8: [2, 1.3], pro20: [3, 2.6],
 };
 const LOAD_NAMES = ['とても軽い', '軽い', 'ふつう', '重い', 'とても重い'];
@@ -12294,6 +12376,12 @@ const MODES = {
     note: '靴箱型のコンサートホール (幅 19 m・高さ 18 m) で聴く感じを狙った試験中のモードです。元の音はそのまま (クロスフィードは掛けられます) にして、左右の壁から返るはっきりした反射と、約 1.8 秒の余韻を足します。左右の壁の音が、天井の音より先に届くのが特徴です。低音には響きを足しません。',
     easy: [['hall_amt', '響きの量', '反射と余韻をまとめて変えます。0 dB (初期)。響きの多い曲で遠く感じるときや、打楽器が二度鳴って聞こえるときは下げてください。']],
     ctl: ['hall_amt'] },
+  saki: { name: 'さきがけ (試験中)', bauer: true, extra: 'hall',
+    note: 'HALL と同じホールで、前のスピーカーから小さい音を一瞬だけ先に出し、そのあとに元の音を重ねる試験中のモードです。人は先に届いた音の方向に聞こえやすい、という性質を使って、左右に散った音を前へ寄せることを狙っています。音色が変わらないように、先に出すのは音の出だしだけです (低音は出しません)。席と響きの量は HALL と共通です。',
+    easy: [['saki_lead', '先に届く音の大きさ', '元の音に対する大きさです。-9 dB (初期)。前に寄る感じが弱ければ上げ、音が二重に聞こえるときは下げてください。'],
+      ['saki_ms', 'どれだけ先に届くか', '6 ms (初期)。打楽器が二度鳴って聞こえるときは短くしてください。'],
+      ['hall_amt', '響きの量', 'ホールの反射と余韻の量です。HALL と同じ設定を使います。']],
+    ctl: ['saki_lead', 'saki_ms', 'hall_amt'] },
   hiend2: { name: 'HI-END 2 (試験中)', replace: true, extra: 'hiend2',
     note: 'スピーカーの大きさ・作りと、鳴らす部屋を、別々に選べる試験中のモードです。計算のしかたは HI-END と同じで、最初は「トールボーイをふつうの居間で鳴らす」設定なので、HI-END より部屋で鳴っている感じが強めです。音がいちばん変わるのは部屋です。',
     easy: [['he2_room_db', '部屋の響きの量', '−10 dB (初期)。上げると部屋らしさと、スピーカー・部屋ごとの違いがはっきりします。上げすぎると音色の凸凹が増えます。'],
@@ -16042,6 +16130,7 @@ const FIND_QA = [
   { c: 1, q: '音がこもって聞こえる', a: 'ROOM 2 では「横の反射」を −14 dB くらいまで下げると、すっきりします。ほかのモードでは、残響や響きの量を下げます。音色がいちばん変わりにくいのは AIR 8 と Pro 14 v2 です。', w: 'こもる こもり 籠る 籠り 籠もる 曇る くもる 高音が出ない 暗い 抜けが悪い 抜け', go: [['#modeEasy', 'いまのモードの調整']], m: ['air8', 'pro14v2'] },
   { c: 1, q: '響きが多い・ぼやける', a: '響きの短い Pro 13 か、空間を足さない「クロスフィードのみ」に変えます。いまのモードのまま減らすときは、「空間」にある残響や響きの量を下げます。', w: '響きすぎ 響きが多い 響きが強い エコー 風呂 お風呂 残響が多い ぼやける もやもや キレ 乾いた', go: [['#spaceSec', 'いまのモードの調整']], m: ['pro13', 'cfonly'] },
   { c: 1, q: 'コンサートホールのように聴きたい', a: '試験中の HALL で、左右の壁の反射と長い余韻を足せます。席は前・中央・後ろから選べます。響きの多い曲では「響きの量」を下げてください。', w: 'ホール コンサート オーケストラ クラシック 生演奏 ライブ 残響 余韻 響き 席 靴箱', m: ['hall'] },
+  { c: 1, q: '左右に散った音を前に寄せたい', a: '試験中の「さきがけ」で、前からの小さい音を一瞬先に出し、音の位置を前へ寄せることを狙えます。真ん中の声への効き目は弱い見込みです。HALL と聴き比べると違いが分かります。', w: '前 前方 正面 定位 先行音 ハース さきがけ 先駆け 左右 寄せる ホール', m: ['saki', 'hall'] },
   { c: 1, q: 'スピーカーや部屋を変えて聴きたい', a: '試験中の HI-END 2 で、スピーカーの大きさ・作りと、部屋を別々に選べます。音がいちばん変わるのは部屋です。', w: 'スピーカー 部屋 リビング 居間 6畳 専用室 試聴室 ブックシェルフ トールボーイ 密閉型 バスレフ 平面型 ラインアレイ 高級 ハイエンド', m: ['hiend2'] },
   { c: 1, q: 'もっと広がりがほしい', a: '反射と響きが左右によくばらけるのは AIR 8 です。軽いモードなら Pro 14 v2 が候補です。試験中の AIR 9 は、AIR 8 をもとに、音の方向がにじみにくいように作ったモードです。', w: '広げたい 広がり 広い 包まれる 空間を感じたい 立体 立体感 臨場感 ライブ', m: ['air8', 'pro14v2', 'air9'] },
   { c: 1, q: '曲によって響きが多すぎたり少なすぎたりする', a: '試験中の Pro 23 は、曲ごとに録音の響きの量を測り、足す響きを自動で増減します。響きの少ない曲には足し、多い曲では控えます。', w: '曲によって違う 曲ごと 自動 おまかせ 二重 ライブ盤 シャッフル 響き', m: ['pro23'] },
@@ -16350,7 +16439,7 @@ function syncUi() {
 }
 // modes: the select, the per-mode controls, what is shown for the chosen one
 // the list in two groups (the full-screen player copies the same markup); a mode not named here goes into a last group
-const MODE_GROUPS = [['よく使う', ['pro14v2', 'pro13', 'pro11v4', 'air8', 'room', 'pro20', 'pro22', 'cfonly']], ['試験中', ['room2', 'room3', 'fusion', 'chest', 'pointplane', 'pro23', 'air9', 'airlite', 'coupled', 'field', 'hiend', 'hiend2', 'hall']], ['その他', ['pro10v3', 'pro12v2', 'pro21']]];
+const MODE_GROUPS = [['よく使う', ['pro14v2', 'pro13', 'pro11v4', 'air8', 'room', 'pro20', 'pro22', 'cfonly']], ['試験中', ['room2', 'room3', 'fusion', 'chest', 'pointplane', 'pro23', 'air9', 'airlite', 'coupled', 'field', 'hiend', 'hiend2', 'hall', 'saki']], ['その他', ['pro10v3', 'pro12v2', 'pro21']]];
 function fillModes() {
   const m = $('mode'); m.innerHTML = '';
   const seen = new Set(), add = (box, k) => { const v = MODES[k]; if (!v || seen.has(k)) return; seen.add(k);
@@ -16463,7 +16552,7 @@ function renderMode() {
   requestAnimationFrame(() => window.dispatchEvent(new Event('exo-layout')));
   $('spaceSec').hidden = !!M.hideSpace;
   $('dirBox').hidden = !M.dir; $('dirMore').hidden = !M.dir;
-  $('spaceSub').textContent = M.p11 ? '8つの壁反射、床・天井、残響。' : (M.replace ? 'このモードが直接音から作り直します。' : (S.mode === 'fusion' ? '1.2〜5 ms の短い反射だけを足します。残響はありません。' : S.mode === 'pointplane' ? '伸びた音だけを左右に広げます。' : S.mode === 'hall' ? 'ホールの壁の反射と余韻を、元の音に足します。' : '反射と残響を直接音に足します。'));
+  $('spaceSub').textContent = M.p11 ? '8つの壁反射、床・天井、残響。' : (M.replace ? 'このモードが直接音から作り直します。' : (S.mode === 'fusion' ? '1.2〜5 ms の短い反射だけを足します。残響はありません。' : S.mode === 'pointplane' ? '伸びた音だけを左右に広げます。' : S.mode === 'hall' ? 'ホールの壁の反射と余韻を、元の音に足します。' : S.mode === 'saki' ? '前からの小さい音を先に出し、ホールの響きも足します。' : '反射と残響を直接音に足します。'));
   if (builtFor !== S.mode) {
     builtFor = S.mode; box.innerHTML = ''; $('modeMore').innerHTML = ''; $('modeEasy').innerHTML = '';
     let add = (html) => box.insertAdjacentHTML('beforeend', html);
@@ -17001,7 +17090,7 @@ function p21Msgs(prm) {
 
 
 // ---- ROOM / Pro22: the room response is built off the audio thread (in a worker when the page may start one) ----------
-const ROOM_MODES = new Set(['room', 'room2', 'room3', 'pro22', 'field', 'hiend', 'hiend2', 'hall', 'air9']);
+const ROOM_MODES = new Set(['room', 'room2', 'room3', 'pro22', 'field', 'hiend', 'hiend2', 'hall', 'saki', 'air9']);
 const ROOM_WORKER_TAIL = `
 const cache = {};
 self.onmessage = (ev) => {
@@ -17021,8 +17110,8 @@ self.onmessage = (ev) => {
     return;
   }
   const { id, S, fs, mode, notch } = ev.data;
-  if (mode === 'field' || mode === 'hiend' || mode === 'hiend2' || mode === 'hall' || mode === 'air9') {
-    try { const r = (mode === 'hiend' ? ExoDSP.hiendPlan : mode === 'hiend2' ? ExoDSP.hiend2Plan : mode === 'hall' ? ExoDSP.hallPlan : mode === 'air9' ? ExoDSP.air9Plan : ExoDSP.fieldPlan)(S, fs, notch); self.postMessage({ id, mode, plan: r.plan, info: r.info }, r.plan.tiers.map((t) => t.H.buffer)); }
+  if (mode === 'field' || mode === 'hiend' || mode === 'hiend2' || mode === 'hall' || mode === 'saki' || mode === 'air9') {
+    try { const r = (mode === 'hiend' ? ExoDSP.hiendPlan : mode === 'hiend2' ? ExoDSP.hiend2Plan : mode === 'hall' ? ExoDSP.hallPlan : mode === 'saki' ? ExoDSP.sakiPlan : mode === 'air9' ? ExoDSP.air9Plan : ExoDSP.fieldPlan)(S, fs, notch); self.postMessage({ id, mode, plan: r.plan, info: r.info }, r.plan.tiers.map((t) => t.H.buffer)); }
     catch (e) { self.postMessage({ id, mode, error: String(e && e.message || e) }); }
     return;
   }
@@ -17053,7 +17142,7 @@ function roomKey(req) {
   if (req.mode === 'room3') { const o = DSP.room3Settings(req.S), c = DSP.room2Settings(o); return JSON.stringify(DSP.roomCoreConfig(c, req.notch)) + '|' + req.fs + '|room3|' + c.room_rt60 + '|' + Number(o.r2_side) + '|' + Number(req.S.r3_wide); }
   if (req.mode === 'room2') { const c = DSP.room2Settings(req.S); return JSON.stringify(DSP.roomCoreConfig(c, req.notch)) + '|' + req.fs + '|room2|' + c.room_rt60 + '|' + Number(req.S.r2_side); }
   if (req.mode === 'air9') { const c = DSP.air9Config(req.notch > 0 ? Object.assign({}, req.S, { air4_notch_hz: req.notch }) : req.S); delete c.air9_adapt; return JSON.stringify(c) + '|' + req.fs + '|air9'; }   // air9_adapt / CER: no new build
-  if (req.mode === 'hall') { const c = DSP.roomCoreConfig(req.S, req.notch); return ['hall', req.fs, DSP.hallSeatOf(req.S), Number(req.S.hall_amt), req.S.head_a || 0, c.room_pinna, c.room_notch_hz, c.room_notch_l_hz, c.room_notch_r_hz, c.room_notch2_l_hz, c.room_notch2_r_hz, c.air_temp, c.air_humidity].join('|'); }
+  if (req.mode === 'hall' || req.mode === 'saki') { const c = DSP.roomCoreConfig(req.S, req.notch); return [req.mode, req.fs, DSP.hallSeatOf(req.S), Number(req.S.hall_amt), req.S.head_a || 0, c.room_pinna, c.room_notch_hz, c.room_notch_l_hz, c.room_notch_r_hz, c.room_notch2_l_hz, c.room_notch2_r_hz, c.air_temp, c.air_humidity].join('|'); }
   if (req.mode === 'hiend2') { const h = DSP.hiend2Settings(req.S), c = DSP.hiendConfig(h); return JSON.stringify(DSP.roomCoreConfig(c, req.notch)) + '|' + req.fs + '|hiend2|' + JSON.stringify([h._h2.room, h._h2.type, h._h2.size, c.room_mix_db, c.room_spk_dist, req.S.head_a || 0, c.x_rt_mid, c.x_side_gain, h.hiend_bassfix]); }
   if (req.mode === 'hiend') { const c = DSP.hiendConfig(req.S); return JSON.stringify(DSP.roomCoreConfig(c, req.notch)) + '|' + req.fs + '|hiend|' + JSON.stringify([c.room_mix_db, c.room_spk_dist, DSP.hiendClassOf(req.S), req.S.head_a || 0, DSP.hiendLive(req.S), c.x_rt_mid, c.x_side_gain, !!req.S.hiend_bassfix, c.x_side_diff]); }
   return JSON.stringify(DSP.roomCoreConfig(req.S, req.notch)) + '|' + req.fs + '|' + req.mode + (req.mode === 'field' ? '|' + JSON.stringify([req.S.room_mix_db, !!req.S.field_gapfix, req.S.head_a || 0]) : '') + (req.mode === 'room' && req.S.room_vclear ? '|vclear' : '') + (req.mode === 'room' && Number(req.S.room_rt60) > 0 ? '|rt' + Number(req.S.room_rt60) : ''); }
@@ -17072,9 +17161,9 @@ function roomKick() {
   const w = roomWorkerGet();
   if (w && !(EXT && req.mode === 'air9')) { roomStat.pending = req; w.postMessage({ id: req.id, S: req.S, fs: req.fs, mode: req.mode, notch: req.notch }); return; }
   setTimeout(() => {                             // no worker: on this thread (the screen pauses for a moment)
-    if (req.mode === 'field' || req.mode === 'hiend' || req.mode === 'hiend2' || req.mode === 'hall' || req.mode === 'air9') {
+    if (req.mode === 'field' || req.mode === 'hiend' || req.mode === 'hiend2' || req.mode === 'hall' || req.mode === 'saki' || req.mode === 'air9') {
       roomStat.pending = req;
-      try { const r = (req.mode === 'hiend' ? DSP.hiendPlan : req.mode === 'hiend2' ? DSP.hiend2Plan : req.mode === 'hall' ? DSP.hallPlan : req.mode === 'air9' ? DSP.air9Plan : DSP.fieldPlan)(req.S, req.fs, req.notch); roomDone({ id: req.id, mode: req.mode, plan: r.plan, info: r.info }); }
+      try { const r = (req.mode === 'hiend' ? DSP.hiendPlan : req.mode === 'hiend2' ? DSP.hiend2Plan : req.mode === 'hall' ? DSP.hallPlan : req.mode === 'saki' ? DSP.sakiPlan : req.mode === 'air9' ? DSP.air9Plan : DSP.fieldPlan)(req.S, req.fs, req.notch); roomDone({ id: req.id, mode: req.mode, plan: r.plan, info: r.info }); }
       catch (e) { roomDone({ id: req.id, mode: req.mode, error: String(e && e.message || e) }); }
       return;
     }
@@ -17573,6 +17662,7 @@ const NV_MODES = [
   ['pro20', 'ボーカルを前に', '声は中央、響きは横と後ろへ分ける'], ['air9', '広がり・くっきり', '元の音はそのまま、横の広がりを足す'],
   ['hiend', '試聴室の見通し', '良いスピーカーを試聴室で聴く感じを狙う'], ['hiend2', 'スピーカーと部屋を選ぶ', '居間・6 畳・専用室と、スピーカーの作りを別々に選ぶ試作'],
   ['hall', 'コンサートホール', '横の壁の反射と長い余韻。生演奏の曲向けの試作'],
+  ['saki', '前の音が先に届く', 'HALL と同じホール。左右の音を前へ寄せる試作'],
   ['pro23', '曲に合わせて自動', '曲の響きの量を測って、足す量を変える'], ['cfonly', '軽く・音そのまま', '空間を足さない。いちばん軽い'], ['raw', '原音', '何も加工しない。EQ・HRTF も通さない'],
 ];
 const nvName = (k) => (k === 'raw' ? '加工なし' : k === 'pro20' ? 'Pro 20・重い' : (MODES[k] || { name: k }).name.replace(/ 恒常場/, '').replace(/\s*\(試験中\)/, '・試験中')), nvWord = (k) => { const m = NV_MODES.find((x) => x[0] === k); return m && m[1]; };
@@ -17840,6 +17930,7 @@ function pcBuild() {
   const r3 = mk('button'); r3.type = 'button'; r3.dataset.mode = 'room3'; r3.innerHTML = '<span>横に広げる<small>ROOM 3・試験中</small></span>'; r3.onclick = () => modePick('room3'); r3.setAttribute('aria-pressed', String(modeNow() === 'room3')); $('modeQuick').querySelector('[data-mode=room2]').after(r3);
   const h2 = mk('button'); h2.type = 'button'; h2.dataset.mode = 'hiend2'; h2.innerHTML = '<span>スピーカーと部屋を選ぶ<small>HI-END 2・試験中</small></span>'; h2.onclick = () => modePick('hiend2'); h2.setAttribute('aria-pressed', String(modeNow() === 'hiend2')); $('modeQuick').querySelector('[data-mode=hiend]').after(h2);
   const hl = mk('button'); hl.type = 'button'; hl.dataset.mode = 'hall'; hl.innerHTML = '<span>コンサートホール<small>HALL・試験中</small></span>'; hl.onclick = () => modePick('hall'); hl.setAttribute('aria-pressed', String(modeNow() === 'hall')); h2.after(hl);
+  const sk = mk('button'); sk.type = 'button'; sk.dataset.mode = 'saki'; sk.innerHTML = '<span>前の音が先に届く<small>さきがけ・試験中</small></span>'; sk.onclick = () => modePick('saki'); sk.setAttribute('aria-pressed', String(modeNow() === 'saki')); hl.after(sk);
   const here = mk('button', 'pcHere'); here.type = 'button'; here.hidden = true; here.textContent = '♪ 再生中の曲へ'; here.onclick = pcHereGo; const toast = mk('div', 'pcToast'); toast.setAttribute('role', 'status'); toast.hidden = true;
   { // 切ってあるあいだは畳む: the parts of each effect, and what needs a file
     const until = (e, stop) => { const o = []; for (let n = e.nextElementSibling; n && !(stop && n.matches(stop)); n = n.nextElementSibling) o.push(n); return o; }, on = (id) => () => $(id).getAttribute('aria-pressed') === 'true', up = (id, q = '.ctl') => $(id).closest(q);
