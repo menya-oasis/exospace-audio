@@ -930,6 +930,10 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
       <button class="tog" id="gaplessOn" aria-pressed="false" aria-label="ギャップレス再生"></button>
     </div>
     <div class="sw">
+      <div class="t"><b>次の曲を先に読み込む</b><span id="preNextTxt"></span></div>
+      <button class="tog" id="preNextOn" aria-pressed="true" aria-label="次の曲を先に読み込む"></button>
+    </div>
+    <div class="sw">
       <div class="t"><b>先に作ってためる再生 (試験中)</b><span id="aheadTxt"></span></div>
       <button class="tog" id="aheadOn" aria-pressed="false" aria-label="先に作ってためる再生"></button>
     </div>
@@ -13249,7 +13253,8 @@ function gaplessSync() {
   if (audio.nextKey === want) { if (want == null || audio.nextJoin === join) return; if (join) { audio.joinNext(); return; } audio.clearNext(); }
   if (want == null) { audio.clearNext(); return; }
   // read ahead 3 s into the song, so 「次の曲」 starts at once. A long song (over about 130 MB in memory) or a device with little memory: only in the last 30 s
-  const t = audio.t, early = t.len * 8 <= 130e6 && !(navigator.deviceMemory <= 2) && t.play && t.pos / t.fs >= 3;
+  if (S.preNext === false && !join) { audio.clearNext(); return; }   // (switched off: only the gapless join reads ahead, near the end)
+  const t = audio.t, early = S.preNext !== false && t.len * 8 <= 130e6 && !(navigator.deviceMemory <= 2) && t.play && t.pos / t.fs >= 3;
   if (!early && (t.len - t.pos) / t.fs > 30) { audio.clearNext(); return; }
   audio.prepareNext(want, async () => { let b = await DB.getBlob(q.id); if (b && await Alac.is(b)) b = await Alac.wav('id' + q.id, b); return b; }, join);
 }
@@ -13259,6 +13264,10 @@ function playCfgUi() {
   $('gaplessTxt').textContent = S.gapless
     ? 'オン: 次の曲を先に読み込んでおき、曲と曲のあいだを無音なしでつなぎます (ライブ盤・組曲向け)。空間処理の響きも途切れません。1 曲リピートも継ぎ目なしになります。曲は空間処理の中で直接鳴らすので、画面を消しても止まりません。※曲を手で選んだときは始まりが遅れます (読み込みに数秒)。MP3・AAC は曲の作り方によって継ぎ目に短い無音が残ることがあります。ロック画面の操作ボタンが出ないことがあります。次の曲から効きます。'
     : 'オフ (今まで通り): 曲が変わるときに短い無音が入ります。';
+  $('preNextOn').setAttribute('aria-pressed', String(S.preNext !== false));
+  $('preNextTxt').textContent = S.preNext !== false
+    ? 'オン: 曲が始まって約 3 秒たつと、次の曲を裏で読み込みます。「次の曲」を押すとすぐ切り替わります。アップサンプリング・ギャップレス再生・画面を消しても止まらない再生・先に作ってためる再生を使っているときに働きます (それ以外は、もともとすぐ切り替わります)。メモリを多めに使います。長い曲では最後の 30 秒だけ読み込みます。'
+    : 'オフ: 次の曲を先に読み込みません。上の機能を使っていると、「次の曲」を押してから鳴るまで少し待ちます。曲の始めに音が途切れる機種は、こちらを試してください。';
   $('aheadOn').setAttribute('aria-pressed', String(!!S.aheadOn));
   $('aheadTxt').textContent = S.aheadOn
     ? 'オン: 空間処理した音を約 8 秒先まで作ってためておき、それを流します。スマホが一瞬詰まっても途切れにくくなります。モードや設定の変化は少し遅れて (1 秒前後) 音に出ます。曲の始まりも少し遅れます。メモリを多めに使います。20 分を超える曲・タブやパソコンの音の取り込みでは働きません。上の状態表示に、たまっている秒数と途切れた回数が出ます。'
@@ -13270,6 +13279,7 @@ function playCfgUi() {
   $('resumePosOn').setAttribute('aria-pressed', String(S.resumePos !== false));
 }
 $('gaplessOn').addEventListener('click', () => { S.gapless = !S.gapless; save(); playCfgUi(); gaplessSync(); dl('ギャップレス再生: ' + (S.gapless ? 'オン' : 'オフ')); });
+$('preNextOn').addEventListener('click', () => { S.preNext = S.preNext === false; save(); playCfgUi(); audio.clearNext(); gaplessSync(); dl('次の曲を先に読み込む: ' + (S.preNext ? 'オン' : 'オフ')); });
 $('aheadOn').addEventListener('click', async () => {
   if (rebuilding) return;
   S.aheadOn = !S.aheadOn; save(); playCfgUi(); dl('先に作ってためる再生: ' + (S.aheadOn ? 'オン' : 'オフ'));
@@ -16141,6 +16151,7 @@ const FIND_WORDS = [
   ['#upOn', 'アップサンプリング ハイレゾ dac 192 384 サンプリング オン オフ 切る'],
   ['#upSel', 'アップサンプリング ハイレゾ dac 192 384 周波数'],
   ['#upfBox .ctl', 'アップサンプリング フィルター 位相 最小位相 直線位相 窓関数 カイザー dpss チェビシェフ ロールオフ リンギング'],
+  ['#preNextOn', '次の曲 遅い 待つ すぐ 切り替え 先読み 曲送り スキップ'],
   ['#gaplessOn', '曲間 無音 つなぎ目 ライブ盤 組曲'],
   ['#resumePosOn', '続き 途中から 前回'],
   ['#shufBagOn', 'シャッフル ランダム 同じ曲'],
@@ -17606,7 +17617,7 @@ $('pcFile').onchange = async (ev) => {
 // Kept under LS + '-presets', so the settings file takes them along. The HRTF file and the head size are the listener's
 // own and stay shared; what belongs to this screen or this device (layout, PC devices, upsampling) is never switched.
 const LS_PRESETS = LS + '-presets';
-const PRESET_SKIP = new Set(['nv', 'vol', 'pcArt', 'pcFold', 'pcUi', 'easyUi', 'menuRail', 'sleepWhole', 'nextGroup', 'swipe', 'anc_on', 'anc_db', 'anc_hz', 'loud_on', 'loud_db', 'playerMode', 'pmFx', 'pmPre', 'gapless', 'aheadOn', 'expFmt', 'shufNoRepeat', 'prevRestartSec', 'resumePos', 'bgPlay', 'themeBg', 'allOff', 'libClosed', 'easyClosed', 'lockFx', 'bypass', 'upsample', 'upRate', 'upfOn', 'upfRoll', 'upfPh', 'upfWin', 'outBuf', 'pc_in', 'pc_out', 'protoOk', 'room_rt',
+const PRESET_SKIP = new Set(['nv', 'vol', 'pcArt', 'pcFold', 'pcUi', 'easyUi', 'menuRail', 'sleepWhole', 'nextGroup', 'swipe', 'anc_on', 'anc_db', 'anc_hz', 'loud_on', 'loud_db', 'playerMode', 'pmFx', 'pmPre', 'gapless', 'preNext', 'aheadOn', 'expFmt', 'shufNoRepeat', 'prevRestartSec', 'resumePos', 'bgPlay', 'themeBg', 'allOff', 'libClosed', 'easyClosed', 'lockFx', 'bypass', 'upsample', 'upRate', 'upfOn', 'upfRoll', 'upfPh', 'upfWin', 'outBuf', 'pc_in', 'pc_out', 'protoOk', 'room_rt',
   'cer15', 'roomPc4', 'hrName', 'head_a', 'headOn', '_hrEars']);
 let presets = { active: '', items: [] };
 try { const p = JSON.parse(localStorage.getItem(LS_PRESETS) || 'null'); if (p && Array.isArray(p.items)) presets = { active: p.active || '', items: p.items.filter((x) => x && x.id && x.s) }; } catch (e) { /* none */ }
@@ -18141,7 +18152,7 @@ function dress(root) {
 { const F = $('fxSec'); let g = null; for (const n of [...F.children]) { if (n.matches('.fxSub')) { g = el('<div class="cxFx"></div>'); n.before(g); } if (g) { g.append(n); if (n.matches('.sw') && !g.querySelector('.cxHead')) n.classList.add('cxHead'); } } }
 const FXG = [...$('fxSec').querySelectorAll('.cxFx')];
 // 再生: 用事ごとに分ける
-{ const P = $('playCfgSec'), sw = (id) => $(id).closest('.sw'), T = [['止める・つなぐ', [sw('sleepBtn'), sw('sleepWholeOn'), sw('nextGroupOn'), sw('gaplessOn'), sw('shufBagOn')]], ['操作', [sw('swipeOn'), $('prevRestartSec').closest('.ctl'), sw('resumePosOn')]], ['聴こえ方の補正', [sw('loudOn'), $('loudBox'), sw('ancOn'), $('ancBox')]], ['音が途切れるとき', [sw('aheadOn'), sw('bgOn')]]]; P.querySelector('h2').hidden = true; for (const [t, L] of T) { P.append(el(`<div class="cxGp">${t}</div>`)); for (const x of L) if (x) P.append(x); } }
+{ const P = $('playCfgSec'), sw = (id) => $(id).closest('.sw'), T = [['止める・つなぐ', [sw('sleepBtn'), sw('sleepWholeOn'), sw('nextGroupOn'), sw('gaplessOn'), sw('preNextOn'), sw('shufBagOn')]], ['操作', [sw('swipeOn'), $('prevRestartSec').closest('.ctl'), sw('resumePosOn')]], ['聴こえ方の補正', [sw('loudOn'), $('loudBox'), sw('ancOn'), $('ancBox')]], ['音が途切れるとき', [sw('aheadOn'), sw('bgOn')]]]; P.querySelector('h2').hidden = true; for (const [t, L] of T) { P.append(el(`<div class="cxGp">${t}</div>`)); for (const x of L) if (x) P.append(x); } }
 // ヘッドホン・耳: 最初にやることを一番上に
 { const P = $('postSec'), pick = $('eqPick').closest('.row'), more = el('<details class="more"><summary>もっと細かく</summary></details>'); P.querySelector('h2').hidden = true; const big = el('<div class="cxBig"><p>お使いのヘッドホン用の EQ ファイル (AutoEq や Equalizer APO のもの) を選ぶと、低い音から高い音までのバランスが整います。</p></div>'); const sw = $('eqOn').closest('.sw'); P.prepend(big, sw, pick); for (const n of [...P.children]) if (![big, sw, pick, $('eqCv'), $('eqFlt')].includes(n) && n.tagName !== 'H2') more.append(n); P.append(more);
   const H = $('hrSec'), hs = $('hrOn').closest('.sw'), hp = $('hrPick').closest('.row'), hm = el('<details class="more"><summary>もっと細かく</summary></details>'), hb = el('<div class="cxBig"><p>音の前後や上下は、主に耳の形で起きる音の変化から聞き分けています。自分の耳に合わせると空間の精度が上がります (効き方は人によります)。</p></div>'); H.prepend(hb, hs, hp); hp.prepend($('hrEarLab')); for (const n of [...H.children]) if (![hb, hs, hp, $('hrCv'), $('hrAmtBox')].includes(n) && !n.matches('.legend')) hm.append(n); H.append(hm); $('headSec').querySelector('h2').textContent = '頭の大きさも合わせる'; }
