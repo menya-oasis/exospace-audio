@@ -3789,6 +3789,9 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
   const A8_CER_TAPS = [[-55.0, 0.0, 1.000, 1.0], [55.0, 0.0, 1.218, 1.0], [-80.0, 0.0, 1.564, 0.6], [80.0, 0.0, 1.782, 0.6]];
   // 声の反射の並べ直し (pro20_cer_new, 初期は切): 同じ 4 本・同じ合計エネルギーで、角度と時間差だけを変えたもの。元の並びは中央の音の左右の相関が 630 Hz と 1 kHz で負になる
   const P20_CER_TAPS_NEW = [[-25, 0, 1, 0.955], [25, 0, 1.454, 0.955], [65, 0, 1.482, 0.669], [-65, 0, 1.948, 0.669]];
+  // Pro 20 (rev176): 反射は左→右の順に届くので、低い音では声との重なり方が左右の耳で変わり、片側だけ大きくなる (直す前: 315 Hz で左が 7 dB、直した後: 全帯域で 1.3 dB 以内)。
+  // 反射の左右の差の成分だけを、この周波数より下で下げる (左右の和と、高い音の反射はそのまま)
+  const P20_CER_SIDE = [700.0, 18.0, 0.7];
   const A8_CER_BAND = [150.0, 8000.0], A8_CER_COMP_S = 1.5, A8_CER_FADE_S = 0.040, A8_SHIFT = 2.0;
   function a8HeadChain(az, el, ear, fs, notch0, hrtf) {
     const head = 0.8, hfDb = 14.0, pinna = 0.6, n2 = 0.7, p1 = 0.5, E = 2.0;
@@ -5392,6 +5395,7 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
       this.clZ = [new Float64Array(2), new Float64Array(2)]; this.bpZ = [new Float64Array(2), new Float64Array(2)]; this.lpCache = {};
       this.corr = [0.0, 0.0, 0.0]; this.beta = 0.0;
       this.lmf = new CorrFloor(fs, P20_LM_BANDS, P20_LM_Q, P20_LM_FLOOR);
+      this.cerSd = a8Hshelf(fs, P20_CER_SIDE[0], P20_CER_SIDE[1], P20_CER_SIDE[2]); this.cerSg = Math.pow(10, -P20_CER_SIDE[1] / 20); this.cerSz = [0.0, 0.0];
       this.cer = null; this.cerOld = null; this.cerIn = 0; this.cerZ = null; this.cerK = 1.0; this.cerP = [0.0, 0.0];
       this.cerBp = a8BandPass2(A8_CER_BAND[0], Math.min(A8_CER_BAND[1], 0.45 * fs), fs);
       this.lfsan = new A8LfSan(fs);
@@ -5792,7 +5796,12 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
             if (this.cerIn < nf) { x = B.xin; for (let i = 0; i < n; i++) x[i] = ein[i] * clip((this.cerIn + i + 1) / nf, 0.0, 1.0); this.cerIn += n; }
             this.inE.E = x; cer.rig.render(this.inE, n, el, er);
           }
-          for (let i = 0; i < n; i++) { tl[i] = rl[i] + el[i]; tr[i] = rr[i] + er[i]; }
+          const c = this.cerSd, z = this.cerSz, sg = this.cerSg; let z0 = z[0], z1 = z[1];
+          for (let i = 0; i < n; i++) {
+            const m = 0.5 * (el[i] + er[i]), x = 0.5 * sg * (el[i] - er[i]), s = c[0] * x + z0; z0 = c[1] * x - c[4] * s + z1; z1 = c[2] * x - c[5] * s;
+            tl[i] = rl[i] + m + s; tr[i] = rr[i] + m - s;
+          }
+          z[0] = Math.abs(z0) < 1e-25 ? 0.0 : z0; z[1] = Math.abs(z1) < 1e-25 ? 0.0 : z1;
         }
         if (cer) {
           const a = 1.0 - Math.exp(-n / (A8_CER_COMP_S * fs)), p = this.cerP;
