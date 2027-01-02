@@ -800,19 +800,7 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
   <section class="group" aria-label="パソコン全体の音" id="pcSec" hidden>
     <h2>パソコン全体の音 (VB-CABLE)</h2>
     <div class="hint">パソコンで鳴るすべての音 (ほかのアプリ・ゲーム・動画) に空間処理を掛けて、ここから鳴らします。Chrome / Edge で使えます。</div>
-    <div id="pcRateBox" hidden>
-      <div class="ctl"><label for="pcRate">DAC に送る周波数</label><span></span><select id="pcRate"></select></div>
-      <div class="hint" id="pcRateTxt">アップサンプリングするときは、DAC が受けられる一番上 (44.1 kHz の曲が多いなら 352.8 kHz、48 kHz の動画などが多いなら 384 kHz) を選びます。ExoSpacePC が Windows の DAC の設定を切り替え、このウィンドウを閉じると元に戻します。初回だけ、ブラウザが「ExoSpacePC を開きますか?」と聞くので、「常に許可」にチェックを入れて「開く」を押してください。</div>
-      <div class="row" id="pcRateRow" hidden><button class="btn small" id="pcRateReload" type="button">切り替わったら押す (読み込み直す)</button></div>
-      <div class="sw">
-        <div class="t"><b>曲と動画で自動に切り替える (試験中)</b><span id="rateAutoTxt"></span></div>
-        <button class="tog" id="rateAutoOn" aria-pressed="false" aria-label="曲と動画で周波数を自動に切り替える"></button>
-      </div>
-      <div id="rateAutoBox" hidden>
-        <div class="ctl"><label for="rateSong">このアプリで曲を再生中</label><span></span><select id="rateSong"></select></div>
-        <div class="ctl"><label for="rateOther">それ以外 (動画など)</label><span></span><select id="rateOther"></select></div>
-      </div>
-    </div>
+    <div class="row"><button class="btn small" id="pcToUp" type="button">アップサンプリングの設定を開く</button></div>
     <div class="msg" id="pcLaunch" hidden>ExoSpacePC から開きました。Windows の出力は CABLE Input に切り替わっています。<b>このウィンドウを閉じると、元の機器に自動で戻ります。</b></div>
     <ol class="hint" id="pcSteps">
       <li>VB-CABLE (無料) を 1 回だけ入れます: <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener">vb-audio.com/Cable</a> → 「Download」→ 中の <b>VBCABLE_Setup_x64.exe</b> を右クリック →「管理者として実行」→ 入れ終わったら再起動。</li>
@@ -1368,6 +1356,19 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
       <select id="upSel"><option value="0">自動 (機器に合わせる)</option><option value="88200">88.2 kHz (44.1 の 2 倍)</option><option value="96000">96 kHz (48 の 2 倍)</option><option value="176400">176.4 kHz (44.1 の 4 倍)</option><option value="192000">192 kHz (48 の 4 倍)</option><option value="352800">352.8 kHz (44.1 の 8 倍)</option><option value="384000">384 kHz (48 の 8 倍)</option></select></div>
     <div class="hint" id="upPhoneNote">スマホ版は USB DAC などが高い周波数で動いていないと、出す直前に元の周波数へ戻されます。その場合は音の違いが出にくく、電池の減りは早くなります。</div>
     <div class="row" id="upReloadRow" hidden><button class="btn small" id="upReload" type="button">今すぐ反映する (ページを読み込み直す)</button></div>
+    <div id="pcRateBox" hidden>
+      <div class="ctl"><label for="pcRate">DAC に送る周波数</label><span></span><select id="pcRate"></select></div>
+      <div class="hint" id="pcRateTxt">アップサンプリングするときは、DAC が受けられる一番上 (44.1 kHz の曲が多いなら 352.8 kHz、48 kHz の動画などが多いなら 384 kHz) を選びます。ExoSpacePC が Windows の DAC の設定を切り替え、このウィンドウを閉じると元に戻します。初回だけ、ブラウザが「ExoSpacePC を開きますか?」と聞くので、「常に許可」にチェックを入れて「開く」を押してください。</div>
+      <div class="row" id="pcRateRow" hidden><button class="btn small" id="pcRateReload" type="button">切り替わったら押す (読み込み直す)</button></div>
+      <div class="sw">
+        <div class="t"><b>曲と動画で自動に切り替える (試験中)</b><span id="rateAutoTxt"></span></div>
+        <button class="tog" id="rateAutoOn" aria-pressed="false" aria-label="曲と動画で周波数を自動に切り替える"></button>
+      </div>
+      <div id="rateAutoBox" hidden>
+        <div class="ctl"><label for="rateSong">このアプリで曲を再生中</label><span></span><select id="rateSong"></select></div>
+        <div class="ctl"><label for="rateOther">それ以外 (動画など)</label><span></span><select id="rateOther"></select></div>
+      </div>
+    </div>
     <div id="upfSet" hidden>
       <div class="ctl"><label for="upfRoll">高音の切り方</label><span></span>
         <select id="upfRoll"><option value="sharp">急 (通常と同じ)</option><option value="mid">少しゆるやか (20 kHz まではそのまま)</option><option value="soft">ゆるやか (18 kHz あたりから下がる)</option></select></div>
@@ -13432,7 +13433,7 @@ function upUi() {
     pending = on ? (want ? ctx.sampleRate !== want : (upFactor(dev) > 1) !== (UPN > 1)) : UPN > 1;
     if (!on) t = 'オフ';
     else if (UPN > 1) t = `オン: ${kHz(ctx.sampleRate)} (${UPN} 倍)`;
-    else t = `オンですが、いまは効いていません: 機器の周波数が ${kHz(dev)} です。「出力の周波数」で 88.2 kHz 以上を選ぶか、` + (PC_LAUNCH && PC_RATES.length ? '「パソコン全体の音」の「DAC に送る周波数」で 176.4 kHz 以上を選んでください。' : 'DAC の周波数を上げてください (下の説明)。');
+    else t = `オンですが、いまは効いていません: 機器の周波数が ${kHz(dev)} です。「出力の周波数」で 88.2 kHz 以上を選ぶか、` + (PC_LAUNCH && PC_RATES.length ? '下の「DAC に送る周波数」で 176.4 kHz 以上を選んでください。' : 'DAC の周波数を上げてください (下の説明)。');
   }
   $('upTxt').textContent = t;
   $('upReloadRow').hidden = !pending; upfUi();
@@ -14739,7 +14740,7 @@ async function pcStart() {
 }
 if (CAN_PC) {
   $('pcSec').hidden = false;
-  $('pcFind').onclick = pcFind; $('pcGo').onclick = pcStart;
+  $('pcToUp').onclick = async () => { const d = $('upMore'), was = d.open; await findGo({ el: $('upSec') }); d.open = was; }; $('pcFind').onclick = pcFind; $('pcGo').onclick = pcStart;
   $('pcStop').onclick = () => { if (capKind === 'pc' && capStream) stopCapture(false); };
   $('pcResume').onclick = async () => { try { await ctx.resume(); } catch (e) { /* ignore */ } capUi(capTxtNow(), !!capStream); };
   let pcAuto = false; try { pcAuto = sessionStorage.getItem('exo.pcAuto') === '1'; sessionStorage.removeItem('exo.pcAuto'); } catch (e) { /* ignore */ }
