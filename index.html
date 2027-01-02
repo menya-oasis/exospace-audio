@@ -11526,7 +11526,7 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
         for (let i = 0; i < n; i++) {
           const M = (L[i] + R[i]) * .5, S = (L[i] - R[i]) * .5, p = this.p; buf[p & k] = M;
           let da = 0, d2 = 0; for (let j = 0; j < 22; j++) { const x = this.A[j], y = this.B[j]; da += buf[(p - x[0]) & k] * x[1]; d2 += buf[(p - y[0]) & k] * y[1]; }
-          this.ph += this.dp; const D = da * Math.cos(this.ph) + d2 * Math.sin(this.ph); let pm = 0, pd = 0, ps = 0, out = 0;
+          this.ph += this.dp; if (this.ph >= 2 * PI) this.ph -= 2 * PI; const D = da * Math.cos(this.ph) + d2 * Math.sin(this.ph); let pm = 0, pd = 0, ps = 0, out = 0;
           for (let b = 0; b < NB; b++) {
             const lm = b < 5 ? this.fm[b].t(M) : M, ld = b < 5 ? this.fd[b].t(D) : D, ls = b < 5 ? this.fs2[b].t(S) : S, m = lm - pm, d = ld - pd, s = ls - ps; pm = lm; pd = ld; ps = ls; if (!b) continue;
             const m2 = m * m; this.eM[b] += this.a1 * (m2 - this.eM[b]); this.eS[b] += this.a1 * (s * s - this.eS[b]); this.eD[b] += this.a1 * (d * d - this.eD[b]);
@@ -11581,7 +11581,7 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
     set(e) {
       const lv = Number(e.fus_level); this.t = Math.pow(10, (e.fus_level != null && Number.isFinite(lv) ? clip(lv, -28, -8) : -16) / 20); if (this.g === null) this.g = this.t;
       const ha = headRadiusOf(e), nh = Number(e.notch_hz) > 3000 ? Math.round(Number(e.notch_hz)) : 0, sig = ha.toFixed(4) + '|' + nh; if (sig === this.sig) return;
-      this.sig = sig; if (this.cv) { this.old = this.cv; this.w = 0; }                  // 頭の大きさ・耳のデータが変わったら、12 ms で入れ替える
+      this.sig = sig; if (this.cv) { if (this.old) this.old.release(); this.old = this.cv; this.w = 0; }   // 頭の大きさ・耳のデータが変わったら、12 ms で入れ替える
       this.cv = new RoomConv(roomConvPlan(fusionIr(this.fs, ha, nh), 128));
     }
     block(inL, inR, outL, outR, n) {
@@ -11594,7 +11594,7 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
           if (old) { const w = this.w = Math.min(1, this.w + this.dw); l = bl[i] + w * (l - bl[i]); r = br[i] + w * (r - br[i]); }
           outL[o + i] = this.g * l; outR[o + i] = this.g * r;
         }
-        if (this.w >= 1) this.old = null;
+        if (this.w >= 1 && this.old) { this.old.release(); this.old = null; }
       }
     }
   }
