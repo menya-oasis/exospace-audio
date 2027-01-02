@@ -1356,7 +1356,7 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
       <select id="upSel"><option value="0">自動 (機器に合わせる)</option><option value="88200">88.2 kHz (44.1 の 2 倍)</option><option value="96000">96 kHz (48 の 2 倍)</option><option value="176400">176.4 kHz (44.1 の 4 倍)</option><option value="192000">192 kHz (48 の 4 倍)</option><option value="352800">352.8 kHz (44.1 の 8 倍)</option><option value="384000">384 kHz (48 の 8 倍)</option></select></div>
     <div class="hint" id="upPhoneNote">スマホ版は USB DAC などが高い周波数で動いていないと、出す直前に元の周波数へ戻されます。その場合は音の違いが出にくく、電池の減りは早くなります。</div>
     <div class="row" id="upReloadRow" hidden><button class="btn small" id="upReload" type="button">今すぐ反映する (ページを読み込み直す)</button></div>
-    <div class="hint" id="pcRateOld" hidden><b>「DAC に送る周波数」と「曲と動画で自動に切り替える」は、いま出せません。</b>ExoSpacePC から DAC の周波数の一覧が届いていないためです。ExoSpacePC が古いと、こうなります。新しい <a href="pc-launcher/ExoSpacePC.zip" download>ExoSpacePC.zip</a> を入れて、すべて展開し、このウィンドウを閉じてから、中の ExoSpacePC.exe で開き直してください。</div>
+    <div class="hint" id="pcRateOld" hidden><b>「DAC に送る周波数」と「曲と動画で自動に切り替える」は、いま出せません。</b>ExoSpacePC から DAC の周波数の一覧が届いていないためです。このウィンドウを閉じ、Windows の出力 (タスクバーのスピーカーのマーク) をいつもの DAC にしてから、もう一度開いてください。それでも出ないときは、新しい <a href="pc-launcher/ExoSpacePC.zip" download>ExoSpacePC.zip</a> を入れて、すべて展開し、このウィンドウを閉じてから、中の ExoSpacePC.exe で開き直してください。</div>
     <div id="pcRateBox" hidden>
       <div class="ctl"><label for="pcRate">DAC に送る周波数</label><span></span><select id="pcRate"></select></div>
       <div class="hint" id="pcRateTxt">アップサンプリングするときは、DAC が受けられる一番上 (44.1 kHz の曲が多いなら 352.8 kHz、48 kHz の動画などが多いなら 384 kHz) を選びます。ExoSpacePC が Windows の DAC の設定を切り替え、このウィンドウを閉じると元に戻します。初回だけ、ブラウザが「ExoSpacePC を開きますか?」と聞くので、「常に許可」にチェックを入れて「開く」を押してください。</div>

@@ -198,17 +198,17 @@ static int setRate(const WCHAR *id, DWORD r) {                    // same bits a
   return setFormats(id, e, m) && curRate(id) == r;
 }
 static const DWORD RATES[] = { 44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000, 705600, 768000 };
-static void probeRates(const WCHAR *id, WCHAR *out, int cap) {    // "44100,48000,..." the DAC takes in its current bits
-  static BYTE e[FMTCAP], m[FMTCAP], t[FMTCAP]; void *dev = 0, *ac = 0; out[0] = 0;
-  if (!getFormats(id, e, m)) return;
-  if (CALL(gEnum, 5, GetDevFn, id, &dev) || !dev) return;
+static int probeRates(const WCHAR *id, WCHAR *out, int cap) {    // "44100,48000,..." the DAC takes in its current bits
+  static BYTE e[FMTCAP], m[FMTCAP], t[FMTCAP]; void *dev = 0, *ac = 0; int got = 0; out[0] = 0;   // returns how many the DAC really said yes to
+  if (!getFormats(id, e, m)) return 0;
+  if (CALL(gEnum, 5, GetDevFn, id, &dev) || !dev) return 0;
   if (CALL(dev, 3, ActFn, &IID_IAudioClient, CLSCTX_ALL, 0, &ac) == 0 && ac) {
     for (int i = 0; i < 10; i++) {
       memcpy(t, e, FMTCAP); fmtRate(t, RATES[i]);
       if (CALL(ac, 7, IsFmtFn, 1 /*EXCLUSIVE*/, t, 0) == 0) {
         WCHAR num[12]; int k = 0; DWORD v = RATES[i]; WCHAR rev[12]; do { rev[k++] = '0' + v % 10; v /= 10; } while (v);
         int j = 0; while (k) num[j++] = rev[--k]; num[j] = 0;
-        if (out[0]) wcat(out, L",", cap); wcat(out, num, cap);
+        if (out[0]) wcat(out, L",", cap); wcat(out, num, cap); got++;
       }
     }
     REL(ac);
@@ -217,6 +217,7 @@ static void probeRates(const WCHAR *id, WCHAR *out, int cap) {    // "44100,4800
   // nothing came back (another app holds the DAC, or Windows does not allow exclusive control): the usual rates, so the
   // page still offers a choice; a rate the DAC does not take is refused when it is picked (setRate checks, a message says so)
   if (!out[0]) wcat(out, L"44100,48000,88200,96000,176400,192000,352800,384000", cap);
+  return got;
 }
 // the original formats, kept in a file before anything changes (a crash or a restart is undone from it)
 static WCHAR gFmtFile[340], gPref[340];
@@ -281,11 +282,34 @@ static int getDefault(WCHAR *id, WCHAR *name, int cap) {
   devId(d, id, cap); devName(d, name, cap); REL(d); return id[0] != 0;
 }
 
+static int isActive(const WCHAR *id) {
+  void *d = 0; DWORD st = 0; if (!id[0] || CALL(gEnum, 5, GetDevFn, id, &d) || !d) return 0;
+  int ok = CALL(d, 6, StateFn, &st) == 0 && st == DEVICE_STATE_ACTIVE; REL(d); return ok;
+}
+// The device remembered from before may be gone (Bluetooth headphones switched off, a DAC on another USB port). Then Windows
+// would stay on CABLE for good and the page would get no list of rates. Take a device that is there: the one that
+// accepts the most rates (a DAC rather than a monitor's or the PC's own output).
+static int pickDevice(WCHAR *id, WCHAR *name, int cap) {
+  void *col = 0; UINT n = 0; int best = -1; static WCHAR nm[512], di[512], r[200];
+  if (CALL(gEnum, 3, EnumFn, eRender, DEVICE_STATE_ACTIVE, &col) || !col) return 0;
+  CALL(col, 3, CountFn, &n);
+  for (UINT i = 0; i < n; i++) {
+    void *d = 0; if (CALL(col, 4, ItemFn, i, &d) || !d) continue;
+    devName(d, nm, 512); int have = devId(d, di, 512); REL(d);
+    if (!have || isCable(nm) || whas(nm, L"VB-Audio")) continue;
+    int c = probeRates(di, r, 200);
+    if (c > best) { best = c; wcpy(id, di, cap); wcpy(name, nm, cap); }
+  }
+  REL(col); return best >= 0;
+}
+
 // put the output back to what the restore file says, then forget it
 static int restore(void) {
   static WCHAR id[512], nm[512];
+  if (!gEnum) CoCreateInstance(&CLSID_MMDeviceEnumerator, 0, CLSCTX_ALL, &IID_IMMDeviceEnumerator, &gEnum);
   restoreFormats();                                    // the DAC's own rate first
   if (!fileRead(gRestore, id, nm, 512)) { DeleteFileW(gRestore); return 0; }
+  if (gEnum && !isActive(id)) pickDevice(id, nm, 512);   // it has been unplugged: a device that is there
   int ok = setDefault(id);
   DeleteFileW(gRestore); runOnce(0);
   return ok;
@@ -426,7 +450,10 @@ void start(void) {
 
   getDefault(cur, curName, 512);
   if (cur[0] && !weq(cur, cable) && !isCable(curName)) { wcpy(orig, cur, 512); wcpy(origName, curName, 512); fileWrite(gLast, orig, origName); }
-  else fileRead(gLast, orig, origName, 512);           // already on CABLE: go back to the device used last time
+  else {
+    fileRead(gLast, orig, origName, 512);              // already on CABLE: go back to the device used last time
+    if (!isActive(orig) && pickDevice(orig, origName, 512)) fileWrite(gLast, orig, origName);   // (it is gone: one that is there)
+  }
 
   if (orig[0]) { fileWrite(gRestore, orig, origName); runOnce(1); }   // written before switching, so a crash can be undone
   static WCHAR rates[200]; DWORD pref = readPref(), now = 0;
