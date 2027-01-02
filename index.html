@@ -1373,8 +1373,9 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
     <div id="upfSet" hidden>
       <div class="ctl"><label for="upfRoll">高音の切り方</label><span></span>
         <select id="upfRoll"><option value="sharp">急 (通常と同じ)</option><option value="mid">少しゆるやか (20 kHz まではそのまま)</option><option value="soft">ゆるやか (18 kHz あたりから下がる)</option></select></div>
-      <div class="ctl"><label for="upfPh">位相</label><span></span>
+      <div class="ctl"><label for="upfPh">位相 (音の前後の揺れ方)</label><span></span>
         <select id="upfPh"><option value="lin">50 直線位相 (通常と同じ)</option><option value="p45">45 直線寄り</option><option value="p25">25 中間モード</option><option value="p12">12.5 最小寄り</option><option value="min">0 最小位相</option></select></div>
+      <div class="hint" id="upfPhTxt"></div>
       <div class="ctl"><label for="upfWin">窓関数</label><span></span>
         <select id="upfWin"><option value="kaiser">カイザー (通常と同じ)</option><option value="dpss">DPSS</option><option value="cheb">ドルフ・チェビシェフ</option></select></div>
       <div class="hint" id="upfNum"></div>
@@ -13412,11 +13413,17 @@ function upfSend() {
 const UPF_NUM = { sharp: { flat: 21.4, lin: [2.5, 2.5, 8.2], p45: [2.3, 3.1, 11.7], p25: [0.3, 5.3, 8.5], p12: [0.1, 6.5, 6.5], min: [0.1, 7.7, 0.1] },
   mid: { flat: 20.2, lin: [1.3, 1.3, 3.1], p45: [1.1, 1.5, 7.1], p25: [0.4, 2.2, 5.9], p12: [0.1, 2.7, 5.2], min: [0.1, 3.1, 0.1] },
   soft: { flat: 18.4, lin: [0.7, 0.7, 1.6], p45: [0.7, 0.8, 5.8], p25: [0.4, 1.2, 5.2], p12: [0.1, 1.4, 4.8], min: [0.1, 1.7, 0.1] } };
+const UPF_PHTXT = { lin: '揺れを前と後ろに半分ずつ分けます。音の形がいちばん崩れません。迷ったらこれです。',
+  p45: '50 とほとんど同じで、前の揺れを少しだけ減らします。',
+  p25: '50 と 0 の中間です。前の揺れをかなり減らし、その分を後ろに回します。いちばん高い音だけ、ほんの少し遅れます。',
+  p12: '前の揺れはほぼなくなり、後ろが長くなります。',
+  min: '前の揺れをほぼなくし、全部を後ろに回します。いちばん高い音の遅れ方は、いちばん大きくなります。' };
 function upfUi() {
   const own = !!S.upfOn, o = UPF_ROLL[S.upfRoll] ? S.upfRoll : 'sharp', ph = upfPhNow(), B = ctx && UPN > 1 ? engFs() : 44100, x = UPF_NUM[o][ph];
   $('upfStd').setAttribute('aria-pressed', String(!own)); $('upfOwn').setAttribute('aria-pressed', String(own)); $('upfSet').hidden = !own;
   $('upfRoll').value = o; $('upfPh').value = ph; $('upfWin').value = { dpss: 1, cheb: 1 }[S.upfWin] ? S.upfWin : 'kaiser';
   $('upfTxt').textContent = (own ? '高音の切り方・位相・窓関数・ビット数も自分で選べます (試験中)。' : '今まで通りの音です。周波数だけを選びます。') + (S.upsample ? '' : ' アップサンプリングがオフの間は、音は変わりません。');
+  $('upfPhTxt').textContent = '高音を切ると、音の前と後ろにごく小さな揺れが出ます。その置き場所を選びます (差はとても小さいです)。いまの ' + { lin: '50', p45: '45', p25: '25', p12: '12.5', min: '0' }[ph] + ' は、' + UPF_PHTXT[ph];
   const bv = upfBits(); $('upfBits').value = String(bv || 32); $('upfBits').disabled = !own;
   $('upfBitsTxt').textContent = (own ? '' : '通常モードは 24bit に固定です。') + 'アップサンプリングが効いている間だけ使います。このあとブラウザや OS を通るので、機器側の設定も 24bit 以上にしてください。';
   $('upfNum').textContent = `約 ${(UPF_NUM[o].flat * B / 44100).toFixed(1)} kHz まで平ら・音の前の揺れ 約 ${x[0]} ミリ秒・後ろの揺れ 約 ${x[1]} ミリ秒・遅れ 約 ${x[2]} ミリ秒。` + (own && upfKey() === 'std' && bv === 24 ? 'いまは通常モードと同じ音です。' : '');
