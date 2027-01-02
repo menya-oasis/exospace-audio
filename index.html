@@ -804,6 +804,14 @@ body.cx.nv-one .nvTop { margin: 0 auto 10px; } .cxAct > button:not(.nvHold) span
       <div class="ctl"><label for="pcRate">DAC に送る周波数</label><span></span><select id="pcRate"></select></div>
       <div class="hint" id="pcRateTxt">アップサンプリングするときは、DAC が受けられる一番上 (44.1 kHz の曲が多いなら 352.8 kHz、48 kHz の動画などが多いなら 384 kHz) を選びます。ExoSpacePC が Windows の DAC の設定を切り替え、このウィンドウを閉じると元に戻します。初回だけ、ブラウザが「ExoSpacePC を開きますか?」と聞くので、「常に許可」にチェックを入れて「開く」を押してください。</div>
       <div class="row" id="pcRateRow" hidden><button class="btn small" id="pcRateReload" type="button">切り替わったら押す (読み込み直す)</button></div>
+      <div class="sw">
+        <div class="t"><b>曲と動画で自動に切り替える (試験中)</b><span id="rateAutoTxt"></span></div>
+        <button class="tog" id="rateAutoOn" aria-pressed="false" aria-label="曲と動画で周波数を自動に切り替える"></button>
+      </div>
+      <div id="rateAutoBox" hidden>
+        <div class="ctl"><label for="rateSong">このアプリで曲を再生中</label><span></span><select id="rateSong"></select></div>
+        <div class="ctl"><label for="rateOther">それ以外 (動画など)</label><span></span><select id="rateOther"></select></div>
+      </div>
     </div>
     <div class="msg" id="pcLaunch" hidden>ExoSpacePC から開きました。Windows の出力は CABLE Input に切り替わっています。<b>このウィンドウを閉じると、元の機器に自動で戻ります。</b></div>
     <ol class="hint" id="pcSteps">
@@ -14593,20 +14601,63 @@ function pcRateUi() {
   $('pcRate').value = String(PC_RATE || 0); $('pcRateBox').hidden = false;
   let want = 0; try { want = Number(sessionStorage.getItem('exo.wantRate')) || 0; sessionStorage.removeItem('exo.wantRate'); } catch (e) { /* ignore */ }
   if (want && want === PC_RATE && !S.protoOk) { S.protoOk = true; save(); }   // the switch worked once: from now on it reloads by itself
-  $('pcRate').onchange = () => {
-    const r = Number($('pcRate').value);
-    if (r >= 88200 && !S.upsample) { S.upsample = true; save(); }
-    try { sessionStorage.setItem('exo.wantRate', String(r)); } catch (e) { /* ignore */ }
-    const h = new URLSearchParams(PC_HASH.toString()); if (r) h.set('rate', String(r)); else h.delete('rate');
-    const next = '#' + h.toString().replace(/=(&|$)/g, '$1');
-    try { sessionStorage.setItem('exo.launch', h.toString()); } catch (e) { /* ignore */ }
-    const url = 'exospace://rate/' + r;              // ExoSpacePC (a second copy) switches the DAC and ends
-    if (window.__exoProto) window.__exoProto(url); else location.href = url;
-    $('pcRateTxt').textContent = (r ? `DAC を ${r / 1000} kHz に切り替えています…` : 'DAC を元の設定に戻しています…') + (S.protoOk ? '' : ' 「ExoSpacePC を開きますか?」と出たら、「常に許可」にチェックを入れて「開く」を押してください。');
-    const go = () => { history.replaceState(null, '', next); location.reload(); };
-    $('pcRateReload').onclick = go;
-    pcRateFollow(r, next).then((ok) => { if (!ok) $('pcRateRow').hidden = false; });
+  $('pcRate').onchange = () => pcRateGo(Number($('pcRate').value));
+  // 曲と動画の自動切り替え (試験中)
+  const opts = PC_RATES.filter((r) => r >= 88200).map((r) => `<option value="${r}">${lab(r)}</option>`).join('');
+  for (const [id, playing] of [['rateSong', true], ['rateOther', false]]) {
+    $(id).innerHTML = opts; $(id).value = String(pcAutoRate(playing) || '');
+    $(id).addEventListener('change', () => { S[id] = Number($(id).value); save(); if (playing === !audio.paused) pcRateGo(pcAutoRate(playing)); });
+  }
+  $('rateAutoOn').onclick = () => {
+    S.rateAuto = !S.rateAuto; save(); clearTimeout(pcAutoT); pcAutoUi();
+    if (!S.rateAuto) $('pcRateTxt').textContent = pcDac ? `DAC は ${pcDac / 1000} kHz です。` : '';
+    if (S.rateAuto) { const r = pcAutoRate(!audio.paused); if (r) pcRateGo(r); }
   };
+  audio.addEventListener('play', pcAutoCheck); audio.addEventListener('pause', pcAutoCheck);
+  pcAutoUi();
+}
+// DAC の周波数を ExoSpacePC に切り替えてもらう。「出力の周波数」は「自動」にする (固定したままだと DAC とずれて、ブラウザが直し直す)
+let pcDac = PC_RATE, pcSwitching = false, pcAutoT = 0;
+function pcRateGo(r, auto) {
+  clearTimeout(pcAutoT);
+  if (r >= 88200) { S.upsample = true; S.upRate = 0; save(); upUi(); }
+  try { sessionStorage.setItem('exo.wantRate', String(r)); } catch (e) { /* ignore */ }
+  const h = new URLSearchParams(PC_HASH.toString()); if (r) h.set('rate', String(r)); else h.delete('rate');
+  const next = '#' + h.toString().replace(/=(&|$)/g, '$1');
+  try { sessionStorage.setItem('exo.launch', h.toString()); } catch (e) { /* ignore */ }
+  $('pcRate').value = String(r);
+  const url = 'exospace://rate/' + r;              // ExoSpacePC (a second copy) switches the DAC and ends
+  if (window.__exoProto) window.__exoProto(url); else location.href = url;
+  $('pcRateTxt').textContent = (r ? `DAC を ${r / 1000} kHz に切り替えています…` : 'DAC を元の設定に戻しています…') + (S.protoOk ? '' : ' 「ExoSpacePC を開きますか?」と出たら、「常に許可」にチェックを入れて「開く」を押してください。');
+  const go = () => { history.replaceState(null, '', next); location.reload(); };
+  $('pcRateReload').onclick = go; $('pcRateRow').hidden = true;
+  const wasPlaying = !audio.paused; pcSwitching = true;
+  pcRateFollow(r, next).then((ok) => {
+    pcSwitching = false;
+    if (!ok) {
+      if (auto) { $('pcRate').value = String(pcDac || 0); $('pcRateTxt').textContent = '自動では切り替わりませんでした (ブラウザが止めることがあります)。「DAC に送る周波数」で選んでください。'; }
+      else $('pcRateRow').hidden = false;
+    } else if (wasPlaying === audio.paused) pcAutoCheck();     // played / stopped while it was switching
+  }, () => { pcSwitching = false; });
+}
+function pcAutoRate(playing) {                     // the chosen rate, else x4 / x2 of 44.1 (songs) or 48 kHz (video)
+  const v = Number(S[playing ? 'rateSong' : 'rateOther']), B = playing ? 44100 : 48000;
+  return [v, B * 4, B * 2].find((r) => PC_RATES.includes(r)) || 0;
+}
+function pcAutoCheck() {
+  clearTimeout(pcAutoT);
+  if (!S.rateAuto || pcSwitching) return;
+  // a short stop (the next song, a quick pause) must not switch: wait before going to the other rate
+  pcAutoT = setTimeout(() => {
+    if (!S.rateAuto || pcSwitching) return;
+    const r = pcAutoRate(!audio.paused);
+    if (r && r !== pcDac) pcRateGo(r, true);
+  }, audio.paused ? 3000 : 200);
+}
+function pcAutoUi() {
+  const on = !!S.rateAuto;
+  $('rateAutoOn').setAttribute('aria-pressed', String(on)); $('rateAutoBox').hidden = !on;
+  $('rateAutoTxt').textContent = on ? '曲を再生すると下の周波数に、止めて数秒たつと「それ以外」の周波数にします。切り替えの間は音が少し途切れます。' : 'オフ: 周波数は上で選んだままです。';
 }
 // The DAC's rate was changed by ExoSpacePC: wait until the DAC is really at it, then make the audio again on the DAC
 // (rebuildAudio: the song and its place stay; the PC sound is taken again) instead of reloading the page, which stopped
@@ -14624,7 +14675,7 @@ async function pcRateFollow(r, next) {
   }
   if (r && now !== r) return false;
   if (r && !S.protoOk) { S.protoOk = true; save(); }
-  history.replaceState(null, '', next);
+  history.replaceState(null, '', next); pcDac = now || r;
   const pc = capKind === 'pc' && !!capStream, song = !audio.paused;
   if (ctx) {
     if (pc) stopCapture(true);
@@ -17617,7 +17668,7 @@ $('pcFile').onchange = async (ev) => {
 // Kept under LS + '-presets', so the settings file takes them along. The HRTF file and the head size are the listener's
 // own and stay shared; what belongs to this screen or this device (layout, PC devices, upsampling) is never switched.
 const LS_PRESETS = LS + '-presets';
-const PRESET_SKIP = new Set(['nv', 'vol', 'pcArt', 'pcFold', 'pcUi', 'easyUi', 'menuRail', 'sleepWhole', 'nextGroup', 'swipe', 'anc_on', 'anc_db', 'anc_hz', 'loud_on', 'loud_db', 'playerMode', 'pmFx', 'pmPre', 'gapless', 'preNext', 'aheadOn', 'expFmt', 'shufNoRepeat', 'prevRestartSec', 'resumePos', 'bgPlay', 'themeBg', 'allOff', 'libClosed', 'easyClosed', 'lockFx', 'bypass', 'upsample', 'upRate', 'upfOn', 'upfRoll', 'upfPh', 'upfWin', 'outBuf', 'pc_in', 'pc_out', 'protoOk', 'room_rt',
+const PRESET_SKIP = new Set(['nv', 'vol', 'pcArt', 'pcFold', 'pcUi', 'easyUi', 'menuRail', 'sleepWhole', 'nextGroup', 'swipe', 'anc_on', 'anc_db', 'anc_hz', 'loud_on', 'loud_db', 'playerMode', 'pmFx', 'pmPre', 'gapless', 'preNext', 'rateAuto', 'rateSong', 'rateOther', 'aheadOn', 'expFmt', 'shufNoRepeat', 'prevRestartSec', 'resumePos', 'bgPlay', 'themeBg', 'allOff', 'libClosed', 'easyClosed', 'lockFx', 'bypass', 'upsample', 'upRate', 'upfOn', 'upfRoll', 'upfPh', 'upfWin', 'outBuf', 'pc_in', 'pc_out', 'protoOk', 'room_rt',
   'cer15', 'roomPc4', 'hrName', 'head_a', 'headOn', '_hrEars']);
 let presets = { active: '', items: [] };
 try { const p = JSON.parse(localStorage.getItem(LS_PRESETS) || 'null'); if (p && Array.isArray(p.items)) presets = { active: p.active || '', items: p.items.filter((x) => x && x.id && x.s) }; } catch (e) { /* none */ }
